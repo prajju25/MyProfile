@@ -400,7 +400,10 @@
         {
           "id": "observability",
           "title": "Observability",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Structured logs, distributed tracing with OpenTelemetry, metrics and cardinality, SLIs/SLOs and burn-rate alerts, and debugging from metric to trace to log.",
+          "minutes": 14,
+          "level": "Intermediate"
         }
       ]
     },

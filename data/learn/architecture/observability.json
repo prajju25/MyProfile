@@ -1,0 +1,867 @@
+{
+  "id": "observability",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Infrastructure & Ops",
+  "title": "Observability: Logs, Metrics, Traces & SLOs",
+  "subtitle": "Checkout's p99 jumped from 300 ms to 4 s and three teams are grepping three services' plain-text logs. Build telemetry that tells you something is wrong, where it is wrong and why — and pages people only when users are hurting.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Structured logs with context",
+      "step": 2
+    },
+    {
+      "text": "Distributed tracing with OpenTelemetry",
+      "step": 3
+    },
+    {
+      "text": "Metrics, RED and cardinality",
+      "step": 4
+    },
+    {
+      "text": "SLOs, error budgets and burn-rate alerts",
+      "step": 6
+    },
+    {
+      "text": "Debugging: metric → trace → log",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "p99",
+      "label": "Checkout p99"
+    },
+    {
+      "id": "find",
+      "label": "Time to find cause"
+    },
+    {
+      "id": "pages",
+      "label": "Pages / week"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Users",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Checkout API",
+      "icon": "server",
+      "x": 340,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "inv",
+      "label": "Inventory",
+      "sub": "service",
+      "icon": "server",
+      "x": 570,
+      "y": 140,
+      "tone": "violet"
+    },
+    {
+      "id": "pay",
+      "label": "Payments",
+      "sub": "service",
+      "icon": "server",
+      "x": 570,
+      "y": 420,
+      "tone": "pink"
+    },
+    {
+      "id": "obs",
+      "label": "Observability",
+      "sub": "logs · metrics · traces",
+      "icon": "grid",
+      "x": 830,
+      "y": 280,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "inv"
+    },
+    {
+      "from": "api",
+      "to": "pay"
+    },
+    {
+      "from": "api",
+      "to": "obs",
+      "optional": true
+    },
+    {
+      "from": "inv",
+      "to": "obs",
+      "optional": true
+    },
+    {
+      "from": "pay",
+      "to": "obs",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Slow — but where?",
+      "body": [
+        "Customers report slow checkouts. Checkout calls Inventory and Payments; each writes plain-text logs on its own pods. Three engineers grep for “error” and find thousands of unrelated lines — and no way to connect one user's request across the three services.",
+        "The only dashboard shows CPU, which looks fine. Two hours later nobody knows which service is slow."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay"
+      ],
+      "warn": [
+        "api"
+      ],
+      "nodeSub": {
+        "api": "p99 4 s · cause unknown"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "api",
+          "kind": "request",
+          "label": "slow checkouts"
+        },
+        {
+          "from": "api",
+          "to": "inv",
+          "kind": "request",
+          "label": "?"
+        },
+        {
+          "from": "api",
+          "to": "pay",
+          "kind": "request",
+          "label": "?"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "grep across 30 pods",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "p99": "4.0 s",
+        "find": "2 h+",
+        "pages": "—"
+      },
+      "quiz": {
+        "question": "What would have pointed to the slow service in minutes?",
+        "options": [
+          {
+            "text": "Telemetry that's correlated per request: latency metrics per service, a trace of each request's path, and logs tagged with the same trace ID",
+            "correct": true,
+            "why": "Yes — metrics say *something* is wrong, traces say *where*, logs say *why*."
+          },
+          {
+            "text": "More log lines at DEBUG level",
+            "why": "More text to grep, still not connected across services."
+          },
+          {
+            "text": "A bigger CPU dashboard",
+            "why": "Most latency problems are waiting, not CPU."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Structured logs with context",
+      "body": [
+        "Log **events as JSON** with consistent fields — `event`, `order_id`, `duration_ms`, `service`, and the **`trace_id`** of the current request — so you can query `event=payment.failed AND duration_ms>1000` instead of grepping prose.",
+        "Use levels deliberately (ERROR = needs attention, INFO = business events, DEBUG off in production), never log secrets or card data, and ship logs to a central store (Loki, Elasticsearch, CloudWatch) with a retention policy."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "focus": [
+        "obs"
+      ],
+      "nodeSub": {
+        "obs": "JSON logs + trace_id"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "obs",
+          "kind": "request",
+          "label": "{event, trace_id}"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request",
+          "label": "{event, trace_id}"
+        }
+      ],
+      "metrics": {
+        "p99": "4.0 s",
+        "find": "—",
+        "pages": "—"
+      },
+      "code": {
+        "title": "One log line, fully queryable",
+        "note": "With OpenTelemetry running, the trace ID comes from the active span — every service logs the same ID for the same request.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import pino from \"pino\";",
+              "import { trace } from \"@opentelemetry/api\";",
+              "",
+              "export const log = pino({",
+              "  base: { service: \"checkout\" },",
+              "  redact: [\"req.headers.authorization\", \"card.number\"],     // never ship secrets",
+              "  mixin() {",
+              "    // Attach the current trace and span IDs to every line",
+              "    const ctx = trace.getActiveSpan()?.spanContext();",
+              "    return ctx ? { trace_id: ctx.traceId, span_id: ctx.spanId } : {};",
+              "  },",
+              "});",
+              "",
+              "log.info({ event: \"order.created\", order_id: 991, total: 1500, duration_ms: 45 }, \"order created\");",
+              "// {\"level\":30,\"service\":\"checkout\",\"trace_id\":\"4bf92f…\",\"span_id\":\"00f067…\",",
+              "//  \"event\":\"order.created\",\"order_id\":991,\"total\":1500,\"duration_ms\":45,\"msg\":\"order created\"}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Boot 3.4+: JSON console logs with one property",
+              "//   logging.structured.format.console=ecs",
+              "// The OpenTelemetry Java agent puts trace_id and span_id into the MDC automatically.",
+              "",
+              "private static final Logger log = LoggerFactory.getLogger(CheckoutService.class);",
+              "",
+              "void complete(Order order, Duration took) {",
+              "    log.atInfo()                                   // SLF4J 2 fluent API: key-value pairs, not string concat",
+              "       .addKeyValue(\"event\", \"order.created\")",
+              "       .addKeyValue(\"order_id\", order.id())",
+              "       .addKeyValue(\"duration_ms\", took.toMillis())",
+              "       .log(\"order created\");",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import structlog",
+              "",
+              "structlog.configure(processors=[",
+              "    structlog.contextvars.merge_contextvars,      # request-scoped fields (trace_id, user_id)",
+              "    structlog.processors.add_log_level,",
+              "    structlog.processors.TimeStamper(fmt=\"iso\"),",
+              "    structlog.processors.JSONRenderer(),",
+              "])",
+              "log = structlog.get_logger(service=\"payments\")",
+              "",
+              "def charge(order, trace_id):",
+              "    structlog.contextvars.bind_contextvars(trace_id=trace_id)",
+              "    log.info(\"payment.charged\", order_id=order.id, amount=order.total, duration_ms=210)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Distributed tracing",
+      "body": [
+        "A **trace** is one request's journey; each step is a **span** with a start, duration, attributes and parent. The trace context travels between services in the W3C **`traceparent`** header, so Checkout → Payments → DB appears as one waterfall.",
+        "**OpenTelemetry** auto-instruments HTTP, gRPC, DB drivers and queues in most languages and exports to a **collector**. Keep every trace that has an error or is slow, and a small sample of the rest (**tail sampling**) — storing 100% of traces is rarely worth it."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "focus": [
+        "obs"
+      ],
+      "nodeSub": {
+        "obs": "traces · tail sampling"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pay",
+          "kind": "request",
+          "label": "traceparent header"
+        },
+        {
+          "from": "api",
+          "to": "inv",
+          "kind": "request",
+          "label": "traceparent header"
+        },
+        {
+          "from": "api",
+          "to": "obs",
+          "kind": "request",
+          "label": "spans"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request",
+          "label": "spans"
+        },
+        {
+          "from": "inv",
+          "to": "obs",
+          "kind": "request",
+          "label": "spans"
+        }
+      ],
+      "metrics": {
+        "p99": "4.0 s",
+        "find": "—",
+        "pages": "—"
+      },
+      "code": {
+        "title": "Instrument once, sample sensibly",
+        "note": "Load the SDK before the app (`node --import ./otel.mjs server.mjs`) so libraries are patched before they're imported.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// otel.mjs",
+              "import { NodeSDK } from \"@opentelemetry/sdk-node\";",
+              "import { getNodeAutoInstrumentations } from \"@opentelemetry/auto-instrumentations-node\";",
+              "import { OTLPTraceExporter } from \"@opentelemetry/exporter-trace-otlp-http\";",
+              "",
+              "new NodeSDK({",
+              "  serviceName: \"checkout\",",
+              "  traceExporter: new OTLPTraceExporter({ url: \"http://otel-collector:4318/v1/traces\" }),",
+              "  instrumentations: [getNodeAutoInstrumentations()],   // http, express, pg, redis, fetch…",
+              "}).start();",
+              "",
+              "// A manual span around business logic that auto-instrumentation can't see:",
+              "// const tracer = trace.getTracer(\"checkout\");",
+              "// await tracer.startActiveSpan(\"price.calculate\", async (span) => { …; span.end(); });"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# OpenTelemetry Collector (contrib): decide which traces to keep after they complete",
+              "processors:",
+              "  tail_sampling:",
+              "    decision_wait: 10s",
+              "    policies:",
+              "      - name: keep-errors",
+              "        type: status_code",
+              "        status_code: { status_codes: [ERROR] }",
+              "      - name: keep-slow",
+              "        type: latency",
+              "        latency: { threshold_ms: 1000 }",
+              "      - name: sample-the-rest",
+              "        type: probabilistic",
+              "        probabilistic: { sampling_percentage: 5 }",
+              "service:",
+              "  pipelines:",
+              "    traces:",
+              "      receivers: [otlp]",
+              "      processors: [tail_sampling, batch]",
+              "      exporters: [otlp/tempo]"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "POST /charge HTTP/1.1",
+              "Host: payments.internal",
+              "Content-Type: application/json",
+              "traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+              "",
+              "# version - trace-id (16 bytes) - parent span-id (8 bytes) - flags (01 = sampled)",
+              "# Payments continues the same trace-id and creates child spans under 00f067aa0ba902b7"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Metrics: cheap, aggregated, alertable",
+      "body": [
+        "Metrics are numbers over time: **counters** (requests, errors — only go up), **gauges** (queue depth, pool in use), **histograms** (latency buckets → p50/p95/p99). For every service track **RED**: Rate, Errors, Duration. For resources track **USE**: Utilisation, Saturation, Errors.",
+        "Each unique label combination is a separate time series, so watch **cardinality**: `route` and `status` are fine; `user_id` or `order_id` as a label creates millions of series and can take down Prometheus. Put high-cardinality detail in logs and traces instead."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "focus": [
+        "obs"
+      ],
+      "nodeSub": {
+        "obs": "RED per service"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "obs",
+          "kind": "request",
+          "label": "/metrics scrape"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request",
+          "label": "/metrics scrape"
+        },
+        {
+          "from": "inv",
+          "to": "obs",
+          "kind": "request",
+          "label": "/metrics scrape"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "p99 3.7 s",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "p99": "4.0 s",
+        "find": "—",
+        "pages": "—"
+      },
+      "code": {
+        "title": "A latency histogram and the queries on it",
+        "note": "Percentiles are computed from histogram buckets at query time; you can't average pre-computed p99s across pods.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import client from \"prom-client\";",
+              "",
+              "client.collectDefaultMetrics();                         // event-loop lag, heap, GC, CPU",
+              "",
+              "const httpDuration = new client.Histogram({",
+              "  name: \"http_server_duration_seconds\",",
+              "  help: \"HTTP request latency\",",
+              "  labelNames: [\"route\", \"method\", \"status\"],          // low-cardinality labels only",
+              "  buckets: [0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],",
+              "});",
+              "",
+              "app.use((req, res, next) => {",
+              "  const end = httpDuration.startTimer();",
+              "  res.on(\"finish\", () =>",
+              "    end({ route: req.route?.path ?? \"unmatched\", method: req.method, status: res.statusCode }));",
+              "  next();",
+              "});",
+              "",
+              "app.get(\"/metrics\", async (_req, res) => {",
+              "  res.type(client.register.contentType).send(await client.register.metrics());",
+              "});"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Prometheus recording rules: precompute the RED queries dashboards and alerts use",
+              "groups:",
+              "  - name: red",
+              "    rules:",
+              "      - record: route:http_requests:rate5m",
+              "        expr: sum by (service, route) (rate(http_server_duration_seconds_count[5m]))",
+              "      - record: route:http_errors:ratio5m",
+              "        expr: |",
+              "          sum by (service, route) (rate(http_server_duration_seconds_count{status=~\"5..\"}[5m]))",
+              "            / sum by (service, route) (rate(http_server_duration_seconds_count[5m]))",
+              "      - record: route:http_latency:p99_5m",
+              "        expr: |",
+              "          histogram_quantile(0.99,",
+              "            sum by (service, route, le) (rate(http_server_duration_seconds_bucket[5m])))"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "200 pages a week, and the real one missed",
+      "body": [
+        "Alerts fire on causes: CPU > 80%, memory > 75%, any single 5xx, pod restarts. On-call gets **200 pages a week**; most resolve on their own, so people start ignoring them.",
+        "Then Payments' error rate climbs to 4% for 40 minutes — no CPU or memory alert fires, and the one error alert is lost among the noise. Users notice before the team does."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "warn": [
+        "obs"
+      ],
+      "nodeSub": {
+        "obs": "200 alerts / week",
+        "pay": "4% errors"
+      },
+      "flows": [
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "miss",
+          "label": "buried in noise"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "obs",
+          "text": "alert fatigue",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "p99": "1.2 s",
+        "find": "40 min (users told us)",
+        "pages": "200"
+      },
+      "quiz": {
+        "question": "What should page a human?",
+        "options": [
+          {
+            "text": "Symptoms users feel — error rate and latency against an agreed objective — alerted on how fast the error budget is burning",
+            "correct": true,
+            "why": "Yes — page on user impact (SLO burn rate); show causes like CPU on dashboards for diagnosis."
+          },
+          {
+            "text": "Lower thresholds so nothing is missed",
+            "why": "Even more pages, even less attention."
+          },
+          {
+            "text": "Every log line at ERROR level",
+            "why": "Errors happen constantly in healthy systems; the rate is what matters."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "SLIs, SLOs and burn-rate alerts",
+      "body": [
+        "An **SLI** is a measured ratio of good events (*checkouts that succeed in < 1 s ÷ all checkouts*). An **SLO** is the target (*99.9% over 30 days*). What's left is the **error budget**: 0.1% ≈ **43 minutes** of full outage a month. If it's spent, slow down risky releases; if not, ship faster.",
+        "Alert on **burn rate** — how fast the budget is being spent. Burning at 14.4× for an hour uses 2% of a month's budget: page now. At 6× over 6 hours: page. At 1× over 3 days: open a ticket. Requiring a long and a short window to both agree keeps alerts fast and stops them firing after recovery."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "focus": [
+        "obs"
+      ],
+      "nodeSub": {
+        "obs": "SLO 99.9% · burn-rate alerts",
+        "pay": "4% errors"
+      },
+      "flows": [
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request",
+          "label": "errors 40× budget rate"
+        },
+        {
+          "from": "obs",
+          "to": "api",
+          "kind": "hit",
+          "label": "page: checkout SLO burning"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "obs",
+          "text": "paged in 2 min",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "p99": "1.2 s",
+        "find": "2 min to page",
+        "pages": "3"
+      },
+      "code": {
+        "title": "Multi-window burn-rate alerts",
+        "note": "14.4 × 0.1% = 1.44% errors sustained for an hour burns 2% of a 30-day budget. Thresholds follow the Google SRE workbook.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "# Error budget arithmetic",
+              "slo = 0.999",
+              "window_min = 30 * 24 * 60                     # 43,200 minutes in 30 days",
+              "budget_min = (1 - slo) * window_min",
+              "print(f\"budget: {budget_min:.1f} min of full outage\")       # 43.2",
+              "",
+              "def budget_used(burn_rate, hours):",
+              "    \"\"\"Fraction of the 30-day budget consumed by burning at this rate.\"\"\"",
+              "    return burn_rate * hours / (30 * 24)",
+              "",
+              "print(f\"{budget_used(14.4, 1):.0%}\")          # 2%  in 1 hour  → page",
+              "print(f\"{budget_used(6, 6):.0%}\")             # 5%  in 6 hours → page",
+              "print(f\"{budget_used(1, 72):.0%}\")            # 10% in 3 days  → ticket"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "groups:",
+              "  - name: checkout-slo",
+              "    rules:",
+              "      # SLI: share of checkout requests that failed (5xx) over several windows",
+              "      - record: slo:checkout_errors:ratio_rate5m",
+              "        expr: sum(rate(http_server_duration_seconds_count{route=\"/checkout\",status=~\"5..\"}[5m]))",
+              "              / sum(rate(http_server_duration_seconds_count{route=\"/checkout\"}[5m]))",
+              "      - record: slo:checkout_errors:ratio_rate1h",
+              "        expr: sum(rate(http_server_duration_seconds_count{route=\"/checkout\",status=~\"5..\"}[1h]))",
+              "              / sum(rate(http_server_duration_seconds_count{route=\"/checkout\"}[1h]))",
+              "      # (ratio_rate30m and ratio_rate6h defined the same way)",
+              "",
+              "      - alert: CheckoutBudgetFastBurn",
+              "        expr: slo:checkout_errors:ratio_rate1h > (14.4 * 0.001)",
+              "          and slo:checkout_errors:ratio_rate5m > (14.4 * 0.001)   # still happening right now",
+              "        labels: { severity: page }",
+              "        annotations:",
+              "          summary: \"Checkout is burning its 30-day error budget 14× too fast\"",
+              "          runbook: \"https://runbooks.internal/checkout-slo\"",
+              "",
+              "      - alert: CheckoutBudgetSlowBurn",
+              "        expr: slo:checkout_errors:ratio_rate6h > (6 * 0.001)",
+              "          and slo:checkout_errors:ratio_rate30m > (6 * 0.001)",
+              "        labels: { severity: page }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Metric → trace → log",
+      "body": [
+        "Back to the slow checkout, now with all three signals. **Metrics**: checkout p99 is 4 s and Payments' p99 rose at 14:05 — right after its deploy. **Traces**: slow checkout traces show a 3.6 s span `pg.pool.connect` inside Payments; the query itself takes 8 ms.",
+        "**Logs** for one of those trace IDs: *pool exhausted, 20/20 in use, waiting*. The new release holds a connection during an external fraud check. Roll back; p99 drops to 280 ms. Exemplars link a histogram bucket straight to a trace ID, making the jump one click."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "focus": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "pg.pool.connect 3.6 s",
+        "obs": "trace 4bf92f…"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "pay",
+          "kind": "miss",
+          "label": "3.6 s waiting for a connection"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request",
+          "label": "log: pool exhausted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "found in 6 min",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "p99": "4.0 s → 280 ms",
+        "find": "6 min",
+        "pages": "3"
+      },
+      "code": {
+        "title": "The same investigation as queries",
+        "note": "PromQL for Prometheus, TraceQL for Tempo, LogQL for Loki — other backends have equivalents; the workflow is what matters.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Confirm on the database side: who is holding connections, and doing what?",
+              "SELECT state, wait_event_type, count(*) AS connections,",
+              "       max(now() - state_change) AS longest_in_state",
+              "FROM pg_stat_activity",
+              "WHERE datname = 'payments'",
+              "GROUP BY state, wait_event_type",
+              "ORDER BY connections DESC;",
+              "-- 'idle in transaction' rows with long durations = connections held while waiting elsewhere"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# 1. Metrics: which service's p99 moved, and when?",
+              "curl -sG http://prometheus:9090/api/v1/query --data-urlencode \\",
+              "  'query=histogram_quantile(0.99, sum by (service, le) (rate(http_server_duration_seconds_bucket[5m])))'",
+              "",
+              "# 2. Traces: slow checkout traces that pass through payments",
+              "curl -sG http://tempo:3200/api/search --data-urlencode limit=20 --data-urlencode \\",
+              "  'q={ resource.service.name = \"checkout\" && duration > 2s } >> { resource.service.name = \"payments\" }'",
+              "",
+              "# 3. Logs: everything payments logged for one of those traces",
+              "logcli query '{service=\"payments\"} | json | trace_id=\"4bf92f3577b34da6a3ce929d0e0e4736\"'",
+              "# {\"level\":\"warn\",\"event\":\"db.pool.wait\",\"in_use\":20,\"max\":20,\"waited_ms\":3604,…}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Logs** as structured JSON with a trace ID; **traces** via OpenTelemetry and `traceparent`, tail-sampled to keep errors and slow requests; **metrics** for RED/USE with low-cardinality labels and histograms for latency.",
+        "Define **SLIs and SLOs**, spend the **error budget** deliberately, and page on **multi-window burn rates** — symptoms, not causes. Debug by moving from metric (*what* and *when*) to trace (*where*) to log (*why*)."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "inv",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "obs",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request"
+        },
+        {
+          "from": "inv",
+          "to": "obs",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "p99": "280 ms",
+        "find": "minutes",
+        "pages": "3"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you set up monitoring for a new microservice?”",
+      "body": [
+        "Cover the three signals, how they connect, and what actually pages someone."
+      ],
+      "show": [
+        "users",
+        "api",
+        "inv",
+        "pay",
+        "obs"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "obs",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "obs",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd instrument with OpenTelemetry from day one, so traces propagate through the W3C traceparent header across HTTP, queues and database calls, and send everything through a collector that tail-samples: keep all errors and slow traces plus a small percentage of the rest.",
+        "Logs would be structured JSON with consistent field names and the trace ID on every line, with no secrets or personal data. Metrics would cover RED per endpoint — rate, errors and a latency histogram — plus USE for resources like connection pools and queues, keeping label cardinality low.",
+        "For alerting I'd agree SLIs with the product owner, such as the percentage of checkouts that succeed in under a second, set an SLO like 99.9% over 30 days, and page only on multi-window burn-rate alerts against it. CPU and memory go on dashboards, not pagers. Every alert links to a runbook.",
+        "In an incident that gives a fast path: the burn-rate alert says users are affected, the latency metric shows which service and when, an exemplar or trace search shows the slow span, and the logs for that trace ID explain why."
+      ]
+    }
+  ]
+}
