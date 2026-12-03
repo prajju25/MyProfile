@@ -97,7 +97,10 @@
         {
           "id": "webhooks",
           "title": "Reliable Webhooks",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Signatures, fast acks, idempotency and retries — on both the receiving and sending side.",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     },
