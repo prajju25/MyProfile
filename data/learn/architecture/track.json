@@ -245,7 +245,10 @@
         {
           "id": "cors",
           "title": "CORS Preflight",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Same-origin policy, simple vs preflighted requests, credentials, caching preflights, and the reflected-origin bug.",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "mtls",
