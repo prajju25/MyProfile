@@ -77,8 +77,11 @@ export const createSceneKit = (host: HTMLElement, nodes: Array<StageNode>, inter
         bounds.expandByPoint(new THREE.Vector2(p.x + 1.1, p.y + 0.6));
       });
     });
-    const size = bounds.getSize(new THREE.Vector2());
-    const zoom = Math.min((VIEW_HEIGHT * aspect) / size.x, VIEW_HEIGHT / size.y) * 0.94;
+    // The camera stays aimed at the canvas centre, so size the view by the farthest
+    // node on each side — a lesson whose nodes sit left of centre must still fit.
+    const halfX = Math.max(-bounds.min.x, bounds.max.x);
+    const halfY = Math.max(-bounds.min.y, bounds.max.y);
+    const zoom = Math.min((VIEW_HEIGHT * aspect) / (2 * halfX), VIEW_HEIGHT / (2 * halfY)) * 0.94;
     camera.zoom = zoom;
     controls.minZoom = zoom * 0.6;
     controls.maxZoom = zoom * 2.6;
