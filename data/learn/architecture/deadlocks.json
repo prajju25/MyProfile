@@ -1,0 +1,722 @@
+{
+  "id": "deadlocks",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data",
+  "title": "Deadlocks",
+  "subtitle": "Two money transfers each hold one account and wait for the other — forever. See how the cycle forms, how the database breaks it, and how to design it out.",
+  "minutes": 11,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "How a lock cycle forms",
+      "step": 1
+    },
+    {
+      "text": "The four conditions — and which one to break",
+      "step": 2
+    },
+    {
+      "text": "Consistent lock ordering",
+      "step": 3
+    },
+    {
+      "text": "Retrying the victim safely",
+      "step": 4
+    },
+    {
+      "text": "Job queues with SKIP LOCKED",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "held",
+      "label": "Locks held"
+    },
+    {
+      "id": "waiting",
+      "label": "Waiting"
+    },
+    {
+      "id": "result",
+      "label": "Outcome"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "txa",
+      "label": "Transfer A",
+      "sub": "acct 1 → acct 2",
+      "icon": "server",
+      "x": 120,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "txb",
+      "label": "Transfer B",
+      "sub": "acct 2 → acct 1",
+      "icon": "server",
+      "x": 120,
+      "y": 430,
+      "tone": "violet"
+    },
+    {
+      "id": "acc1",
+      "label": "Account 1",
+      "sub": "row lock",
+      "icon": "database",
+      "x": 560,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "acc2",
+      "label": "Account 2",
+      "sub": "row lock",
+      "icon": "database",
+      "x": 560,
+      "y": 430,
+      "tone": "amber"
+    },
+    {
+      "id": "detector",
+      "label": "Deadlock detector",
+      "sub": "checks after 1 s",
+      "icon": "shield",
+      "x": 870,
+      "y": 280,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "txa",
+      "to": "acc1"
+    },
+    {
+      "from": "txa",
+      "to": "acc2"
+    },
+    {
+      "from": "txb",
+      "to": "acc1"
+    },
+    {
+      "from": "txb",
+      "to": "acc2"
+    },
+    {
+      "from": "detector",
+      "to": "txb",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Two transfers freeze each other",
+      "body": [
+        "**Transfer A** moves ₹500 from account 1 to 2: it locks account 1, then asks for account 2. At the same instant **Transfer B** moves ₹300 from 2 to 1: it locks account 2, then asks for account 1.",
+        "A holds 1 and waits for 2. B holds 2 and waits for 1. Neither can continue, and neither will let go."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2"
+      ],
+      "warn": [
+        "txa",
+        "txb"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "hit",
+          "label": "locked ✓"
+        },
+        {
+          "from": "txb",
+          "to": "acc2",
+          "kind": "hit",
+          "label": "locked ✓"
+        },
+        {
+          "from": "txa",
+          "to": "acc2",
+          "kind": "miss",
+          "label": "waiting…"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "miss",
+          "label": "waiting…"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txa",
+          "text": "waits for B",
+          "tone": "red"
+        },
+        {
+          "node": "txb",
+          "text": "waits for A",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "held": "2",
+        "waiting": "2",
+        "result": "Stuck"
+      },
+      "quiz": {
+        "question": "What's the defining shape of a deadlock?",
+        "options": [
+          {
+            "text": "A cycle: each transaction waits for a lock held by the next",
+            "correct": true,
+            "why": "Yes. A waits for B, B waits for A. Any cycle in the “who waits for whom” graph is a deadlock."
+          },
+          {
+            "text": "Too many transactions at once",
+            "why": "That's contention — slow, but it eventually drains. A deadlock never resolves by itself."
+          },
+          {
+            "text": "A slow query holding a lock",
+            "why": "That causes waiting, not a cycle."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Four conditions — break any one",
+      "body": [
+        "A deadlock needs all four: **mutual exclusion** (a row lock has one owner), **hold and wait** (keep one lock while asking for another), **no preemption** (locks can't be taken away), and **circular wait**.",
+        "The database detects it: after `deadlock_timeout` (1 s in PostgreSQL) it builds the wait-for graph, finds the cycle and **aborts one transaction** with `ERROR: deadlock detected` (code **40P01**). The other proceeds.",
+        "Detection is a safety net, not a design. The practical fix is breaking **circular wait**."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2",
+        "detector"
+      ],
+      "focus": [
+        "detector"
+      ],
+      "flows": [
+        {
+          "from": "detector",
+          "to": "txb",
+          "kind": "miss",
+          "label": "abort B (40P01)"
+        },
+        {
+          "from": "txa",
+          "to": "acc2",
+          "kind": "hit",
+          "label": "A proceeds"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txb",
+          "text": "rolled back",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "held": "2",
+        "waiting": "0",
+        "result": "B aborted"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Always lock in the same order",
+      "body": [
+        "If every transfer locks the **lower account id first**, both A and B ask for account 1 first. One gets it; the other simply **waits** in line — it holds nothing yet, so no cycle can form.",
+        "Do it in one statement: `SELECT … WHERE id IN (1, 2) ORDER BY id FOR UPDATE` locks rows in id order."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2"
+      ],
+      "focus": [
+        "acc1"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "hit",
+          "label": "lock 1 first"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "request",
+          "label": "queue for 1"
+        },
+        {
+          "from": "txa",
+          "to": "acc2",
+          "kind": "hit",
+          "label": "then 2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txb",
+          "text": "waits briefly, then runs",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "held": "2 (A)",
+        "waiting": "1 (B, no cycle)",
+        "result": "Both commit"
+      },
+      "code": {
+        "title": "Ordered locking for a transfer",
+        "note": "Sort the ids before locking; every code path that locks accounts must follow the same order.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "async function transfer(fromId, toId, amount) {",
+              "  await knex.transaction(async (trx) => {",
+              "    // FOR UPDATE locks the rows; ORDER BY id makes every caller lock in the same order.",
+              "    const rows = await trx(\"accounts\")",
+              "      .whereIn(\"id\", [fromId, toId])",
+              "      .orderBy(\"id\")",
+              "      .forUpdate();",
+              "",
+              "    const from = rows.find((r) => r.id === fromId);",
+              "    if (from.balance < amount) throw new Error(\"Insufficient funds\");",
+              "",
+              "    // Atomic arithmetic in SQL — no read-modify-write in JS",
+              "    await trx(\"accounts\").where({ id: fromId }).decrement(\"balance\", amount);",
+              "    await trx(\"accounts\").where({ id: toId }).increment(\"balance\", amount);",
+              "  });",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Transactional",
+              "public void transfer(long fromId, long toId, BigDecimal amount) {",
+              "    // Lock in ascending id order regardless of transfer direction",
+              "    long first = Math.min(fromId, toId), second = Math.max(fromId, toId);",
+              "    Account a = accountRepo.findByIdForUpdate(first);    // @Lock(PESSIMISTIC_WRITE)",
+              "    Account b = accountRepo.findByIdForUpdate(second);",
+              "",
+              "    Account from = a.getId() == fromId ? a : b;",
+              "    Account to   = from == a ? b : a;",
+              "    from.debit(amount);   // throws if insufficient",
+              "    to.credit(amount);",
+              "}",
+              "",
+              "// Repository",
+              "@Lock(LockModeType.PESSIMISTIC_WRITE)            // → SELECT ... FOR UPDATE",
+              "@Query(\"select a from Account a where a.id = :id\")",
+              "Account findByIdForUpdate(@Param(\"id\") long id);"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def transfer(session, from_id: int, to_id: int, amount: Decimal) -> None:",
+              "    with session.begin():",
+              "        # with_for_update() → FOR UPDATE; order_by keeps lock order consistent",
+              "        accounts = session.scalars(",
+              "            select(Account).where(Account.id.in_([from_id, to_id]))",
+              "            .order_by(Account.id).with_for_update()",
+              "        ).all()",
+              "        by_id = {a.id: a for a in accounts}",
+              "        if by_id[from_id].balance < amount:",
+              "            raise ValueError(\"Insufficient funds\")",
+              "        by_id[from_id].balance -= amount",
+              "        by_id[to_id].balance += amount"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Retry the victim, keep transactions short",
+      "body": [
+        "Some deadlocks you can't fully design out (foreign-key checks, index pages, third-party code). Treat **40P01** like a serialization failure: roll back and **retry the whole transaction** with a little random backoff.",
+        "Shorten the window: no HTTP calls or user prompts inside a transaction, lock as late as possible, commit as early as possible. Set `lock_timeout` so a request fails fast instead of hanging."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2",
+        "detector"
+      ],
+      "focus": [
+        "txb"
+      ],
+      "flows": [
+        {
+          "from": "detector",
+          "to": "txb",
+          "kind": "miss",
+          "label": "40P01"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "request",
+          "label": "retry after 30 ms"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txb",
+          "text": "retried ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "held": "—",
+        "waiting": "0",
+        "result": "Both commit"
+      },
+      "code": {
+        "title": "Retry on deadlock, with timeouts",
+        "note": "Only retry the whole transaction — never just the failed statement — because everything in it was rolled back.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const RETRYABLE = new Set([\"40P01\", \"40001\"]);   // deadlock_detected, serialization_failure",
+              "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",
+              "",
+              "async function withRetry(fn, attempts = 3) {",
+              "  for (let i = 1; ; i++) {",
+              "    try {",
+              "      return await fn();",
+              "    } catch (err) {",
+              "      if (!RETRYABLE.has(err.code) || i >= attempts) throw err;",
+              "      await sleep(20 * i + Math.random() * 30);  // jitter so both don't retry in lockstep",
+              "    }",
+              "  }",
+              "}",
+              "",
+              "await withRetry(() => transfer(1, 2, 500));"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Fail fast instead of waiting forever for a lock (per session or transaction)",
+              "SET lock_timeout = '2s';",
+              "-- Kill transactions left open by a crashed or careless client",
+              "SET idle_in_transaction_session_timeout = '30s';",
+              "",
+              "-- Log every lock wait longer than deadlock_timeout, with the blocking query",
+              "ALTER SYSTEM SET log_lock_waits = on;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Workers deadlock on the jobs table",
+      "body": [
+        "Four workers poll a `jobs` table: `SELECT … WHERE status = 'pending' LIMIT 10 FOR UPDATE`, then mark them running.",
+        "They all try to lock the **same** first ten rows. Most wait in line; batches that overlap in different orders deadlock; throughput collapses to one worker at a time."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2"
+      ],
+      "warn": [
+        "acc1"
+      ],
+      "nodeSub": {
+        "txa": "worker 1",
+        "txb": "worker 2",
+        "acc1": "job 101",
+        "acc2": "job 102"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "request",
+          "label": "lock 101"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "miss",
+          "label": "wait for 101"
+        },
+        {
+          "from": "txb",
+          "to": "acc2",
+          "kind": "miss",
+          "label": "wait"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "acc1",
+          "text": "everyone queues here",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "held": "10",
+        "waiting": "30",
+        "result": "1 worker effective"
+      },
+      "quiz": {
+        "question": "What should a worker do with a row another worker already locked?",
+        "options": [
+          {
+            "text": "Skip it and take the next unlocked one",
+            "correct": true,
+            "why": "Yes — `FOR UPDATE SKIP LOCKED`. Each worker grabs a disjoint batch instantly."
+          },
+          {
+            "text": "Wait for it",
+            "why": "That's what's happening now — serialised workers."
+          },
+          {
+            "text": "Use a bigger LIMIT",
+            "why": "More overlap, more waiting."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "SKIP LOCKED: every worker gets its own rows",
+      "body": [
+        "`FOR UPDATE SKIP LOCKED` locks the rows it can and **silently skips** rows already locked by someone else. Workers never wait on each other, never form a cycle, and scale linearly.",
+        "This turns PostgreSQL into a reliable job queue for moderate volumes — the pattern behind tools like pg-boss, Que and Oban."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2"
+      ],
+      "focus": [
+        "acc1",
+        "acc2"
+      ],
+      "nodeSub": {
+        "txa": "worker 1",
+        "txb": "worker 2",
+        "acc1": "job 101",
+        "acc2": "job 102"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "hit",
+          "label": "takes 101"
+        },
+        {
+          "from": "txb",
+          "to": "acc2",
+          "kind": "hit",
+          "label": "skips 101, takes 102"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txb",
+          "text": "no waiting",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "held": "10 each",
+        "waiting": "0",
+        "result": "4× throughput"
+      },
+      "code": {
+        "title": "Claiming jobs without contention",
+        "note": "Claim and mark in one statement so a crash between the two can't strand a job.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "def claim_jobs(conn, worker_id: str, limit: int = 10):",
+              "    # psycopg: a single round trip claims a disjoint batch for this worker",
+              "    with conn.transaction():",
+              "        return conn.execute(",
+              "            \"\"\"",
+              "            UPDATE jobs SET status = 'running', locked_by = %s, locked_at = now()",
+              "            WHERE id IN (",
+              "              SELECT id FROM jobs WHERE status = 'pending'",
+              "              ORDER BY created_at LIMIT %s",
+              "              FOR UPDATE SKIP LOCKED",
+              "            )",
+              "            RETURNING id, payload",
+              "            \"\"\",",
+              "            (worker_id, limit),",
+              "        ).fetchall()"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Claim up to 10 pending jobs that nobody else holds, and mark them running.",
+              "UPDATE jobs",
+              "SET    status = 'running', locked_by = 'worker-3', locked_at = now()",
+              "WHERE  id IN (",
+              "  SELECT id FROM jobs",
+              "  WHERE  status = 'pending'",
+              "  ORDER  BY created_at",
+              "  LIMIT  10",
+              "  FOR UPDATE SKIP LOCKED          -- don't wait on rows other workers have locked",
+              ")",
+              "RETURNING id, payload;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Seeing who blocks whom",
+      "body": [
+        "When requests hang, ask the database: `pg_blocking_pids()` shows which session blocks which, and `pg_stat_activity` shows the query and how long its transaction has been open.",
+        "The usual culprit isn't a deadlock but a **long transaction** — often one left idle in a connection pool — holding a lock everyone else needs."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2",
+        "detector"
+      ],
+      "focus": [
+        "detector"
+      ],
+      "metrics": {
+        "held": "—",
+        "waiting": "—",
+        "result": "—"
+      },
+      "code": {
+        "title": "Blocking-session query",
+        "note": "Run this when requests pile up; `pg_terminate_backend(pid)` ends a stuck session if you must.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "SELECT blocked.pid                    AS blocked_pid,",
+              "       blocked.query                  AS blocked_query,",
+              "       blocker.pid                    AS blocking_pid,",
+              "       blocker.query                  AS blocking_query,",
+              "       now() - blocker.xact_start     AS blocker_tx_age,",
+              "       blocker.state                  AS blocker_state    -- 'idle in transaction' = suspicious",
+              "FROM   pg_stat_activity blocked",
+              "JOIN   pg_stat_activity blocker",
+              "       ON blocker.pid = ANY (pg_blocking_pids(blocked.pid))",
+              "ORDER  BY blocker_tx_age DESC;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A deadlock is a **cycle** of waits. The database detects it and aborts one transaction (**40P01**).  Prevent it by **locking in a consistent order** (sorted ids, `ORDER BY id FOR UPDATE`).  Retry the whole transaction on 40P01 with jitter.",
+        "Keep transactions short with no external calls inside; set `lock_timeout` and `idle_in_transaction_session_timeout`.  For queues, `FOR UPDATE SKIP LOCKED`."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2",
+        "detector"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "hit"
+        },
+        {
+          "from": "txa",
+          "to": "acc2",
+          "kind": "hit"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "held": "—",
+        "waiting": "0",
+        "result": "No cycles"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you prevent deadlocks in a payments service?”",
+      "body": [
+        "Explain the cause, the prevention, the safety net, and how you'd observe it in production."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "acc1",
+        "acc2",
+        "detector"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "acc1",
+          "kind": "hit"
+        },
+        {
+          "from": "txa",
+          "to": "acc2",
+          "kind": "hit"
+        },
+        {
+          "from": "txb",
+          "to": "acc1",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "A deadlock happens when transactions wait on each other in a cycle — classically two transfers locking the same two accounts in opposite orders.",
+        "I'd prevent it by acquiring locks in a consistent order: sort the account ids and lock with one `SELECT … ORDER BY id FOR UPDATE`. I'd keep transactions short — no network calls inside them — and use atomic SQL updates instead of read-modify-write.",
+        "As a safety net, the database detects cycles and aborts one transaction with 40P01, so the service retries the whole transaction a few times with jittered backoff. I'd also set `lock_timeout` so requests fail fast rather than hang.",
+        "In production I'd enable `log_lock_waits`, alert on deadlock counts from `pg_stat_database`, and use `pg_blocking_pids` to find long or idle-in-transaction sessions. For work queues I'd use `FOR UPDATE SKIP LOCKED`."
+      ]
+    }
+  ]
+}

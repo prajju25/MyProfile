@@ -175,7 +175,10 @@
         {
           "id": "deadlocks",
           "title": "Deadlocks",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Lock ordering, retries on 40P01, short transactions, SKIP LOCKED and lock monitoring.",
+          "minutes": 11,
+          "level": "Advanced"
         },
         {
           "id": "migrations",
