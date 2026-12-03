@@ -199,7 +199,10 @@
         {
           "id": "consistent-hashing",
           "title": "Consistent Hashing",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Why hash % N fails, the hash ring, virtual nodes, replication and hot keys.",
+          "minutes": 11,
+          "level": "Intermediate"
         },
         {
           "id": "nosql",
