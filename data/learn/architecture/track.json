@@ -221,7 +221,10 @@
         {
           "id": "jwt",
           "title": "JWT Invalidation & Token Versioning",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Stateless tokens, short expiry + refresh, token versioning, denylists and safe storage.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "refresh-rotation",
