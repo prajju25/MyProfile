@@ -111,7 +111,11 @@
         {
           "id": "cache-aside",
           "title": "Cache-Aside & Invalidation",
-          "status": "soon"
+          "status": "ready",
+          "summary": "The read path, delete-on-write, races, stampedes and TTL jitter.",
+          "minutes": 14,
+          "level": "Intermediate",
+          "caseId": "flipkart-sale"
         },
         {
           "id": "eviction",
@@ -416,10 +420,14 @@
       {
         "id": "flipkart-sale",
         "title": "Flipkart Big Billion Day Product Page",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
-          "cache-aside"
-        ]
+          "cache-aside",
+          "cdn-headers"
+        ],
+        "summary": "Layered caching, atomic stock reservation and surviving the midnight spike.",
+        "minutes": 12,
+        "level": "Advanced"
       },
       {
         "id": "razorpay-double-charge",
