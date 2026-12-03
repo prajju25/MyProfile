@@ -1,0 +1,736 @@
+{
+  "id": "swiggy-dinner-rush",
+  "kind": "case",
+  "track": "architecture",
+  "module": "Real-World Problems",
+  "title": "Swiggy at Dinner Rush",
+  "subtitle": "50,000 requests a minute, a location-based list and a 200 ms target. Make it fast without showing closed restaurants.",
+  "minutes": 10,
+  "level": "Intermediate",
+  "lessonIds": [
+    "request-journey"
+  ],
+  "learn": [
+    {
+      "text": "Cache personalised data safely (cache by area, not by user)",
+      "step": 3
+    },
+    {
+      "text": "Event-driven invalidation instead of tiny TTLs",
+      "step": 5
+    },
+    {
+      "text": "Pick a load-balancing algorithm for uneven work",
+      "step": 7
+    },
+    {
+      "text": "Answer 'which web server would you use?' like an architect",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "hit",
+      "label": "Edge hit rate"
+    },
+    {
+      "id": "stale",
+      "label": "Max staleness"
+    },
+    {
+      "id": "p95",
+      "label": "p95 latency"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Users",
+      "sub": "Bengaluru 8 PM",
+      "icon": "laptop",
+      "x": 90,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "cdn",
+      "label": "CDN edge",
+      "sub": "Cloudflare",
+      "icon": "cloud",
+      "x": 285,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "sub": "Nginx Ingress",
+      "icon": "split",
+      "x": 480,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "app",
+      "label": "Restaurants",
+      "sub": "service · 6 pods",
+      "icon": "server",
+      "x": 680,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Cache",
+      "sub": "Redis",
+      "icon": "bolt",
+      "x": 895,
+      "y": 140,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "PostgreSQL",
+      "icon": "database",
+      "x": 895,
+      "y": 450,
+      "tone": "amber"
+    },
+    {
+      "id": "events",
+      "label": "Change events",
+      "sub": "Kafka",
+      "icon": "flow",
+      "x": 680,
+      "y": 465,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "lb"
+    },
+    {
+      "from": "lb",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "redis"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "db",
+      "to": "events",
+      "optional": true
+    },
+    {
+      "from": "events",
+      "to": "app",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "cdn",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "You're the architect for Swiggy's restaurant listing. Between 8 and 9 PM it serves about **50,000 requests a minute**.",
+        "The list depends on the user's location. Restaurants open, close and go busy every few minutes. Product wants **p95 under 200 ms** — and nobody should ever order from a restaurant that just closed.",
+        "You already know the request path from the lesson. Let's design for the rush."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "lb",
+          "kind": "miss"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "hit": "0%",
+        "stale": "0 s",
+        "p95": "1.8 s"
+      },
+      "keyIdea": "Clarify first: traffic, freshness and latency targets decide the design."
+    },
+    {
+      "kind": "problem",
+      "title": "Can the CDN help with a personalised list?",
+      "body": [
+        "Right now every request misses the edge, because each user's list is 'different'. The team says: *personalised data can't be cached*.",
+        "Is that true here?"
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "lb",
+          "kind": "miss",
+          "label": "MISS"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "cdn",
+          "text": "hit rate 0%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "0%",
+        "stale": "0 s",
+        "p95": "1.8 s"
+      },
+      "quiz": {
+        "question": "How would you make the edge useful?",
+        "options": [
+          {
+            "text": "Don't — personalised responses can't be cached",
+            "why": "Too absolute. Ask *what* it's personalised by. Here it's location, and thousands of users share each area."
+          },
+          {
+            "text": "Cache per area (e.g. geohash or pincode) for 30–60 s",
+            "correct": true,
+            "why": "Yes. Everyone in the same area gets the same list, so a short-lived per-area cache key gives high hit rates."
+          },
+          {
+            "text": "Cache per user",
+            "why": "Millions of keys, each used once or twice. The hit rate would be close to zero."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cache by area, not by user",
+      "body": [
+        "Round the user's location to an area (a geohash cell or pincode) and use it in the URL or cache key: `/restaurants?area=tdr1v`.",
+        "Give it a short edge TTL (30–60 s) with `stale-while-revalidate`, so the edge serves instantly while refreshing in the background. Thousands of nearby users now share one cached answer."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "dim": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "area=tdr1v"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "hit",
+          "label": "HIT"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "cdn",
+          "text": "hit rate 92%",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "hit": "92%",
+        "stale": "60 s",
+        "p95": "120 ms"
+      },
+      "code": {
+        "title": "Cache key by area",
+        "snippets": [
+          {
+            "lang": "react",
+            "label": "React (client)",
+            "lines": [
+              "import ngeohash from \"ngeohash\";",
+              "",
+              "// Round the location to a ~5 km cell so nearby users share one CDN cache entry",
+              "export function restaurantsUrl(lat, lng) {",
+              "  const area = ngeohash.encode(lat, lng, 5); // e.g. \"tdr1v\"",
+              "  return `/api/restaurants?area=${area}`;",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/api/restaurants\", async (req, res) => {",
+              "  const { area } = req.query;               // the area IS the cache key",
+              "  res.set(\"Cache-Control\", \"public, max-age=0, s-maxage=60, stale-while-revalidate=30\");",
+              "  res.json(await getRestaurants(area));",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "// ch.hsr:geohash — compute the same area key server-side when you only get lat/lng",
+              "String area = GeoHash.withCharacterPrecision(lat, lng, 5).toBase32();",
+              "return ResponseEntity.ok()",
+              "    .cacheControl(CacheControl.maxAge(Duration.ZERO).cachePublic()",
+              "        .sMaxAge(Duration.ofSeconds(60))",
+              "        .staleWhileRevalidate(Duration.ofSeconds(30)))",
+              "    .body(restaurantService.getRestaurants(area));"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import pygeohash",
+              "",
+              "area = pygeohash.encode(lat, lng, precision=5)   # \"tdr1v\"",
+              "response.headers[\"Cache-Control\"] = \"public, max-age=0, s-maxage=60, stale-while-revalidate=30\"",
+              "return get_restaurants(area)"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "GET /api/restaurants?area=tdr1v",
+              "",
+              "HTTP/1.1 200 OK",
+              "Cache-Control: public, max-age=0, s-maxage=60, stale-while-revalidate=30",
+              "CF-Cache-Status: HIT"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A restaurant closes — users see it open for a minute",
+      "body": [
+        "Hit rate is great, but there's a new complaint: when a restaurant closes, it stays 'open' in the app for up to 60 seconds. People place orders that get cancelled.",
+        "You need freshness *when it matters* without throwing away the cache."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "hit",
+          "label": "stale: still 'open'"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "order cancelled ✕",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "92%",
+        "stale": "60 s",
+        "p95": "120 ms"
+      },
+      "quiz": {
+        "question": "How do you remove stale entries without killing the hit rate?",
+        "options": [
+          {
+            "text": "Lower the TTL to 1 second",
+            "why": "Freshness improves, but the hit rate collapses and the database is back under fire."
+          },
+          {
+            "text": "Purge the affected keys when a restaurant changes",
+            "correct": true,
+            "why": "Event-driven invalidation: keep long-ish TTLs for performance, and actively purge only what changed."
+          },
+          {
+            "text": "Turn the cache off at dinner time",
+            "why": "That's exactly when you need it most."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Event-driven invalidation",
+      "body": [
+        "When a restaurant's status changes, the service publishes a `restaurant.updated` event. A consumer works out which areas it appears in and **deletes** those keys in Redis and **purges** them at the CDN.",
+        "The TTL stays as a safety net, but real changes now show up within a second or two."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db",
+        "events"
+      ],
+      "focus": [
+        "events"
+      ],
+      "flows": [
+        {
+          "from": "db",
+          "to": "events",
+          "kind": "handshake",
+          "label": "restaurant.updated"
+        },
+        {
+          "from": "events",
+          "to": "app",
+          "kind": "handshake"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "DEL"
+        },
+        {
+          "from": "app",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "PURGE"
+        }
+      ],
+      "metrics": {
+        "hit": "90%",
+        "stale": "~2 s",
+        "p95": "120 ms"
+      },
+      "goodToKnow": "Delete, don't update: removing the key lets the next read rebuild it from the source of truth, which avoids races between two writers.",
+      "code": {
+        "title": "Invalidate on change: Redis DEL + CDN purge",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { Kafka } from \"kafkajs\";",
+              "",
+              "const consumer = new Kafka({ brokers: [\"kafka:9092\"] }).consumer({ groupId: \"cache-invalidator\" });",
+              "await consumer.connect();",
+              "await consumer.subscribe({ topic: \"restaurant.updated\" });",
+              "",
+              "await consumer.run({",
+              "  eachMessage: async ({ message }) => {",
+              "    const { areas } = JSON.parse(message.value.toString());",
+              "",
+              "    await redis.del(...areas.map((a) => `restaurants:${a}`));          // 1. Redis",
+              "",
+              "    await fetch(`https://api.cloudflare.com/client/v4/zones/${ZONE_ID}/purge_cache`, {",
+              "      method: \"POST\",                                                      // 2. CDN",
+              "      headers: { Authorization: `Bearer ${CF_TOKEN}`, \"Content-Type\": \"application/json\" },",
+              "      body: JSON.stringify({",
+              "        files: areas.map((a) => `https://api.swiggy.com/api/restaurants?area=${a}`),",
+              "      }),",
+              "    });",
+              "  },",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Kafka",
+            "lines": [
+              "@Component",
+              "public class CacheInvalidator {",
+              "  private final StringRedisTemplate redis;",
+              "  private final CdnClient cdn;",
+              "",
+              "  public CacheInvalidator(StringRedisTemplate redis, CdnClient cdn) {",
+              "    this.redis = redis; this.cdn = cdn;",
+              "  }",
+              "",
+              "  @KafkaListener(topics = \"restaurant.updated\", groupId = \"cache-invalidator\")",
+              "  public void onUpdated(RestaurantUpdated event) {",
+              "    redis.delete(event.areas().stream().map(a -> \"restaurants:\" + a).toList());",
+              "    cdn.purge(event.areas().stream()",
+              "        .map(a -> \"https://api.swiggy.com/api/restaurants?area=\" + a).toList());",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import json",
+              "from confluent_kafka import Consumer",
+              "",
+              "consumer = Consumer({\"bootstrap.servers\": \"kafka:9092\", \"group.id\": \"cache-invalidator\"})",
+              "consumer.subscribe([\"restaurant.updated\"])",
+              "",
+              "while True:",
+              "    msg = consumer.poll(1.0)",
+              "    if msg is None or msg.error():",
+              "        continue",
+              "    areas = json.loads(msg.value())[\"areas\"]",
+              "    r.delete(*[f\"restaurants:{a}\" for a in areas])                       # 1. Redis",
+              "    purge_cdn([f\"https://api.swiggy.com/api/restaurants?area={a}\" for a in areas])  # 2. CDN"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "One slow pod drags down p95",
+      "body": [
+        "Monitoring shows one of the six pods occasionally freezes for a few hundred milliseconds (garbage-collection pauses). The load balancer uses **round robin**, so it keeps sending that pod its full share.",
+        "p95 jumps whenever it happens."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "app"
+      ],
+      "nodeSub": {
+        "app": "pod-4 slow"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request",
+          "label": "round robin"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "pod-4 · 900 ms",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "90%",
+        "stale": "~2 s",
+        "p95": "480 ms"
+      },
+      "quiz": {
+        "question": "Which load-balancing strategy fits uneven request times?",
+        "options": [
+          {
+            "text": "Round robin",
+            "why": "Round robin ignores how busy each server is — the slow pod still gets every sixth request."
+          },
+          {
+            "text": "Least connections",
+            "correct": true,
+            "why": "A slow pod accumulates open connections, so least_conn naturally sends it less traffic until it recovers."
+          },
+          {
+            "text": "IP hash (sticky sessions)",
+            "why": "Sticks users to a pod — the unlucky ones stay on the slow pod. And it makes scaling harder."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "least_conn + health checks",
+      "body": [
+        "Switch the upstream to `least_conn`. The slow pod's connections pile up, so new requests flow to the healthy ones automatically.",
+        "Add health checks so a pod that fails repeatedly is removed for a cool-down period, and an HPA to add pods when CPU climbs."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "flows": [
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request",
+          "label": "least_conn"
+        },
+        {
+          "from": "app",
+          "to": "lb",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "lb",
+          "text": "pod-4 drained",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "hit": "90%",
+        "stale": "~2 s",
+        "p95": "140 ms"
+      },
+      "code": {
+        "title": "least_conn + readiness probes",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "upstream restaurants {",
+              "  least_conn;                                  # slow pods collect connections → get less traffic",
+              "  server pod-1:3000 max_fails=3 fail_timeout=30s;",
+              "  server pod-2:3000 max_fails=3 fail_timeout=30s;",
+              "  # …",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "label": "Kubernetes",
+            "lines": [
+              "# Kubernetes: a pod only receives traffic while its readiness probe passes",
+              "readinessProbe:",
+              "  httpGet: { path: /health, port: 3000 }",
+              "  periodSeconds: 5",
+              "  failureThreshold: 3",
+              "---",
+              "apiVersion: autoscaling/v2",
+              "kind: HorizontalPodAutoscaler",
+              "metadata: { name: restaurants }",
+              "spec:",
+              "  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: restaurants }",
+              "  minReplicas: 6",
+              "  maxReplicas: 30",
+              "  metrics:",
+              "    - type: Resource",
+              "      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview round: \"Which web server would you use, and why?\"",
+      "body": [
+        "A classic follow-up. Don't name a product straight away — clarify first, then match the server type to the stack, then justify.",
+        "Try answering out loud, then compare with the model answer."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "hit": "90%",
+        "stale": "~2 s",
+        "p95": "140 ms"
+      },
+      "answer": [
+        "**Clarify:** Java or Node.js? Kubernetes or VMs? Expected concurrency? (Say: Node.js, Kubernetes, 10,000 peak connections.)",
+        "**Design:** Browser → Cloudflare (CDN, WAF, DDoS) → AWS ALB → Nginx Ingress Controller → Node.js pods, with an HPA scaling pods on CPU.",
+        "**Justify:** Nginx Ingress handles SSL termination, path routing and rate limiting at the cluster level, so there's no standalone Nginx per pod. Node.js is its own HTTP server, and its event loop handles 10,000 connections easily while the work is I/O-bound.",
+        "**Alternatives:** For Java, Spring Boot with embedded Tomcat — switching to Undertow only if profiling shows thread-pool saturation. HAProxy only for TCP-level balancing or advanced health checks."
+      ],
+      "keyIdea": "Clarify → match → justify → mention the alternative. Interviewers grade the reasoning, not the product name."
+    }
+  ]
+}

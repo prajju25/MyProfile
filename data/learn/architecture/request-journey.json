@@ -1,0 +1,1186 @@
+{
+  "id": "request-journey",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "The Request Journey",
+  "subtitle": "It's 8 PM and the Swiggy restaurant list takes 2.4 seconds. Follow one request hop by hop — and fix it.",
+  "minutes": 12,
+  "level": "Beginner",
+  "caseId": "swiggy-dinner-rush",
+  "learn": [
+    {
+      "text": "Every hop a request makes, and what each one does",
+      "step": 2
+    },
+    {
+      "text": "Why CDNs exist — and when they can't help",
+      "step": 4
+    },
+    {
+      "text": "How load balancers and health checks keep you up",
+      "step": 6
+    },
+    {
+      "text": "Where a reverse proxy fits (and its Kubernetes twin)",
+      "step": 7
+    },
+    {
+      "text": "Cache-aside: the cheapest way to save a database",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "dns",
+      "label": "DNS"
+    },
+    {
+      "id": "network",
+      "label": "Network"
+    },
+    {
+      "id": "server",
+      "label": "Server"
+    },
+    {
+      "id": "data",
+      "label": "Data"
+    },
+    {
+      "id": "total",
+      "label": "Total"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "Swiggy app",
+      "icon": "laptop",
+      "x": 85,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "dns",
+      "label": "DNS resolver",
+      "sub": "1.1.1.1",
+      "icon": "globe",
+      "x": 245,
+      "y": 105,
+      "tone": "violet"
+    },
+    {
+      "id": "cdn",
+      "label": "CDN edge",
+      "sub": "Cloudflare",
+      "icon": "cloud",
+      "x": 245,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "sub": "AWS ALB",
+      "icon": "split",
+      "x": 410,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "proxy",
+      "label": "Reverse proxy",
+      "sub": "Nginx",
+      "icon": "shield",
+      "x": 575,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "App server",
+      "sub": "Node.js",
+      "icon": "server",
+      "x": 740,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Cache",
+      "sub": "Redis",
+      "icon": "bolt",
+      "x": 905,
+      "y": 140,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "PostgreSQL",
+      "icon": "database",
+      "x": 905,
+      "y": 450,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "dns"
+    },
+    {
+      "from": "browser",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "lb"
+    },
+    {
+      "from": "lb",
+      "to": "proxy"
+    },
+    {
+      "from": "proxy",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "redis"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "browser",
+      "to": "app",
+      "optional": true
+    },
+    {
+      "from": "cdn",
+      "to": "app",
+      "optional": true
+    },
+    {
+      "from": "lb",
+      "to": "app",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The restaurant list takes 2.4 seconds",
+      "body": [
+        "It's 8 PM in Bengaluru. Thousands of hungry people open Swiggy at the same moment — and the restaurant list crawls in after 2.4 seconds. Every extra second loses orders.",
+        "Before fixing anything, we need to know where the time goes. So let's follow a single request for `api.swiggy.com/restaurants`, hop by hop."
+      ],
+      "show": [
+        "browser"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "loading… 2.4 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "total": "2.4 s"
+      },
+      "quiz": {
+        "question": "Where do you think those 2.4 seconds go?",
+        "options": [
+          {
+            "text": "Mostly the database",
+            "why": "It's a suspect — but only one of several. Guessing one culprit is how teams 'fix' the wrong thing."
+          },
+          {
+            "text": "Mostly the network",
+            "why": "Distance matters, but it's not the whole story either."
+          },
+          {
+            "text": "Every hop adds a little, and the delays stack up",
+            "correct": true,
+            "why": "Exactly. A request passes through 6–7 machines. Each adds time; you find the slowest hops and fix those first."
+          }
+        ]
+      },
+      "keyIdea": "A web request is a relay race between machines. The total time is the sum of every leg."
+    },
+    {
+      "kind": "concept",
+      "title": "Hop 1 — find the address (DNS)",
+      "body": [
+        "Networks route by numeric IP address, not by name. So before anything else, the browser asks a DNS resolver: what is the IP for `api.swiggy.com`?",
+        "If the resolver doesn't know, it asks a root server (\"who runs .com?\"), then the .com TLD server, then Swiggy's own authoritative server — and caches the answer."
+      ],
+      "show": [
+        "browser",
+        "dns"
+      ],
+      "focus": [
+        "dns"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "dns",
+          "kind": "request",
+          "label": "where is api.swiggy.com?"
+        },
+        {
+          "from": "dns",
+          "to": "browser",
+          "kind": "response",
+          "label": "104.22.1.1"
+        }
+      ],
+      "metrics": {
+        "dns": "20 ms",
+        "total": "2.4 s"
+      },
+      "goodToKnow": "Answers are cached for their TTL (often 300 s) in the browser, the OS and the resolver. Repeat visits skip DNS almost entirely — under 1 ms.",
+      "code": {
+        "title": "Measure a DNS lookup",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { promises as dns } from \"node:dns\";",
+              "",
+              "async function main() {",
+              "  const start = performance.now();",
+              "  const { address } = await dns.lookup(\"api.swiggy.com\"); // OS resolver + its cache",
+              "  console.log(address, `${(performance.now() - start).toFixed(1)} ms`);",
+              "",
+              "  // Ask a DNS server directly (skips the OS cache) and see the TTL",
+              "  const records = await dns.resolve4(\"api.swiggy.com\", { ttl: true });",
+              "  console.log(records); // [{ address: '104.22.1.1', ttl: 300 }]",
+              "}",
+              "main();"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.net.InetAddress;",
+              "import java.util.Arrays;",
+              "",
+              "long start = System.nanoTime();",
+              "InetAddress[] ips = InetAddress.getAllByName(\"api.swiggy.com\");",
+              "System.out.printf(\"%s in %.1f ms%n\",",
+              "    Arrays.toString(ips), (System.nanoTime() - start) / 1e6);",
+              "",
+              "// The JVM caches successful lookups too (networkaddress.cache.ttl, 30 s by default)"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import socket, time",
+              "",
+              "start = time.perf_counter()",
+              "infos = socket.getaddrinfo(\"api.swiggy.com\", 443, proto=socket.IPPROTO_TCP)",
+              "ips = {info[4][0] for info in infos}",
+              "print(ips, f\"{(time.perf_counter() - start) * 1000:.1f} ms\")"
+            ]
+          },
+          {
+            "lang": "browser",
+            "lines": [
+              "// Paste into DevTools on any page: how long did DNS take for this load?",
+              "const [nav] = performance.getEntriesByType(\"navigation\");",
+              "console.log(\"DNS\", (nav.domainLookupEnd - nav.domainLookupStart).toFixed(1), \"ms\");",
+              "// 0 ms usually means the answer came from a cache"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Every request crosses the country",
+      "body": [
+        "Swiggy's servers live in one region. A user in Chennai sends every request — and every TLS handshake round trip — about 1,300 km to the origin and back.",
+        "Light in fibre is fast, but not instant: cross-region trips cost 100–150 ms *each*, and a secure connection needs several of them before the first byte of data."
+      ],
+      "show": [
+        "browser",
+        "dns",
+        "app"
+      ],
+      "dim": [
+        "dns"
+      ],
+      "warn": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "app",
+          "kind": "request",
+          "label": "1,300 km"
+        },
+        {
+          "from": "app",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "origin far away",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dns": "20 ms",
+        "network": "420 ms",
+        "total": "2.4 s"
+      },
+      "quiz": {
+        "question": "How do you cut the distance a request travels?",
+        "options": [
+          {
+            "text": "Buy a faster server",
+            "why": "A faster CPU doesn't shorten 1,300 km of fibre. Physics wins."
+          },
+          {
+            "text": "Answer from a machine close to the user",
+            "correct": true,
+            "why": "Yes — move the answer closer instead of making the trip faster. That's what a CDN does."
+          },
+          {
+            "text": "Compress the JSON",
+            "why": "Helps with size, not with the round trips. Still worth doing later."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Put an edge in front: the CDN",
+      "body": [
+        "A CDN like Cloudflare has servers (points of presence) in dozens of Indian cities. The request lands at the nearest edge *before* it ever reaches Swiggy.",
+        "If the edge already has a fresh copy — a cache **HIT** — it answers in about 5–20 ms. On a **MISS** it fetches from the origin once, then serves everyone nearby."
+      ],
+      "show": [
+        "browser",
+        "dns",
+        "cdn",
+        "app"
+      ],
+      "dim": [
+        "dns",
+        "app"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "hit",
+          "label": "cache HIT · 8 ms"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "total": "—"
+      },
+      "goodToKnow": "The edge also terminates TLS close to the user, and adds a WAF and DDoS protection for free. But personalised responses can't be shared — those still travel to the origin.",
+      "keyIdea": "Don't make the trip faster — make it shorter.",
+      "code": {
+        "title": "Let the CDN cache a response",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Express — shared list, same for everyone in an area",
+              "app.get(\"/api/restaurants\", async (req, res) => {",
+              "  const list = await getRestaurants(req.query.area);",
+              "  // Browser: don't cache. CDN: keep 60 s, then serve stale 30 s while refreshing",
+              "  res.set(\"Cache-Control\", \"public, max-age=0, s-maxage=60, stale-while-revalidate=30\");",
+              "  res.json(list);",
+              "});",
+              "",
+              "// Personalised / sensitive data — never cache at the CDN",
+              "res.set(\"Cache-Control\", \"private, no-store\");",
+              "",
+              "// Hashed static assets (main.a1b2c3.js) — cache for a year",
+              "res.set(\"Cache-Control\", \"public, max-age=31536000, immutable\");"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "@GetMapping(\"/api/restaurants\")",
+              "public ResponseEntity<List<Restaurant>> restaurants(@RequestParam String area) {",
+              "  return ResponseEntity.ok()",
+              "      .cacheControl(CacheControl.maxAge(Duration.ZERO)",
+              "          .cachePublic()",
+              "          .sMaxAge(Duration.ofSeconds(60))",
+              "          .staleWhileRevalidate(Duration.ofSeconds(30)))",
+              "      .body(restaurantService.getRestaurants(area));",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "label": "Python · FastAPI",
+            "lines": [
+              "from fastapi import FastAPI, Response",
+              "",
+              "app = FastAPI()",
+              "",
+              "@app.get(\"/api/restaurants\")",
+              "def restaurants(area: str, response: Response):",
+              "    response.headers[\"Cache-Control\"] = (",
+              "        \"public, max-age=0, s-maxage=60, stale-while-revalidate=30\"",
+              "    )",
+              "    return get_restaurants(area)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Cache miss at dinner rush — one server melts",
+      "body": [
+        "The restaurant list depends on where you are, so plenty of requests miss the edge and go to the origin. At 8 PM that's around 50,000 requests a minute.",
+        "They all land on a single app server. CPU hits 98%, requests queue up, and response times climb past 2 seconds."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "app"
+      ],
+      "warn": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "miss"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "CPU 98% · 2.1 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "2.1 s",
+        "total": "2.1 s"
+      },
+      "quiz": {
+        "question": "50,000 requests a minute hit one app server. What do you do?",
+        "options": [
+          {
+            "text": "Move it to a much bigger machine",
+            "why": "Scaling up buys time, but it has a ceiling — and it's still a single point of failure."
+          },
+          {
+            "text": "Run several servers and spread the traffic",
+            "correct": true,
+            "why": "Scale out. Add identical instances and put something in front to share the load."
+          },
+          {
+            "text": "Restart it during the rush",
+            "why": "It would fall over again in minutes — and drop every in-flight order."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A load balancer spreads the load",
+      "body": [
+        "Run three identical app servers and put a load balancer in front. It forwards each request to one of them, so no single box carries the rush.",
+        "It also runs health checks: an instance that keeps failing is pulled out of rotation automatically, and users never see it."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "app"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "app": "Node.js × 3"
+      },
+      "flows": [
+        {
+          "from": "cdn",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request",
+          "label": "least_conn"
+        },
+        {
+          "from": "app",
+          "to": "lb",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "lb",
+          "text": "health check ✓ 3/3",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "35 ms",
+        "total": "—"
+      },
+      "code": {
+        "title": "Load balancer + health checks",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "upstream api_backend {",
+              "  least_conn;                                  # fewest active connections wins",
+              "  server api-1:3000 max_fails=3 fail_timeout=30s;",
+              "  server api-2:3000 max_fails=3 fail_timeout=30s;",
+              "  server api-3:3000 max_fails=3 fail_timeout=30s;",
+              "  server api-backup:3000 backup;               # only if all others are down",
+              "  keepalive 32;                                # reuse upstream connections",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "// A health endpoint the load balancer can poll",
+              "let shuttingDown = false;",
+              "",
+              "app.get(\"/health\", async (req, res) => {",
+              "  if (shuttingDown) return res.status(503).end(); // drain traffic before a deploy",
+              "  try {",
+              "    await pool.query(\"SELECT 1\");                 // can we reach the database?",
+              "    res.json({ status: \"ok\" });",
+              "  } catch {",
+              "    res.status(503).json({ status: \"db-down\" });",
+              "  }",
+              "});",
+              "",
+              "process.on(\"SIGTERM\", () => { shuttingDown = true; });"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "# application.yml — Spring Boot Actuator gives you /actuator/health for free",
+              "# (it checks the DB, Redis, disk space… and returns 503 when something is down)",
+              "management:",
+              "  endpoints:",
+              "    web:",
+              "      exposure:",
+              "        include: health",
+              "  endpoint:",
+              "    health:",
+              "      probes:",
+              "        enabled: true   # adds /actuator/health/liveness and /readiness"
+            ]
+          },
+          {
+            "lang": "python",
+            "label": "Python · FastAPI",
+            "lines": [
+              "from fastapi import FastAPI, HTTPException",
+              "",
+              "app = FastAPI()",
+              "",
+              "@app.get(\"/health\")",
+              "def health():",
+              "    try:",
+              "        db.execute(\"SELECT 1\")",
+              "        return {\"status\": \"ok\"}",
+              "    except Exception:",
+              "        raise HTTPException(status_code=503, detail=\"db-down\")"
+            ]
+          }
+        ]
+      },
+      "goodToKnow": "Round robin is the default, but least_conn is the better default for APIs: some requests take 10 ms and some take 2 s, so 'fewest active connections' balances real work."
+    },
+    {
+      "kind": "concept",
+      "title": "The reverse proxy does the chores",
+      "body": [
+        "Between the load balancer and your code sits a reverse proxy — usually Nginx. It handles the jobs your app shouldn't waste time on:",
+        "TLS termination, gzip compression, serving static files, buffering slow clients, rate limiting and access logs. Your Node.js process only sees clean, decrypted requests."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "proxy",
+        "app"
+      ],
+      "focus": [
+        "proxy"
+      ],
+      "nodeSub": {
+        "app": "Node.js × 3"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "proxy",
+          "kind": "request"
+        },
+        {
+          "from": "proxy",
+          "to": "app",
+          "kind": "request",
+          "label": "plain HTTP"
+        },
+        {
+          "from": "app",
+          "to": "proxy",
+          "kind": "response"
+        },
+        {
+          "from": "proxy",
+          "to": "lb",
+          "kind": "response",
+          "label": "gzip"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "30 ms",
+        "total": "—"
+      },
+      "goodToKnow": "In Kubernetes you don't run Nginx next to every app. The Nginx Ingress Controller plays this role for the whole cluster: Browser → Cloudflare → Ingress → Pod.",
+      "keyIdea": "Never do SSL in your app server — offload it.",
+      "code": {
+        "title": "Reverse proxy: TLS termination",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "server {",
+              "  listen 443 ssl http2;",
+              "  server_name api.swiggy.com;",
+              "",
+              "  # Nginx terminates TLS — the app server only sees plain HTTP",
+              "  ssl_certificate     /etc/letsencrypt/live/api.swiggy.com/fullchain.pem;",
+              "  ssl_certificate_key /etc/letsencrypt/live/api.swiggy.com/privkey.pem;",
+              "  ssl_protocols       TLSv1.2 TLSv1.3;",
+              "",
+              "  gzip on;",
+              "  gzip_types application/json text/css application/javascript;",
+              "",
+              "  location /static/ {               # served by Nginx, never hits the app",
+              "    root /var/www/app;",
+              "    expires 1y;",
+              "  }",
+              "",
+              "  location /api/ {",
+              "    proxy_pass         http://api_backend;",
+              "    proxy_set_header   Host              $host;",
+              "    proxy_set_header   X-Real-IP         $remote_addr;",
+              "    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;",
+              "    proxy_set_header   X-Forwarded-Proto $scheme;",
+              "    proxy_buffering    on;            # protects the app from slow clients",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "// Behind a proxy, req.ip would be the proxy's address.",
+              "// Trust one hop so Express reads X-Forwarded-For / X-Forwarded-Proto.",
+              "app.set(\"trust proxy\", 1);",
+              "",
+              "app.get(\"/api/whoami\", (req, res) => {",
+              "  res.json({ ip: req.ip, secure: req.secure }); // real client IP, true over HTTPS",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "# application.yml — honour X-Forwarded-* headers set by Nginx",
+              "server:",
+              "  forward-headers-strategy: native   # request.getRemoteAddr() becomes the client IP"
+            ]
+          },
+          {
+            "lang": "python",
+            "label": "Python · Uvicorn",
+            "lines": [
+              "# Run Uvicorn so it trusts the proxy's X-Forwarded-* headers",
+              "uvicorn main:app --host 127.0.0.1 --port 8000 \\",
+              "  --proxy-headers --forwarded-allow-ips=\"127.0.0.1\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Now the database is the bottleneck",
+      "body": [
+        "With traffic spread out, a new problem shows up. Every one of those requests runs the same query to build the restaurant list — and the database is at 95% CPU.",
+        "Queries that took 5 ms now take 400 ms. The restaurant data only changes every few minutes, yet we rebuild it thousands of times a second."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "proxy",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "app": "Node.js × 3"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "SELECT …"
+        },
+        {
+          "from": "db",
+          "to": "app",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "app",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "CPU 95% · 400 ms",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "30 ms",
+        "data": "400 ms",
+        "total": "~440 ms"
+      },
+      "quiz": {
+        "question": "Same query, thousands of times a second, data changes every few minutes. Best next move?",
+        "options": [
+          {
+            "text": "Add more app servers",
+            "why": "More app servers send even more queries to the same database. That makes it worse."
+          },
+          {
+            "text": "Cache the result in Redis",
+            "correct": true,
+            "why": "Read-heavy and rarely changing is the textbook case for a cache. Ask the database once, serve thousands from memory."
+          },
+          {
+            "text": "Shard the database",
+            "why": "Sharding is the last resort — complex and expensive. Repeated identical reads should be cached first."
+          }
+        ]
+      },
+      "code": {
+        "title": "Spot the problem: every request hits the DB",
+        "note": "This is the code before the fix — notice there's nothing between the request and the query.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/api/restaurants\", async (req, res) => {",
+              "  // Runs on EVERY request — 50,000 times a minute at dinner time",
+              "  const { rows } = await pool.query(",
+              "    `SELECT r.*, AVG(rt.stars) AS rating",
+              "       FROM restaurants r",
+              "       JOIN ratings rt ON rt.restaurant_id = r.id",
+              "      WHERE r.area = $1 AND r.is_open",
+              "      GROUP BY r.id",
+              "      ORDER BY rating DESC",
+              "      LIMIT 50`,",
+              "    [req.query.area]",
+              "  );",
+              "  res.json(rows);",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "@GetMapping(\"/api/restaurants\")",
+              "public List<RestaurantView> restaurants(@RequestParam String area) {",
+              "  // A JOIN + GROUP BY on every single call — the database does all the work",
+              "  return restaurantRepository.findTopRatedOpenByArea(area, PageRequest.of(0, 50));",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "label": "Python · FastAPI",
+            "lines": [
+              "@app.get(\"/api/restaurants\")",
+              "def restaurants(area: str):",
+              "    # Same heavy query, thousands of times a second",
+              "    return db.execute(TOP_RATED_OPEN_SQL, {\"area\": area}).mappings().all()"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cache-aside with Redis",
+      "body": [
+        "The app checks Redis first. On a **HIT** the list comes back from memory in about 0.1 ms. On a **MISS** the app queries the database once, stores the result in Redis with a short TTL, and returns it.",
+        "Now the database sees one query every few minutes instead of thousands a second."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "lb",
+        "proxy",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "dim": [
+        "db"
+      ],
+      "nodeSub": {
+        "app": "Node.js × 3"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "GET restaurants:blr"
+        },
+        {
+          "from": "redis",
+          "to": "app",
+          "kind": "hit",
+          "label": "HIT · 0.1 ms"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "15 ms",
+        "data": "1 ms",
+        "total": "—"
+      },
+      "code": {
+        "title": "Cache-aside with Redis",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const TTL = 300; // seconds",
+              "",
+              "async function getRestaurants(area) {",
+              "  const key = `restaurants:${area}`;",
+              "  const cached = await redis.get(key);",
+              "  if (cached) return JSON.parse(cached);           // HIT — ~0.1 ms",
+              "",
+              "  const list = await db.restaurants.findMany({ where: { area, isOpen: true } });",
+              "  await redis.setex(key, TTL, JSON.stringify(list)); // MISS — store for next time",
+              "  return list;",
+              "}",
+              "",
+              "async function updateRestaurant(id, data) {",
+              "  const r = await db.restaurants.update({ where: { id }, data });",
+              "  await redis.del(`restaurants:${r.area}`);        // always DELETE, never update",
+              "  return r;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot",
+            "lines": [
+              "@Service",
+              "public class RestaurantService {",
+              "  private static final Duration TTL = Duration.ofMinutes(5);",
+              "  private final StringRedisTemplate redis;",
+              "  private final RestaurantRepository repo;",
+              "  private final ObjectMapper json;",
+              "",
+              "  public RestaurantService(StringRedisTemplate redis, RestaurantRepository repo, ObjectMapper json) {",
+              "    this.redis = redis; this.repo = repo; this.json = json;",
+              "  }",
+              "",
+              "  public List<Restaurant> getRestaurants(String area) throws JsonProcessingException {",
+              "    String key = \"restaurants:\" + area;",
+              "    String cached = redis.opsForValue().get(key);",
+              "    if (cached != null) {                                       // HIT",
+              "      return json.readValue(cached, new TypeReference<List<Restaurant>>() {});",
+              "    }",
+              "    List<Restaurant> list = repo.findOpenByArea(area);         // MISS",
+              "    redis.opsForValue().set(key, json.writeValueAsString(list), TTL);",
+              "    return list;",
+              "  }",
+              "}",
+              "",
+              "// Shortcut: with spring-boot-starter-cache + Redis,",
+              "// @Cacheable(cacheNames = \"restaurants\", key = \"#area\") does the same thing."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import json",
+              "import redis",
+              "",
+              "r = redis.Redis(host=\"localhost\", port=6379, decode_responses=True)",
+              "TTL = 300  # seconds",
+              "",
+              "def get_restaurants(area: str):",
+              "    key = f\"restaurants:{area}\"",
+              "    cached = r.get(key)",
+              "    if cached:                                  # HIT",
+              "        return json.loads(cached)",
+              "    rows = fetch_open_restaurants(area)         # MISS",
+              "    r.setex(key, TTL, json.dumps(rows))",
+              "    return rows"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// Bonus: cache on the client too, so revisiting the list is instant",
+              "import { useQuery } from \"@tanstack/react-query\";",
+              "",
+              "export function RestaurantList({ area }) {",
+              "  const { data = [], isLoading } = useQuery({",
+              "    queryKey: [\"restaurants\", area],",
+              "    queryFn: () => fetch(`/api/restaurants?area=${area}`).then((r) => r.json()),",
+              "    staleTime: 60_000, // reuse for 60 s before asking the server again",
+              "  });",
+              "",
+              "  if (isLoading) return <p>Loading…</p>;",
+              "  return <ul>{data.map((r) => <li key={r.id}>{r.name}</li>)}</ul>;",
+              "}"
+            ]
+          }
+        ]
+      },
+      "goodToKnow": "When the data changes, DELETE the key — never try to update the cached copy in place. The next read rebuilds it from the source of truth."
+    },
+    {
+      "kind": "recap",
+      "title": "The response comes home",
+      "body": [
+        "The response travels back the same way: app → proxy → load balancer → CDN → browser. Same request as step 1 — but now:",
+        "DNS is cached, the edge is next door, the load is shared, and the database is resting. **2.4 s → about 25 ms.**"
+      ],
+      "show": [
+        "browser",
+        "dns",
+        "cdn",
+        "lb",
+        "proxy",
+        "app",
+        "redis",
+        "db"
+      ],
+      "dim": [
+        "dns",
+        "db"
+      ],
+      "nodeSub": {
+        "app": "Node.js × 3"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "proxy",
+          "kind": "request"
+        },
+        {
+          "from": "proxy",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "redis",
+          "to": "app",
+          "kind": "hit"
+        },
+        {
+          "from": "app",
+          "to": "proxy",
+          "kind": "response"
+        },
+        {
+          "from": "proxy",
+          "to": "lb",
+          "kind": "response"
+        },
+        {
+          "from": "lb",
+          "to": "cdn",
+          "kind": "response"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "loaded · 25 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "dns": "1 ms",
+        "network": "8 ms",
+        "server": "15 ms",
+        "data": "1 ms",
+        "total": "~25 ms"
+      },
+      "keyIdea": "Find the slowest hop, fix it, then look again. The bottleneck always moves.",
+      "caseLink": true,
+      "code": {
+        "title": "Measure the whole journey yourself",
+        "snippets": [
+          {
+            "lang": "browser",
+            "lines": [
+              "// DevTools console: break down the page load you just made",
+              "const [nav] = performance.getEntriesByType(\"navigation\");",
+              "console.table({",
+              "  dns:      nav.domainLookupEnd - nav.domainLookupStart,",
+              "  connect:  nav.connectEnd - nav.connectStart,",
+              "  tls:      nav.secureConnectionStart ? nav.connectEnd - nav.secureConnectionStart : 0,",
+              "  ttfb:     nav.responseStart - nav.requestStart,   // server + network",
+              "  download: nav.responseEnd - nav.responseStart,",
+              "});"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "import { useEffect } from \"react\";",
+              "",
+              "// Logs how long each API call took — and whether it came from cache",
+              "export function useApiTiming(match = \"/api/\") {",
+              "  useEffect(() => {",
+              "    const observer = new PerformanceObserver((list) => {",
+              "      for (const e of list.getEntries()) {",
+              "        if (!e.name.includes(match)) continue;",
+              "        const cached = e.transferSize === 0 ? \" (cache)\" : \"\";",
+              "        console.log(`${e.name} ${Math.round(e.duration)} ms${cached}`);",
+              "      }",
+              "    });",
+              "    observer.observe({ type: \"resource\", buffered: true });",
+              "    return () => observer.disconnect();",
+              "  }, [match]);",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "// Server side: log how long each request spends inside your app",
+              "app.use((req, res, next) => {",
+              "  const start = process.hrtime.bigint();",
+              "  res.on(\"finish\", () => {",
+              "    const ms = Number(process.hrtime.bigint() - start) / 1e6;",
+              "    console.log(`${req.method} ${req.originalUrl} ${res.statusCode} ${ms.toFixed(1)} ms`);",
+              "  });",
+              "  next();",
+              "});"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
