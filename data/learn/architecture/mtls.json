@@ -1,0 +1,657 @@
+{
+  "id": "mtls",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "mTLS & Zero Trust",
+  "subtitle": "One vulnerable container inside the cluster starts calling the payment service's refund endpoint — and it works, because “internal traffic is trusted”. Replace network trust with verified identity on every call.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why “inside the network” isn't an identity",
+      "step": 1
+    },
+    {
+      "text": "TLS vs mutual TLS",
+      "step": 3
+    },
+    {
+      "text": "Workload identity and certificate automation",
+      "step": 6
+    },
+    {
+      "text": "Authorization policies between services",
+      "step": 7
+    },
+    {
+      "text": "Zero trust for people: beyond the VPN",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "trust",
+      "label": "Trust based on"
+    },
+    {
+      "id": "encrypted",
+      "label": "Encrypted in cluster"
+    },
+    {
+      "id": "blast",
+      "label": "Blast radius"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "order",
+      "label": "order-service",
+      "icon": "server",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "attacker",
+      "label": "Compromised pod",
+      "sub": "image-resizer",
+      "icon": "user",
+      "x": 110,
+      "y": 450,
+      "tone": "pink"
+    },
+    {
+      "id": "mesh",
+      "label": "Sidecar proxies",
+      "sub": "Envoy",
+      "icon": "shield",
+      "x": 430,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "payment",
+      "label": "payment-service",
+      "sub": "POST /refunds",
+      "icon": "server",
+      "x": 760,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "ca",
+      "label": "Internal CA",
+      "sub": "issues identities",
+      "icon": "idcard",
+      "x": 760,
+      "y": 450,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "order",
+      "to": "mesh"
+    },
+    {
+      "from": "attacker",
+      "to": "mesh"
+    },
+    {
+      "from": "mesh",
+      "to": "payment"
+    },
+    {
+      "from": "ca",
+      "to": "mesh",
+      "optional": true
+    },
+    {
+      "from": "order",
+      "to": "payment",
+      "optional": true
+    },
+    {
+      "from": "attacker",
+      "to": "payment",
+      "optional": true
+    },
+    {
+      "from": "ca",
+      "to": "payment",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“It's internal, so it's trusted”",
+      "body": [
+        "The payment service only accepts traffic from inside the VPC, so it has **no authentication** on internal endpoints. An image-resizing pod runs a library with a remote-code-execution bug.",
+        "The attacker gets a shell in that pod and calls `POST http://payment-service/refunds` in plain HTTP. The request comes from an internal IP — so it's accepted. Refunds start flowing to the attacker's account."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "payment"
+      ],
+      "warn": [
+        "payment"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "request",
+          "label": "plain HTTP"
+        },
+        {
+          "from": "attacker",
+          "to": "payment",
+          "kind": "miss",
+          "label": "POST /refunds ✓ accepted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "payment",
+          "text": "trusts any internal IP",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "trust": "network location",
+        "encrypted": "no",
+        "blast": "whole cluster"
+      },
+      "quiz": {
+        "question": "What was the real mistake?",
+        "options": [
+          {
+            "text": "Treating network location as identity — the service never checked *who* was calling",
+            "correct": true,
+            "why": "Yes. Once anything inside is compromised, perimeter trust gives it everything."
+          },
+          {
+            "text": "The resizer library had a bug",
+            "why": "Bugs will always exist; the design should limit what a compromised component can reach."
+          },
+          {
+            "text": "The VPC wasn't private enough",
+            "why": "It was private — the attacker was already inside."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Zero trust: never trust, always verify",
+      "body": [
+        "**Assume breach**: something inside will be compromised eventually.  **Verify every request** — the caller's identity, not its IP.  **Least privilege** — each caller may do only what it needs.  **Encrypt everywhere**, including inside the cluster.  **Log** every decision.",
+        "For services, identity comes from a **certificate** proven during the TLS handshake. For people, from an identity provider plus device checks."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "payment"
+      ],
+      "focus": [
+        "payment"
+      ],
+      "metrics": {
+        "trust": "verified identity",
+        "encrypted": "—",
+        "blast": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "TLS vs mutual TLS",
+      "body": [
+        "In normal **TLS** only the *server* presents a certificate — your browser checks it's really `bank.com`, and the user proves who they are later with a password or token.",
+        "In **mutual TLS** both sides present certificates signed by a CA the other trusts. The server learns the caller's identity cryptographically during the handshake — e.g. `spiffe://shop/ns/orders/sa/order-service` — before any HTTP is exchanged. A caller without a valid certificate can't even complete the connection."
+      ],
+      "show": [
+        "order",
+        "payment",
+        "ca"
+      ],
+      "focus": [
+        "order",
+        "payment"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "handshake",
+          "label": "my cert: order-service"
+        },
+        {
+          "from": "payment",
+          "to": "order",
+          "kind": "handshake",
+          "label": "my cert: payment-service"
+        },
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "request",
+          "label": "encrypted request"
+        }
+      ],
+      "metrics": {
+        "trust": "certificates",
+        "encrypted": "yes",
+        "blast": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Require client certificates",
+      "body": [
+        "The payment service now **requires** a client certificate from the internal CA and reads the caller's identity from it. The compromised resizer has no valid certificate for that role — its connection is **refused at the handshake**.",
+        "Traffic inside the cluster is now encrypted too, so a sniffer on the node network sees nothing."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "payment",
+        "ca"
+      ],
+      "focus": [
+        "payment"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "handshake",
+          "label": "valid cert ✓"
+        },
+        {
+          "from": "attacker",
+          "to": "payment",
+          "kind": "miss",
+          "label": "no client cert → handshake fails"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "payment",
+          "text": "caller = order-service",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "trust": "certificates",
+        "encrypted": "yes",
+        "blast": "resizer only"
+      },
+      "code": {
+        "title": "mTLS by hand",
+        "note": "Doing this in application code works, but certificate rotation across hundreds of services is the hard part — next step.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import https from \"node:https\";",
+              "import fs from \"node:fs\";",
+              "",
+              "// Server: present our cert AND demand one from the caller",
+              "https.createServer({",
+              "  key: fs.readFileSync(\"/certs/payment.key\"),",
+              "  cert: fs.readFileSync(\"/certs/payment.crt\"),",
+              "  ca: fs.readFileSync(\"/certs/internal-ca.crt\"),   // only trust certs signed by our CA",
+              "  requestCert: true,                                // ask the client for a certificate",
+              "  rejectUnauthorized: true,                         // drop the connection if it's missing or invalid",
+              "}, (req, res) => {",
+              "  const peer = req.socket.getPeerCertificate();",
+              "  const caller = peer.subjectaltname;               // e.g. \"URI:spiffe://shop/ns/orders/sa/order-service\"",
+              "  if (!caller?.includes(\"/sa/order-service\")) {",
+              "    res.writeHead(403).end();                       // authenticated, but not allowed",
+              "    return;",
+              "  }",
+              "  handleRefund(req, res);",
+              "}).listen(8443);",
+              "",
+              "// Client: present our own certificate when calling",
+              "const agent = new https.Agent({",
+              "  key: fs.readFileSync(\"/certs/order.key\"),",
+              "  cert: fs.readFileSync(\"/certs/order.crt\"),",
+              "  ca: fs.readFileSync(\"/certs/internal-ca.crt\"),",
+              "});",
+              "https.request({ host: \"payment-service\", port: 8443, path: \"/refunds\", method: \"POST\", agent });"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Inspect a mutual-TLS handshake from the command line",
+              "openssl s_client -connect payment-service:8443 \\",
+              "  -cert order.crt -key order.key \\",
+              "  -CAfile internal-ca.crt -verify_return_error",
+              "",
+              "# What identity does a certificate carry?",
+              "openssl x509 -in order.crt -noout -subject -ext subjectAltName -dates"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "400 services, 400 expiring certificates",
+      "body": [
+        "Hand-made certificates last a year. Teams copy them into secrets, forget them, and one day the payment service's certificate **expires at 02:00** — every call to it fails until someone wakes up.",
+        "A leaked key is valid for months, and revoking it across the fleet is a manual scramble."
+      ],
+      "show": [
+        "order",
+        "payment",
+        "ca"
+      ],
+      "warn": [
+        "payment"
+      ],
+      "nodeSub": {
+        "payment": "cert expired 02:00"
+      },
+      "flows": [
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "miss",
+          "label": "certificate has expired"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "payment",
+          "text": "outage",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "trust": "certificates",
+        "encrypted": "yes",
+        "blast": "outage risk"
+      },
+      "quiz": {
+        "question": "What makes certificates safe to use everywhere?",
+        "options": [
+          {
+            "text": "Short-lived certificates issued and rotated automatically, tied to the workload's identity",
+            "correct": true,
+            "why": "Yes — rotation becomes routine, and a stolen key is useless within hours."
+          },
+          {
+            "text": "Ten-year certificates",
+            "why": "Fewer expiries, but a leaked key works for a decade."
+          },
+          {
+            "text": "A calendar reminder per certificate",
+            "why": "Doesn't scale and still fails at 02:00."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Let the mesh do it",
+      "body": [
+        "A **service mesh** (Istio, Linkerd) runs a sidecar proxy next to every pod. The mesh's CA issues each workload a **SPIFFE identity** certificate based on its Kubernetes service account, valid for ~24 hours and **rotated automatically**.",
+        "Sidecars do the mTLS handshake transparently — application code keeps calling `http://payment-service` and never touches a certificate. One policy switches the whole namespace to **STRICT** mTLS."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "mesh",
+        "payment",
+        "ca"
+      ],
+      "focus": [
+        "mesh"
+      ],
+      "flows": [
+        {
+          "from": "ca",
+          "to": "mesh",
+          "kind": "handshake",
+          "label": "24 h certs, auto-rotated"
+        },
+        {
+          "from": "order",
+          "to": "mesh",
+          "kind": "request",
+          "label": "plain HTTP to localhost"
+        },
+        {
+          "from": "mesh",
+          "to": "payment",
+          "kind": "handshake",
+          "label": "mTLS on the wire"
+        }
+      ],
+      "metrics": {
+        "trust": "workload identity",
+        "encrypted": "yes",
+        "blast": "resizer only"
+      },
+      "code": {
+        "title": "Strict mTLS for a namespace",
+        "note": "Roll out in PERMISSIVE mode first (accepts both), check every caller has a sidecar, then switch to STRICT.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Istio: every workload in \"payments\" must be called over mTLS",
+              "apiVersion: security.istio.io/v1",
+              "kind: PeerAuthentication",
+              "metadata:",
+              "  name: default",
+              "  namespace: payments",
+              "spec:",
+              "  mtls:",
+              "    mode: STRICT          # plaintext connections are rejected",
+              "---",
+              "# Each workload's identity comes from its service account:",
+              "#   spiffe://cluster.local/ns/orders/sa/order-service",
+              "apiVersion: v1",
+              "kind: ServiceAccount",
+              "metadata:",
+              "  name: order-service",
+              "  namespace: orders"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Identity isn't permission",
+      "body": [
+        "mTLS proves *who* is calling. Now say *what* each caller may do: only `order-service` may `POST /refunds`; `reporting` may only `GET`; nobody else may call payments at all.",
+        "These **authorization policies** are enforced by the sidecar before the request reaches the app. The compromised resizer — even with its own valid identity — is denied, and the attempt is logged."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "mesh",
+        "payment",
+        "ca"
+      ],
+      "focus": [
+        "payment"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "mesh",
+          "kind": "request",
+          "label": "POST /refunds"
+        },
+        {
+          "from": "mesh",
+          "to": "payment",
+          "kind": "hit",
+          "label": "allowed: order-service"
+        },
+        {
+          "from": "attacker",
+          "to": "mesh",
+          "kind": "miss",
+          "label": "403: image-resizer not allowed"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "mesh",
+          "text": "deny by default",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "trust": "identity + policy",
+        "encrypted": "yes",
+        "blast": "minimal"
+      },
+      "code": {
+        "title": "Who may call what",
+        "note": "An ALLOW policy on a workload denies everything it doesn't list.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "apiVersion: security.istio.io/v1",
+              "kind: AuthorizationPolicy",
+              "metadata:",
+              "  name: payment-service-access",
+              "  namespace: payments",
+              "spec:",
+              "  selector:",
+              "    matchLabels:",
+              "      app: payment-service",
+              "  action: ALLOW",
+              "  rules:",
+              "    - from:",
+              "        - source:",
+              "            principals: [\"cluster.local/ns/orders/sa/order-service\"]",
+              "      to:",
+              "        - operation:",
+              "            methods: [\"POST\"]",
+              "            paths: [\"/refunds\", \"/charges\"]",
+              "    - from:",
+              "        - source:",
+              "            principals: [\"cluster.local/ns/analytics/sa/reporting\"]",
+              "      to:",
+              "        - operation:",
+              "            methods: [\"GET\"]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Zero trust for people, too",
+      "body": [
+        "The VPN is the same perimeter mistake for humans: connect once and reach everything. A stolen laptop or VPN password opens the whole network.",
+        "**Zero-trust access** puts an identity-aware proxy (BeyondCorp-style: Cloudflare Access, Google IAP, Pomerium, Tailscale) in front of each internal app. Every request is checked for user identity with **MFA**, **device posture** (managed, patched, disk encrypted) and context — per app. Engineers reach Grafana but not the payroll system; nobody gets “the network”."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "mesh",
+        "payment",
+        "ca"
+      ],
+      "focus": [
+        "mesh"
+      ],
+      "nodeSub": {
+        "mesh": "identity-aware proxy"
+      },
+      "metrics": {
+        "trust": "user + device + context",
+        "encrypted": "yes",
+        "blast": "per app"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Network location is not identity — assume breach.  **mTLS** makes both sides prove identity with certificates and encrypts internal traffic.  Use **short-lived, automatically rotated** workload certificates (SPIFFE via a mesh or cert-manager), not hand-made ones.",
+        "Add **authorization policies** — identity alone isn't permission — default deny.  For people, replace broad VPN access with per-app, identity- and device-aware access."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "mesh",
+        "payment",
+        "ca"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "mesh",
+          "kind": "request"
+        },
+        {
+          "from": "mesh",
+          "to": "payment",
+          "kind": "handshake"
+        },
+        {
+          "from": "ca",
+          "to": "mesh",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "trust": "identity + policy",
+        "encrypted": "yes",
+        "blast": "minimal"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you secure service-to-service calls?”",
+      "body": [
+        "Start with the principle, then identity, encryption, authorization and operations."
+      ],
+      "show": [
+        "order",
+        "attacker",
+        "mesh",
+        "payment",
+        "ca"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "mesh",
+          "kind": "request"
+        },
+        {
+          "from": "mesh",
+          "to": "payment",
+          "kind": "handshake"
+        },
+        {
+          "from": "attacker",
+          "to": "mesh",
+          "kind": "miss"
+        }
+      ],
+      "answer": [
+        "I'd follow zero-trust principles: don't trust the network, authenticate every call, and grant least privilege, assuming something inside will be compromised.",
+        "For identity and encryption I'd use mutual TLS. Each workload gets a short-lived certificate tied to its service account — a SPIFFE identity — issued and rotated automatically, typically by a service mesh like Istio or Linkerd. Sidecars do the handshake so application code stays simple, and STRICT mode rejects plaintext.",
+        "On top I'd add authorization policies: which identities may call which methods and paths, deny by default — mTLS says who, policy says what. For calls on behalf of a user, I'd also propagate the user's token so services can check user-level permissions.",
+        "And I'd log every allow and deny, alert on denials, and roll out in permissive mode first to find callers without sidecars."
+      ]
+    }
+  ]
+}

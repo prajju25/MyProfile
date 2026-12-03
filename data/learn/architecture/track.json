@@ -253,7 +253,10 @@
         {
           "id": "mtls",
           "title": "mTLS & Zero Trust",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Zero-trust principles, mutual TLS, workload identity, service-mesh automation and authorization policies.",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "defence-in-depth",
