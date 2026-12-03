@@ -6,7 +6,7 @@ export const THEMES: ReadonlyArray<Theme> = ["dark", "light"];
 
 const STORAGE_KEY = "pk-theme";
 // Browser UI colour (mobile address bar) per theme — matches --void.
-const META_COLOR: Record<Theme, string> = { dark: "#06070D", light: "#F3F5FB" };
+const META_COLOR: Record<Theme, string> = { dark: "#06070D", light: "#F1EBE0" };
 const FADE_MS = 400;
 
 /** Writes the theme onto <html data-theme> (the CSS tokens key off it) and the theme-color meta. */

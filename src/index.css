@@ -48,50 +48,45 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --radius: 20px;
 }
-/* Light theme: same roles, deeper accents so they read on white. */
+/* Light theme = warm "reading mode": paper tones and soft brown ink instead of
+   stark white, with muted accents that stay readable on cream. */
 :root[data-theme="light"] {
-  --void: #f3f5fb;
-  --panel: #ffffff;
-  --panel-2: #eef1f8;
-  --panel-3: #ffffff;
-  --panel-4: #e2e7f3;
-  --text: #0f1530;
-  --text-2: #26304f;
-  --muted: #4a5475;
-  --dim: #646d8c;
-  --faint: #b5bdd6;
-  --line: rgba(30, 60, 130, 0.14);
-  --cyan: #0284c7;
-  --cyan-soft: #0369a1;
-  --violet: #7c3aed;
-  --violet-soft: #6d28d9;
-  --live: #059669;
-  --beta: #c2410c;
-  --red: #e11d48;
-  --red-soft: #be123c;
-  --pink: #db2777;
-  --void-rgb: 243 245 251;
-  --panel-rgb: 255 255 255;
-  --panel-2-rgb: 238 241 248;
-  --panel-hi-rgb: 255 255 255;
-  --line-rgb: 30 60 130;
-  --cyan-rgb: 2 132 199;
-  --violet-rgb: 124 58 237;
-  --live-rgb: 5 150 105;
-  --beta-rgb: 194 65 12;
-  --red-rgb: 225 29 72;
-  --shadow-rgb: 40 50 90;
+  --void: #f1ebe0;
+  --panel: #faf6ee;
+  --panel-2: #e9e1d3;
+  --panel-3: #f6f1e7;
+  --panel-4: #ddd3c2;
+  --text: #2d2620;
+  --text-2: #463d33;
+  --muted: #62574a;
+  --dim: #7d7162;
+  --faint: #c4b8a4;
+  --line: rgba(95, 70, 35, 0.16);
+  --cyan: #0e7490;
+  --cyan-soft: #155e75;
+  --violet: #6b4fbb;
+  --violet-soft: #5b3fa6;
+  --live: #2f7d4f;
+  --beta: #b45309;
+  --red: #b93a48;
+  --red-soft: #9f2d3b;
+  --pink: #b8336a;
+  --void-rgb: 241 235 224;
+  --panel-rgb: 250 246 238;
+  --panel-2-rgb: 233 225 211;
+  --panel-hi-rgb: 250 246 238;
+  --line-rgb: 95 70 35;
+  --cyan-rgb: 14 116 144;
+  --violet-rgb: 107 79 187;
+  --live-rgb: 47 125 79;
+  --beta-rgb: 180 83 9;
+  --red-rgb: 185 58 72;
+  --shadow-rgb: 70 50 25;
   color-scheme: light;
-}
-/* Dark "screen" areas (diagram stage, code) keep dark tokens in both themes. */
-.theme-dark-island,
-:root[data-theme="light"] .ll-stage,
-:root[data-theme="light"] .cv-pre {
-  color: var(--text);
 }
 /* Soft shadows in light mode (the dark theme uses near-black ones). */
 :root[data-theme="light"] .panel {
-  box-shadow: 0 18px 40px -24px rgb(40 50 90 / 0.35);
+  box-shadow: 0 18px 40px -24px rgb(70 50 25 / 0.3);
 }
 /* Theme switch fades colours instead of snapping. */
 :root.theme-anim,
