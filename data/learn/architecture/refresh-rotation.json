@@ -1,0 +1,721 @@
+{
+  "id": "refresh-rotation",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "Refresh-Token Rotation",
+  "subtitle": "A 7-day refresh token leaks from a compromised proxy. Without rotation the attacker refreshes quietly for a week. With rotation, the theft gives itself away the moment both parties use it.",
+  "minutes": 12,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why a static refresh token hides theft",
+      "step": 1
+    },
+    {
+      "text": "Rotation and token families",
+      "step": 2
+    },
+    {
+      "text": "Reuse detection: revoke the whole family",
+      "step": 4
+    },
+    {
+      "text": "Handling concurrent refreshes without false alarms",
+      "step": 6
+    },
+    {
+      "text": "Device sessions, idle and absolute expiry",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "family",
+      "label": "Session family"
+    },
+    {
+      "id": "detect",
+      "label": "Theft detected"
+    },
+    {
+      "id": "exposure",
+      "label": "Exposure"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "User's app",
+      "icon": "laptop",
+      "x": 110,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "attacker",
+      "label": "Attacker",
+      "sub": "copied RT-1",
+      "icon": "user",
+      "x": 110,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "auth",
+      "label": "POST /auth/refresh",
+      "icon": "idcard",
+      "x": 450,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "db",
+      "label": "refresh_tokens",
+      "icon": "database",
+      "x": 800,
+      "y": 140,
+      "tone": "amber"
+    },
+    {
+      "id": "mail",
+      "label": "Security alert",
+      "sub": "email + push",
+      "icon": "mail",
+      "x": 800,
+      "y": 430,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone",
+      "to": "auth"
+    },
+    {
+      "from": "attacker",
+      "to": "auth"
+    },
+    {
+      "from": "auth",
+      "to": "db"
+    },
+    {
+      "from": "auth",
+      "to": "mail",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "One stolen token, seven silent days",
+      "body": [
+        "Access tokens last 15 minutes; the **refresh token** lasts 7 days and is reused for every refresh.",
+        "An attacker copies it from a compromised corporate proxy. Every 15 minutes both the user and the attacker exchange the **same** refresh token for fresh access tokens. Both requests look identical and legitimate — nothing ever looks wrong."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "db"
+      ],
+      "warn": [
+        "attacker"
+      ],
+      "nodeSub": {
+        "db": "RT-1 (valid 7 days)"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-1"
+        },
+        {
+          "from": "attacker",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-1"
+        },
+        {
+          "from": "auth",
+          "to": "attacker",
+          "kind": "response",
+          "label": "new access token"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "auth",
+          "text": "can't tell them apart",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "family": "—",
+        "detect": "never",
+        "exposure": "7 days"
+      },
+      "quiz": {
+        "question": "What would let the server notice two parties sharing a refresh token?",
+        "options": [
+          {
+            "text": "Make each refresh token single-use: every refresh returns a new one",
+            "correct": true,
+            "why": "Yes. Then the two holders' tokens diverge, and one of them will eventually present a token that's already been used."
+          },
+          {
+            "text": "Make the refresh token shorter",
+            "why": "Shrinks the window but still hides the sharing."
+          },
+          {
+            "text": "Check the IP address",
+            "why": "Mobile users change IPs constantly — far too many false alarms to act on alone."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Rotation: every refresh token is single-use",
+      "body": [
+        "On each refresh the server marks the presented token **used**, and returns a **new** refresh token with the new access token. RT-1 → RT-2 → RT-3 …",
+        "All tokens descending from one login share a **family id** — that's one device session. The server stores only a **hash** of each token, so a database leak doesn't hand out live tokens."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "db"
+      ],
+      "focus": [
+        "auth"
+      ],
+      "nodeSub": {
+        "db": "family F7: RT-1 used → RT-2 active"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-1"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "request",
+          "label": "mark RT-1 used, store RT-2"
+        },
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "access + RT-2"
+        }
+      ],
+      "metrics": {
+        "family": "F7",
+        "detect": "—",
+        "exposure": "—"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The attacker refreshes first",
+      "body": [
+        "The attacker uses stolen **RT-1** at 10:02 and receives RT-2. The real user's app wakes at 10:05 and presents RT-1 — which is now **already used**.",
+        "The server knows *something* is wrong: a used token came back. But it can't know which party is the attacker — the one holding RT-2 might be either."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "db"
+      ],
+      "warn": [
+        "auth"
+      ],
+      "nodeSub": {
+        "db": "RT-1 used 10:02 · RT-2 active"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-1 at 10:02"
+        },
+        {
+          "from": "auth",
+          "to": "attacker",
+          "kind": "response",
+          "label": "RT-2"
+        },
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "miss",
+          "label": "RT-1 again at 10:05"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "auth",
+          "text": "reuse of a used token",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "family": "F7",
+        "detect": "10:05",
+        "exposure": "3 min"
+      },
+      "quiz": {
+        "question": "What should the server do?",
+        "options": [
+          {
+            "text": "Revoke the entire family — every token from this login — and alert the user",
+            "correct": true,
+            "why": "Yes. It can't tell who's legitimate, so it ends the session for both. The real user signs in again; the attacker can't."
+          },
+          {
+            "text": "Reject only the user's request",
+            "why": "Then the attacker keeps RT-2 and the real user is locked out."
+          },
+          {
+            "text": "Accept it — maybe it's a retry",
+            "why": "That throws away the one signal rotation gave you (genuine retries are handled separately)."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Reuse detection",
+      "body": [
+        "A used token presented again ⇒ **revoke the whole family** (RT-2 dies too, so the attacker is out), bump the user's **token version** so access tokens already issued stop working, and **alert** the user: *“Your session was ended because of unusual activity.”*",
+        "The real user signs in again with their password (and 2FA) and starts a fresh family. The attacker has nothing."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "db",
+        "mail"
+      ],
+      "focus": [
+        "auth"
+      ],
+      "nodeSub": {
+        "db": "family F7 revoked"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-1 (reused)"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "miss",
+          "label": "revoke family F7"
+        },
+        {
+          "from": "auth",
+          "to": "mail",
+          "kind": "request",
+          "label": "alert user"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "attacker",
+          "text": "RT-2 dead",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "family": "F7 revoked",
+        "detect": "on reuse",
+        "exposure": "minutes"
+      },
+      "code": {
+        "title": "Refresh endpoint with rotation and reuse detection",
+        "note": "The \"mark used\" step must be atomic so two simultaneous requests can't both consume the same token.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash, randomBytes } from \"node:crypto\";",
+              "const sha256 = (s) => createHash(\"sha256\").update(s).digest(\"hex\");",
+              "",
+              "app.post(\"/auth/refresh\", async (req, res) => {",
+              "  const presented = req.cookies.refresh_token;",
+              "  if (!presented) return res.status(401).end();",
+              "",
+              "  const row = await db.oneOrNone(",
+              "    \"SELECT id, user_id, family_id, used_at, expires_at, revoked FROM refresh_tokens WHERE token_hash = $1\",",
+              "    [sha256(presented)]",
+              "  );",
+              "  if (!row || row.revoked || row.expires_at < new Date()) return res.status(401).end();",
+              "",
+              "  // Atomically claim the token: only one request can flip used_at from NULL.",
+              "  const claimed = await db.result(",
+              "    \"UPDATE refresh_tokens SET used_at = now() WHERE id = $1 AND used_at IS NULL\", [row.id]",
+              "  );",
+              "",
+              "  if (claimed.rowCount === 0) {",
+              "    // Already used → assume theft. Kill the whole session family.",
+              "    await db.none(\"UPDATE refresh_tokens SET revoked = true WHERE family_id = $1\", [row.family_id]);",
+              "    await revokeAllAccessTokens(row.user_id);              // token-version bump",
+              "    await alerts.add(\"refresh-reuse\", { userId: row.user_id, familyId: row.family_id });",
+              "    return res.status(401).json({ error: \"session_revoked\" });",
+              "  }",
+              "",
+              "  // Issue the next token in the same family",
+              "  const next = randomBytes(32).toString(\"base64url\");",
+              "  await db.none(",
+              "    \"INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '7 days')\",",
+              "    [row.user_id, row.family_id, sha256(next)]",
+              "  );",
+              "  setAuthCookies(res, signAccessToken(row.user_id), next);",
+              "  res.json({ ok: true });",
+              "});"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE refresh_tokens (",
+              "  id          bigserial   PRIMARY KEY,",
+              "  user_id     bigint      NOT NULL REFERENCES users(id),",
+              "  family_id   uuid        NOT NULL,          -- one per login / device",
+              "  token_hash  text        NOT NULL UNIQUE,   -- SHA-256 of the token, never the token itself",
+              "  used_at     timestamptz,                   -- set when rotated",
+              "  revoked     boolean     NOT NULL DEFAULT false,",
+              "  expires_at  timestamptz NOT NULL,",
+              "  device_name text,                          -- \"Chrome on MacBook\"",
+              "  created_at  timestamptz NOT NULL DEFAULT now()",
+              ");",
+              "CREATE INDEX ON refresh_tokens (family_id);",
+              "CREATE INDEX ON refresh_tokens (user_id) WHERE NOT revoked;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "False alarms: two tabs refresh at once",
+      "body": [
+        "The user has the shop open in three tabs. The access token expires; all three fire `/auth/refresh` with RT-5 within 40 ms. The first wins; the other two present a **used** token — and the user is logged out with a scary security email.",
+        "Same on a flaky train connection: the refresh succeeds on the server but the response is lost, so the app retries with the old token."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "db",
+        "mail"
+      ],
+      "warn": [
+        "mail"
+      ],
+      "nodeSub": {
+        "phone": "3 tabs"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-5 (tab 1)"
+        },
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "RT-5 (tab 2)"
+        },
+        {
+          "from": "auth",
+          "to": "mail",
+          "kind": "miss",
+          "label": "false alarm"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "phone",
+          "text": "logged out for no reason",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "family": "F9",
+        "detect": "false positive",
+        "exposure": "—"
+      },
+      "quiz": {
+        "question": "How do you keep reuse detection without these false alarms?",
+        "options": [
+          {
+            "text": "Make the client refresh once at a time, and let the server tolerate a reuse within a few seconds",
+            "correct": true,
+            "why": "Yes — single-flight refresh on the client plus a short grace window on the server."
+          },
+          {
+            "text": "Turn reuse detection off",
+            "why": "Removes the protection entirely."
+          },
+          {
+            "text": "Make refresh tokens last longer",
+            "why": "Doesn't change the race at all."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Single-flight refresh + a grace window",
+      "body": [
+        "**Client**: share one in-flight refresh promise across all callers, and coordinate tabs with a `BroadcastChannel` or Web Locks — so only one refresh happens at a time.",
+        "**Server**: if a used token comes back within ~**10 seconds** of being rotated, from the same device, return the **same** child token instead of raising an alarm. A reuse outside that window is still treated as theft."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "db"
+      ],
+      "focus": [
+        "phone"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "one refresh"
+        },
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "RT-6 to all tabs"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "auth",
+          "text": "grace: 10 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "family": "F9",
+        "detect": "real reuse only",
+        "exposure": "—"
+      },
+      "code": {
+        "title": "Single-flight refresh in the browser",
+        "note": "`navigator.locks` serialises the refresh across every tab of the same origin.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Server side: tolerate a quick duplicate from the same device",
+              "const GRACE_MS = 10_000;",
+              "",
+              "if (claimed.rowCount === 0) {",
+              "  const withinGrace = Date.now() - row.used_at.getTime() < GRACE_MS;",
+              "  const child = withinGrace && await db.oneOrNone(",
+              "    \"SELECT raw_token_enc FROM refresh_tokens WHERE family_id = $1 AND used_at IS NULL AND NOT revoked\",",
+              "    [row.family_id]",
+              "  );",
+              "  if (child) {",
+              "    // Same family, a few seconds later: a race, not theft. Re-send the current child token",
+              "    // (kept briefly, encrypted, only for this purpose).",
+              "    setAuthCookies(res, signAccessToken(row.user_id), decrypt(child.raw_token_enc));",
+              "    return res.json({ ok: true });",
+              "  }",
+              "  return revokeFamilyAndAlert(row);   // outside the grace window → theft",
+              "}"
+            ]
+          },
+          {
+            "lang": "browser",
+            "lines": [
+              "let inflight = null;",
+              "",
+              "// All callers in this tab share one refresh promise",
+              "function refreshOnce() {",
+              "  inflight ??= navigator.locks",
+              "    // Web Locks: only one tab at a time runs this callback",
+              "    .request(\"auth-refresh\", async () => {",
+              "      const res = await fetch(\"/auth/refresh\", { method: \"POST\", credentials: \"include\" });",
+              "      if (!res.ok) throw new Error(\"refresh_failed\");",
+              "    })",
+              "    .finally(() => { inflight = null; });",
+              "  return inflight;",
+              "}",
+              "",
+              "// fetch wrapper: on 401, refresh once, then retry the original request once",
+              "export async function api(url, opts = {}) {",
+              "  let res = await fetch(url, { ...opts, credentials: \"include\" });",
+              "  if (res.status === 401) {",
+              "    await refreshOnce();",
+              "    res = await fetch(url, { ...opts, credentials: \"include\" });",
+              "  }",
+              "  return res;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Sessions you can see and end",
+      "body": [
+        "Because each **family is one device session**, the account page can list them — *Chrome on MacBook, Mumbai, 2 h ago* — and the user can end any one by revoking its family.",
+        "Add two time limits: an **idle timeout** (each refresh token expires in 7 days if unused) and an **absolute lifetime** for the family (e.g. 30 days with *Remember me*, 1 day without), after which the user must sign in again regardless of activity."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "3 active families"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "GET /auth/sessions"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "3 devices"
+        }
+      ],
+      "metrics": {
+        "family": "per device",
+        "detect": "on reuse",
+        "exposure": "≤ 30 days max"
+      },
+      "code": {
+        "title": "Listing and ending device sessions",
+        "note": "`DISTINCT ON` picks the latest token per family — PostgreSQL-specific but very handy here.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Active sessions: newest live token per family",
+              "SELECT DISTINCT ON (family_id)",
+              "       family_id, device_name, created_at AS last_refreshed",
+              "FROM   refresh_tokens",
+              "WHERE  user_id = $1 AND NOT revoked AND used_at IS NULL AND expires_at > now()",
+              "ORDER  BY family_id, created_at DESC;",
+              "",
+              "-- \"Sign out of this device\"",
+              "UPDATE refresh_tokens SET revoked = true WHERE user_id = $1 AND family_id = $2;",
+              "",
+              "-- Absolute lifetime: a family older than 30 days can't be refreshed",
+              "SELECT min(created_at) < now() - interval '30 days' AS expired",
+              "FROM   refresh_tokens WHERE family_id = $1;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Rotate** refresh tokens on every use and store only their hashes.  Group them in a **family** per login.  A **used token presented again** means two parties hold it: revoke the family, bump the token version, alert the user.",
+        "Avoid false alarms with **single-flight refresh** on the client and a few-second **grace window** on the server.  Families double as a *devices* page; enforce idle and absolute lifetimes."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "db",
+        "mail"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "mail",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "family": "per device",
+        "detect": "on reuse",
+        "exposure": "minutes"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you detect a stolen refresh token?”",
+      "body": [
+        "Explain rotation, why reuse is the signal, the response, and the race condition that trips people up."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "db",
+        "mail"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "attacker",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "mail",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd rotate refresh tokens: each one is single-use, and every refresh returns a new one. All tokens from one login share a family id, and the server stores only their hashes.",
+        "If a token that's already been used is presented again, two parties must hold it — the user and an attacker. Since I can't tell which is which, I revoke the entire family, bump the user's token version so outstanding access tokens die too, and alert the user. They log in again; the attacker is locked out.",
+        "The catch is concurrency: several tabs or a retry after a lost response can legitimately reuse a token. I handle that with a single-flight refresh on the client — shared promise plus Web Locks across tabs — and a short grace window on the server that returns the current child token instead of raising an alarm.",
+        "Families also give users a list of active devices they can sign out, with idle and absolute session lifetimes."
+      ]
+    }
+  ]
+}

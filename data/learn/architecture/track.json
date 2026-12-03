@@ -229,7 +229,10 @@
         {
           "id": "refresh-rotation",
           "title": "Refresh-Token Rotation",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Rotating refresh tokens, token families, reuse detection, the concurrent-refresh race and device sessions.",
+          "minutes": 12,
+          "level": "Advanced"
         },
         {
           "id": "oauth2",
