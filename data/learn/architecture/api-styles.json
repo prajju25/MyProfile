@@ -1,0 +1,1138 @@
+{
+  "id": "api-styles",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "APIs & Communication",
+  "title": "REST vs GraphQL vs gRPC vs WebSocket",
+  "subtitle": "Swiggy's backend has four very different customers: outside developers, a busy restaurant dashboard, internal services racing a 50 ms deadline, and a live delivery map. One API style can't fit them all.",
+  "minutes": 15,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "REST: resources, verbs, status codes and HTTP caching",
+      "step": 2
+    },
+    {
+      "text": "GraphQL: exact data shapes — and the N+1 trap",
+      "step": 4
+    },
+    {
+      "text": "gRPC: fast, typed service-to-service calls",
+      "step": 7
+    },
+    {
+      "text": "WebSocket vs SSE vs polling for live updates",
+      "step": 8
+    },
+    {
+      "text": "A decision table you can defend in a review",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "calls",
+      "label": "Calls"
+    },
+    {
+      "id": "payload",
+      "label": "Payload"
+    },
+    {
+      "id": "latency",
+      "label": "Latency"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "partner",
+      "label": "Partner developer",
+      "sub": "curl / any language",
+      "icon": "laptop",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "dash",
+      "label": "Restaurant dashboard",
+      "sub": "web + mobile",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "app",
+      "label": "Customer app",
+      "sub": "live order map",
+      "icon": "pin",
+      "x": 110,
+      "y": 460,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "API layer",
+      "sub": "api.swiggy.com",
+      "icon": "split",
+      "x": 380,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "orders",
+      "label": "Order service",
+      "icon": "server",
+      "x": 650,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "pricing",
+      "label": "Pricing service",
+      "sub": "internal",
+      "icon": "server",
+      "x": 650,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "eta",
+      "label": "ETA service",
+      "sub": "internal",
+      "icon": "server",
+      "x": 880,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "track",
+      "label": "Tracking service",
+      "sub": "rider GPS",
+      "icon": "bolt",
+      "x": 650,
+      "y": 460,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "partner",
+      "to": "api"
+    },
+    {
+      "from": "dash",
+      "to": "api"
+    },
+    {
+      "from": "app",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "orders"
+    },
+    {
+      "from": "api",
+      "to": "pricing"
+    },
+    {
+      "from": "pricing",
+      "to": "eta"
+    },
+    {
+      "from": "api",
+      "to": "track"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "Four consumers, four needs",
+      "body": [
+        "**Partner developers** (restaurants' POS vendors) integrate from Java, PHP, Python — they read docs and need a `curl` to just work.",
+        "**The restaurant dashboard** shows orders, earnings, reviews and profile on one screen; the mobile version needs fewer fields.  **Internal services** — pricing calls ETA millions of times a second within 50 ms.  **The customer app** shows the rider moving on a map in real time.",
+        "Let's give each of them the right kind of API."
+      ],
+      "show": [
+        "partner",
+        "dash",
+        "app",
+        "api",
+        "orders",
+        "pricing",
+        "eta",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "partner",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pricing",
+          "kind": "request"
+        },
+        {
+          "from": "pricing",
+          "to": "eta",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "track",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "calls": "—",
+        "payload": "—",
+        "latency": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Partners get REST",
+      "body": [
+        "**REST** models everything as **resources** with URLs (`/v1/orders/42`) and uses HTTP **verbs** for actions: `GET` read, `POST` create, `PUT/PATCH` update, `DELETE` remove.",
+        "Every language has an HTTP client, responses are plain JSON, and `GET`s can be cached by browsers and CDNs. **Status codes** carry meaning: `201` created · `204` no content · `400` bad input · `401` not logged in · `403` not allowed · `404` · `409` conflict · `422` validation failed · `429` slow down · `5xx` our fault.",
+        "Version in the URL (`/v1/`) so you can evolve without breaking integrations."
+      ],
+      "show": [
+        "partner",
+        "api",
+        "orders"
+      ],
+      "focus": [
+        "partner"
+      ],
+      "flows": [
+        {
+          "from": "partner",
+          "to": "api",
+          "kind": "request",
+          "label": "POST /v1/orders"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "orders",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "partner",
+          "kind": "response",
+          "label": "201 Created"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "payload": "1.2 KB",
+        "latency": "90 ms"
+      },
+      "code": {
+        "title": "A clean REST endpoint",
+        "note": "Routes → controller (HTTP only) → service (business logic). Errors go to one central handler so every failure has the same shape.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const express = require(\"express\");",
+              "const router = express.Router();",
+              "",
+              "// Resource-oriented routes: nouns in the URL, verbs from HTTP.",
+              "router.get(\"/v1/orders/:id\", getOrder);",
+              "router.post(\"/v1/orders\", authenticate, validate(orderSchema), createOrder);",
+              "",
+              "async function createOrder(req, res, next) {",
+              "  try {",
+              "    const order = await orderService.create(req.body);   // business logic lives here",
+              "    res",
+              "      .status(201)                                        // 201 Created, not 200",
+              "      .location(`/v1/orders/${order.id}`)                // where the new resource lives",
+              "      .json(order);",
+              "  } catch (err) {",
+              "    next(err);                                           // → central error handler",
+              "  }",
+              "}",
+              "",
+              "// Last middleware: one consistent error shape. Never leak stack traces on 5xx.",
+              "app.use((err, req, res, _next) => {",
+              "  const status = err.status ?? 500;",
+              "  res.status(status).json({ error: status < 500 ? err.message : \"Internal Server Error\" });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@RestController",
+              "@RequestMapping(\"/v1/orders\")",
+              "class OrderController {",
+              "    private final OrderService service;",
+              "    OrderController(OrderService service) { this.service = service; }",
+              "",
+              "    @GetMapping(\"/{id}\")",
+              "    OrderDto get(@PathVariable long id) {",
+              "        return service.find(id);   // throws OrderNotFound → mapped to 404 below",
+              "    }",
+              "",
+              "    @PostMapping",
+              "    ResponseEntity<OrderDto> create(@Valid @RequestBody CreateOrder body) {  // @Valid → 400 on bad input",
+              "        OrderDto order = service.create(body);",
+              "        return ResponseEntity",
+              "            .created(URI.create(\"/v1/orders/\" + order.id()))   // 201 + Location header",
+              "            .body(order);",
+              "    }",
+              "}",
+              "",
+              "@RestControllerAdvice   // one place that turns exceptions into HTTP responses",
+              "class Errors {",
+              "    @ExceptionHandler(OrderNotFound.class)",
+              "    @ResponseStatus(HttpStatus.NOT_FOUND)",
+              "    Map<String, String> notFound(OrderNotFound e) { return Map.of(\"error\", e.getMessage()); }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from fastapi import FastAPI, HTTPException, Response, status",
+              "from pydantic import BaseModel",
+              "",
+              "app = FastAPI()",
+              "",
+              "class CreateOrder(BaseModel):      # request body is validated → 422 if wrong",
+              "    restaurant_id: int",
+              "    items: list[int]",
+              "",
+              "@app.get(\"/v1/orders/{order_id}\")",
+              "async def get_order(order_id: int):",
+              "    order = await orders.find(order_id)",
+              "    if order is None:",
+              "        raise HTTPException(status_code=404, detail=\"Order not found\")",
+              "    return order",
+              "",
+              "@app.post(\"/v1/orders\", status_code=status.HTTP_201_CREATED)",
+              "async def create_order(body: CreateOrder, response: Response):",
+              "    order = await orders.create(body)",
+              "    response.headers[\"Location\"] = f\"/v1/orders/{order.id}\"   # REST best practice",
+              "    return order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The dashboard drowns in REST calls",
+      "body": [
+        "To render one screen, the dashboard calls `/orders`, `/earnings`, `/reviews`, `/profile`, then `/menu/42` for each order's item names. **Six round trips** on a mobile network.",
+        "Each endpoint returns *everything* — the mobile app downloads 400 KB to show 30 fields (**over-fetching**), yet still needs extra calls for related data (**under-fetching**). Every new widget means asking the backend team for a new endpoint."
+      ],
+      "show": [
+        "dash",
+        "api",
+        "orders",
+        "pricing"
+      ],
+      "warn": [
+        "dash"
+      ],
+      "flows": [
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "GET /orders"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "GET /earnings"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "GET /reviews"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "GET /profile"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dash",
+          "text": "6 calls · 400 KB · 1.8 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "calls": "6",
+        "payload": "400 KB",
+        "latency": "1.8 s"
+      },
+      "quiz": {
+        "question": "What would fix both over- and under-fetching for this screen?",
+        "options": [
+          {
+            "text": "Let the client describe exactly the data it wants, in one request",
+            "correct": true,
+            "why": "That's GraphQL's core idea."
+          },
+          {
+            "text": "Add a `?fields=` parameter to every endpoint",
+            "why": "It helps over-fetching, but you still make six round trips."
+          },
+          {
+            "text": "Cache everything in the browser",
+            "why": "Earnings and orders change constantly — and the first load is still slow."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "GraphQL: ask for exactly what you need",
+      "body": [
+        "**GraphQL** exposes one endpoint and a typed **schema**. The client sends a **query** listing exactly the fields it wants — across orders, earnings and reviews — and gets back that exact shape.",
+        "One round trip, 18 KB on mobile, and the frontend can add a field without a backend deploy. The schema doubles as always-up-to-date documentation."
+      ],
+      "show": [
+        "dash",
+        "api",
+        "orders",
+        "pricing"
+      ],
+      "focus": [
+        "dash",
+        "api"
+      ],
+      "nodeSub": {
+        "api": "POST /graphql"
+      },
+      "flows": [
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "query { orders earnings … }"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pricing",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "dash",
+          "kind": "response",
+          "label": "exact shape"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "payload": "18 KB",
+        "latency": "320 ms"
+      },
+      "code": {
+        "title": "Schema, query and resolvers",
+        "note": "The client controls the shape; resolvers fetch each field only if it was asked for.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// schema.graphql — the typed contract",
+              "const typeDefs = `",
+              "  type Query { dashboard(restaurantId: ID!): Dashboard! }",
+              "  type Dashboard { orders: [Order!]!  earnings: Earnings!  pendingReviews: Int! }",
+              "  type Order { id: ID!  total: Float!  items: [MenuItem!]! }",
+              "  type MenuItem { id: ID!  name: String! }",
+              "  type Earnings { today: Float!  week: Float! }",
+              "`;",
+              "",
+              "// Resolvers: one function per field. A field that isn't in the",
+              "// client's query never runs — that's how over-fetching disappears.",
+              "const resolvers = {",
+              "  Query: {",
+              "    dashboard: (_, { restaurantId }) => ({ restaurantId }),",
+              "  },",
+              "  Dashboard: {",
+              "    orders: ({ restaurantId }) => orderService.today(restaurantId),",
+              "    earnings: ({ restaurantId }) => earningService.summary(restaurantId),",
+              "    pendingReviews: ({ restaurantId }) => reviewService.countPending(restaurantId),",
+              "  },",
+              "  Order: {",
+              "    // runs once PER ORDER — see the N+1 problem in the next step",
+              "    items: (order) => menuService.itemsByIds(order.itemIds),",
+              "  },",
+              "};"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "import { gql, useQuery } from \"@apollo/client\";",
+              "",
+              "// The component declares exactly the fields it renders. The mobile",
+              "// version can ask for fewer fields from the very same endpoint.",
+              "const DASHBOARD = gql`",
+              "  query Dashboard($id: ID!) {",
+              "    dashboard(restaurantId: $id) {",
+              "      earnings { today }",
+              "      pendingReviews",
+              "      orders { id total items { name } }",
+              "    }",
+              "  }",
+              "`;",
+              "",
+              "export function Dashboard({ restaurantId }) {",
+              "  const { data, loading, error } = useQuery(DASHBOARD, { variables: { id: restaurantId } });",
+              "  if (loading) return <Spinner />;",
+              "  if (error) return <ErrorBanner error={error} />;",
+              "  return <DashboardView {...data.dashboard} />;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring for GraphQL: schema in resources/graphql/schema.graphqls,",
+              "// methods mapped to fields by name.",
+              "@Controller",
+              "class DashboardController {",
+              "",
+              "    @QueryMapping                       // resolves Query.dashboard",
+              "    Dashboard dashboard(@Argument String restaurantId) {",
+              "        return new Dashboard(restaurantId);",
+              "    }",
+              "",
+              "    @SchemaMapping(typeName = \"Dashboard\")   // resolves Dashboard.orders — only if requested",
+              "    List<Order> orders(Dashboard d) {",
+              "        return orderService.today(d.restaurantId());",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The N+1 trap",
+      "body": [
+        "Look at the database log: the query for 20 orders runs **1** SQL statement… then the `items` resolver runs once *per order* — **20 more**. 21 queries for one screen. With nested fields it multiplies.",
+        "This is the **N+1 problem**, and GraphQL makes it very easy to write by accident."
+      ],
+      "show": [
+        "dash",
+        "api",
+        "orders"
+      ],
+      "warn": [
+        "orders"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request",
+          "label": "SELECT orders"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "miss",
+          "label": "SELECT items WHERE order=1"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "miss",
+          "label": "…order=2"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "miss",
+          "label": "…order=20"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "orders",
+          "text": "21 queries",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "payload": "18 KB",
+        "latency": "900 ms"
+      },
+      "quiz": {
+        "question": "How do you collapse those 20 item lookups?",
+        "options": [
+          {
+            "text": "Batch them: collect all order IDs in this tick, run ONE `WHERE id IN (...)` query",
+            "correct": true,
+            "why": "Yes — that's DataLoader."
+          },
+          {
+            "text": "Cache each item lookup in Redis",
+            "why": "It hides the problem on repeat loads; the first load still fires 20 queries."
+          },
+          {
+            "text": "Remove the items field",
+            "why": "The dashboard needs it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "DataLoader batches the lookups",
+      "body": [
+        "A **DataLoader** waits until all resolvers in the current tick have asked for their keys, then calls your batch function **once** with every key, and hands each resolver its own result.",
+        "21 queries → 2. Create loaders **per request**, so one user's cached data never leaks into another's."
+      ],
+      "show": [
+        "dash",
+        "api",
+        "orders"
+      ],
+      "focus": [
+        "orders"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request",
+          "label": "SELECT orders"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request",
+          "label": "SELECT items WHERE id IN (…)"
+        },
+        {
+          "from": "orders",
+          "to": "api",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "orders",
+          "text": "2 queries",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "payload": "18 KB",
+        "latency": "280 ms"
+      },
+      "code": {
+        "title": "DataLoader: the N+1 fix",
+        "note": "The batch function MUST return results in the same order as the keys it was given.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const DataLoader = require(\"dataloader\");",
+              "",
+              "// Called once per tick with ALL requested ids, e.g. [7, 3, 9, ...]",
+              "async function batchItems(ids) {",
+              "  const rows = await db.query(\"SELECT * FROM menu_items WHERE id = ANY($1)\", [ids]);",
+              "  const byId = new Map(rows.map((r) => [r.id, r]));",
+              "  return ids.map((id) => byId.get(id) ?? null);   // same order as ids!",
+              "}",
+              "",
+              "// New loaders for EVERY request — they also cache, and the cache",
+              "// must not be shared between users.",
+              "const server = new ApolloServer({ typeDefs, resolvers });",
+              "startStandaloneServer(server, {",
+              "  context: async () => ({ loaders: { item: new DataLoader(batchItems) } }),",
+              "});",
+              "",
+              "// In the resolver, ask the loader instead of the database:",
+              "const resolvers = {",
+              "  Order: {",
+              "    items: (order, _, { loaders }) => loaders.item.loadMany(order.itemIds),",
+              "  },",
+              "};"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring for GraphQL: @BatchMapping is DataLoader built in.",
+              "// Instead of one call per Order, Spring calls this ONCE with all orders.",
+              "@Controller",
+              "class OrderItemsController {",
+              "",
+              "    @BatchMapping(typeName = \"Order\", field = \"items\")",
+              "    Map<Order, List<MenuItem>> items(List<Order> orders) {",
+              "        List<Long> ids = orders.stream().flatMap(o -> o.itemIds().stream()).distinct().toList();",
+              "        Map<Long, MenuItem> byId = menuRepo.findAllById(ids).stream()",
+              "            .collect(Collectors.toMap(MenuItem::id, m -> m));",
+              "        return orders.stream().collect(Collectors.toMap(",
+              "            o -> o,",
+              "            o -> o.itemIds().stream().map(byId::get).toList()));",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# Strawberry GraphQL ships a DataLoader too.",
+              "from strawberry.dataloader import DataLoader",
+              "",
+              "async def load_items(ids: list[int]) -> list[\"MenuItem | None\"]:",
+              "    rows = await db.fetch(\"SELECT * FROM menu_items WHERE id = ANY($1)\", ids)",
+              "    by_id = {r[\"id\"]: r for r in rows}",
+              "    return [by_id.get(i) for i in ids]          # keep the same order as ids",
+              "",
+              "# per-request context:",
+              "async def get_context():",
+              "    return {\"item_loader\": DataLoader(load_fn=load_items)}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Internal calls get gRPC",
+      "body": [
+        "Pricing calls ETA millions of times a second with a 50 ms budget. **gRPC** sends **Protocol Buffers** — compact binary, 5–10× smaller than JSON and much faster to parse — over long-lived **HTTP/2** connections.",
+        "The `.proto` file is the contract; client and server code are **generated** for every language, so a field-type mismatch is a compile error, not a 2 AM incident. It supports streaming in both directions and per-call **deadlines**.",
+        "Browsers can't speak gRPC natively — keep it between services (or put gRPC-Web / Envoy in front)."
+      ],
+      "show": [
+        "api",
+        "pricing",
+        "eta"
+      ],
+      "focus": [
+        "pricing",
+        "eta"
+      ],
+      "flows": [
+        {
+          "from": "pricing",
+          "to": "eta",
+          "kind": "request",
+          "label": "EstimateEta (protobuf)"
+        },
+        {
+          "from": "eta",
+          "to": "pricing",
+          "kind": "response",
+          "label": "28 bytes"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "payload": "28 B",
+        "latency": "4 ms"
+      },
+      "code": {
+        "title": "A gRPC contract and client",
+        "note": "Write the .proto once; generate typed stubs for Node, Java, Python, Go…",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// eta.proto — the shared contract",
+              "// syntax = \"proto3\";",
+              "// service EtaService {",
+              "//   rpc Estimate (EtaRequest) returns (EtaReply);                 // unary",
+              "//   rpc Watch    (EtaRequest) returns (stream EtaReply);          // server streaming",
+              "// }",
+              "// message EtaRequest { string restaurant_id = 1; double lat = 2; double lng = 3; }",
+              "// message EtaReply   { int32 minutes = 1; }",
+              "",
+              "const grpc = require(\"@grpc/grpc-js\");",
+              "const loader = require(\"@grpc/proto-loader\");",
+              "const { EtaService } = grpc.loadPackageDefinition(loader.loadSync(\"eta.proto\"));",
+              "",
+              "// Create ONE client and reuse it — it keeps an HTTP/2 connection open.",
+              "const eta = new EtaService(\"eta-service:50051\", grpc.credentials.createInsecure());",
+              "",
+              "function estimate(req) {",
+              "  // deadline: give up after 50 ms instead of waiting forever",
+              "  const deadline = new Date(Date.now() + 50);",
+              "  return new Promise((resolve, reject) =>",
+              "    eta.Estimate(req, { deadline }, (err, reply) => (err ? reject(err) : resolve(reply.minutes)))",
+              "  );",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Stubs generated from eta.proto by the protobuf Gradle/Maven plugin.",
+              "ManagedChannel channel = ManagedChannelBuilder",
+              "    .forAddress(\"eta-service\", 50051)",
+              "    .usePlaintext()          // inside the mesh; mTLS handled by the sidecar",
+              "    .build();                // create once, share across threads",
+              "",
+              "EtaServiceGrpc.EtaServiceBlockingStub eta = EtaServiceGrpc.newBlockingStub(channel);",
+              "",
+              "EtaReply reply = eta",
+              "    .withDeadlineAfter(50, TimeUnit.MILLISECONDS)   // fail fast → fall back to a default ETA",
+              "    .estimate(EtaRequest.newBuilder()",
+              "        .setRestaurantId(\"r-42\").setLat(12.97).setLng(77.59)",
+              "        .build());",
+              "",
+              "int minutes = reply.getMinutes();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# python -m grpc_tools.protoc -I. --python_out=. --grpc_python_out=. eta.proto",
+              "import grpc",
+              "import eta_pb2, eta_pb2_grpc",
+              "",
+              "channel = grpc.insecure_channel(\"eta-service:50051\")   # reuse; it's an HTTP/2 connection",
+              "stub = eta_pb2_grpc.EtaServiceStub(channel)",
+              "",
+              "reply = stub.Estimate(",
+              "    eta_pb2.EtaRequest(restaurant_id=\"r-42\", lat=12.97, lng=77.59),",
+              "    timeout=0.05,          # 50 ms deadline → raises DEADLINE_EXCEEDED",
+              ")",
+              "print(reply.minutes)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Live tracking gets a push channel",
+      "body": [
+        "**Polling** every 2 s means 30 requests a minute per user — mostly *“nothing changed”* — and still up to 2 s stale.",
+        "**SSE** (Server-Sent Events): one long-lived HTTP response that the server keeps writing to. One-way, auto-reconnects, works through proxies — perfect for location updates and notifications.",
+        "**WebSocket**: a full two-way channel after an HTTP upgrade. Use it when the client also sends a stream — chat, collaborative editing, games."
+      ],
+      "show": [
+        "app",
+        "api",
+        "track"
+      ],
+      "focus": [
+        "track"
+      ],
+      "nodeSub": {
+        "api": "SSE / WebSocket"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "handshake",
+          "label": "Upgrade: websocket"
+        },
+        {
+          "from": "api",
+          "to": "track",
+          "kind": "handshake"
+        },
+        {
+          "from": "track",
+          "to": "api",
+          "kind": "response",
+          "label": "rider @ 12.97,77.59"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response",
+          "label": "push"
+        }
+      ],
+      "metrics": {
+        "calls": "1 open",
+        "payload": "60 B / update",
+        "latency": "<100 ms"
+      },
+      "code": {
+        "title": "Pushing live updates",
+        "note": "SSE for server → client streams; WebSocket when both sides talk.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// ── SSE: a normal HTTP response that never ends ─────────────────",
+              "app.get(\"/orders/:id/track\", (req, res) => {",
+              "  res.writeHead(200, {",
+              "    \"Content-Type\": \"text/event-stream\",   // tells the browser this is SSE",
+              "    \"Cache-Control\": \"no-cache\",",
+              "    Connection: \"keep-alive\",",
+              "  });",
+              "  const unsubscribe = riderBus.on(req.params.id, (pos) => {",
+              "    res.write(`data: ${JSON.stringify(pos)}\\n\\n`);   // one event = \"data: ...\\n\\n\"",
+              "  });",
+              "  req.on(\"close\", unsubscribe);            // user left the page → stop sending",
+              "});",
+              "",
+              "// ── WebSocket: two-way (npm install ws) ─────────────────────────",
+              "const { WebSocketServer } = require(\"ws\");",
+              "const wss = new WebSocketServer({ server: httpServer, path: \"/chat\" });",
+              "wss.on(\"connection\", (socket) => {",
+              "  socket.on(\"message\", (msg) => broadcast(JSON.parse(msg)));   // client → server",
+              "  socket.send(JSON.stringify({ type: \"hello\" }));             // server → client",
+              "});"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "import { useEffect, useState } from \"react\";",
+              "",
+              "// EventSource = the browser's built-in SSE client. It reconnects by itself.",
+              "export function useRiderPosition(orderId) {",
+              "  const [pos, setPos] = useState(null);",
+              "  useEffect(() => {",
+              "    const es = new EventSource(`/orders/${orderId}/track`);",
+              "    es.onmessage = (e) => setPos(JSON.parse(e.data));",
+              "    return () => es.close();     // unmount → close the stream",
+              "  }, [orderId]);",
+              "  return pos;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring MVC: SseEmitter keeps the response open and lets you push events.",
+              "@GetMapping(path = \"/orders/{id}/track\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)",
+              "SseEmitter track(@PathVariable String id) {",
+              "    SseEmitter emitter = new SseEmitter(0L);              // 0 = no timeout",
+              "    Runnable unsubscribe = riderBus.subscribe(id, pos -> {",
+              "        try { emitter.send(pos); }                        // pushes \"data: {...}\"",
+              "        catch (IOException e) { emitter.completeWithError(e); }",
+              "    });",
+              "    emitter.onCompletion(unsubscribe);                    // client went away",
+              "    return emitter;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from fastapi import FastAPI, WebSocket",
+              "from sse_starlette.sse import EventSourceResponse   # pip install sse-starlette",
+              "",
+              "app = FastAPI()",
+              "",
+              "@app.get(\"/orders/{order_id}/track\")",
+              "async def track(order_id: str):",
+              "    async def events():",
+              "        async for pos in rider_bus.subscribe(order_id):   # async generator",
+              "            yield {\"data\": pos.json()}",
+              "    return EventSourceResponse(events())",
+              "",
+              "@app.websocket(\"/chat\")",
+              "async def chat(ws: WebSocket):",
+              "    await ws.accept()                      # completes the HTTP → WebSocket upgrade",
+              "    while True:",
+              "        msg = await ws.receive_json()      # client → server",
+              "        await ws.send_json({\"echo\": msg})  # server → client"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The decision table",
+      "body": [
+        "**REST** — public or partner APIs, CRUD, anything that benefits from HTTP caching. Watch for: chatty clients, versioning discipline.",
+        "**GraphQL** — many screens with different data shapes, one team owning the graph. Watch for: N+1 (DataLoader), query cost limits, HTTP caching is harder (it's all `POST`).",
+        "**gRPC** — internal service-to-service, high volume, strict contracts, streaming. Watch for: no native browser support, harder to debug by eye.",
+        "**WebSocket / SSE** — live updates. SSE for one-way, WebSocket for two-way. Watch for: sticky connections and scaling — covered in *WebSockets at Scale*."
+      ],
+      "show": [
+        "partner",
+        "dash",
+        "app",
+        "api",
+        "orders",
+        "pricing",
+        "eta",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "partner",
+          "to": "api",
+          "kind": "request",
+          "label": "REST"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "GraphQL"
+        },
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "handshake",
+          "label": "SSE"
+        },
+        {
+          "from": "pricing",
+          "to": "eta",
+          "kind": "request",
+          "label": "gRPC"
+        }
+      ],
+      "metrics": {
+        "calls": "—",
+        "payload": "—",
+        "latency": "—"
+      },
+      "keyIdea": "Pick the API style per *consumer*, not per company. Most real systems run three of these side by side."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Partners → **REST** (universal, cacheable, clear status codes).  Rich dashboards → **GraphQL** (exact shapes, one round trip; batch with DataLoader).  Service-to-service → **gRPC** (protobuf, HTTP/2, generated stubs, deadlines).  Live data → **SSE** or **WebSocket** instead of polling."
+      ],
+      "show": [
+        "partner",
+        "dash",
+        "app",
+        "api",
+        "orders",
+        "pricing",
+        "eta",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "partner",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "handshake"
+        },
+        {
+          "from": "api",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "pricing",
+          "kind": "request"
+        },
+        {
+          "from": "pricing",
+          "to": "eta",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "track",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "calls": "—",
+        "payload": "—",
+        "latency": "—"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Would you use GraphQL or REST for this?”",
+      "body": [
+        "There's no single right answer — they're checking that you reason from the consumer and know each option's costs."
+      ],
+      "show": [
+        "partner",
+        "dash",
+        "app",
+        "api",
+        "orders",
+        "pricing",
+        "eta",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "partner",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "pricing",
+          "to": "eta",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "It depends on who consumes it. For a public or partner API I'd choose REST: every language can call it, it's cacheable at the CDN, and versioning and status codes are well understood.",
+        "For our own frontends with many screens and different data needs — especially web and mobile sharing a backend — GraphQL removes over- and under-fetching and the round trips. I'd budget for DataLoader to avoid N+1, depth and cost limits to stop abusive queries, and persisted queries so responses can still be cached.",
+        "Between internal services with high throughput I'd use gRPC for the binary payloads, generated clients and deadlines. And for live updates, SSE if it's one-way, WebSocket if it's bidirectional.",
+        "Often the best answer is a combination: gRPC inside, a GraphQL or BFF layer for our apps, REST for partners."
+      ]
+    }
+  ]
+}

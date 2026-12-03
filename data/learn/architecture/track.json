@@ -73,7 +73,10 @@
         {
           "id": "api-styles",
           "title": "REST vs GraphQL vs gRPC vs WebSocket",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Pick the right contract for each consumer — and the classic trap in each one.",
+          "minutes": 15,
+          "level": "Intermediate"
         },
         {
           "id": "bff-gateway",
