@@ -430,7 +430,10 @@
         {
           "id": "c4",
           "title": "The C4 Model",
-          "status": "soon"
+          "status": "ready",
+          "summary": "System context, container and component diagrams, deployment and dynamic views, diagrams as code with Structurizr, and notation that reads on its own.",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "adr-nfr",
