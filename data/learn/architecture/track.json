@@ -283,7 +283,10 @@
         {
           "id": "outbox",
           "title": "The Outbox Pattern",
-          "status": "soon"
+          "status": "ready",
+          "summary": "The dual-write problem, transactional outbox, polling relays vs CDC, and idempotent consumers.",
+          "minutes": 12,
+          "level": "Advanced"
         },
         {
           "id": "circuit-breaker",
