@@ -454,7 +454,10 @@
         {
           "id": "event-sourcing",
           "title": "Event Sourcing",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Events as the source of truth, commands and optimistic concurrency, projections and CQRS, snapshots and time travel, evolving events, and when not to use it.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "strangler-fig",
