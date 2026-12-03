@@ -1,0 +1,682 @@
+{
+  "id": "eviction",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Caching & Performance",
+  "title": "Eviction: LRU vs LFU",
+  "subtitle": "Your Redis cache is full. Something has to go — and if you pick the wrong thing, a single nightly report wipes out every hot key you have.",
+  "minutes": 11,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What happens when Redis reaches maxmemory",
+      "step": 1
+    },
+    {
+      "text": "The eviction policies and when to use each",
+      "step": 2
+    },
+    {
+      "text": "Why LRU gets polluted by one-off scans — and how LFU fixes it",
+      "step": 4
+    },
+    {
+      "text": "Implementing an O(1) LRU cache (interview classic)",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "mem",
+      "label": "Memory"
+    },
+    {
+      "id": "hit",
+      "label": "Hit rate"
+    },
+    {
+      "id": "evicted",
+      "label": "Evicted/s"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app",
+      "label": "App servers",
+      "icon": "server",
+      "x": 110,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "sub": "maxmemory 2 GB",
+      "icon": "bolt",
+      "x": 380,
+      "y": 300,
+      "tone": "pink"
+    },
+    {
+      "id": "hot",
+      "label": "Hot keys",
+      "sub": "trending products",
+      "icon": "star",
+      "x": 650,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "warm",
+      "label": "Warm keys",
+      "sub": "today's catalogue",
+      "icon": "grid",
+      "x": 650,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "cold",
+      "label": "Cold keys",
+      "sub": "read once",
+      "icon": "book",
+      "x": 650,
+      "y": 470,
+      "tone": "cyan"
+    },
+    {
+      "id": "out",
+      "label": "Evicted",
+      "sub": "freed memory",
+      "icon": "plus",
+      "x": 880,
+      "y": 300,
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "redis"
+    },
+    {
+      "from": "redis",
+      "to": "hot"
+    },
+    {
+      "from": "redis",
+      "to": "warm"
+    },
+    {
+      "from": "redis",
+      "to": "cold"
+    },
+    {
+      "from": "hot",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "warm",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "cold",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“OOM command not allowed”",
+      "body": [
+        "The product cache grows all week. On Friday Redis reaches its `maxmemory` of 2 GB — and every `SET` starts failing with `OOM command not allowed when used memory > 'maxmemory'`.",
+        "Reads still work, but nothing new can be cached, and code that didn't expect a cache *write* to throw now returns 500s."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold"
+      ],
+      "warn": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "SET → OOM error"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "2.0 / 2.0 GB · noeviction",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "mem": "100%",
+        "hit": "71%",
+        "evicted": "0"
+      },
+      "quiz": {
+        "question": "What should a *cache* do when it's full?",
+        "options": [
+          {
+            "text": "Refuse new writes",
+            "why": "That's `noeviction` — right for a database or queue, wrong for a cache."
+          },
+          {
+            "text": "Throw away the entries least likely to be needed again",
+            "correct": true,
+            "why": "Yes. A cache is allowed to forget; choosing *what* to forget is the eviction policy."
+          },
+          {
+            "text": "Add memory every time",
+            "why": "Eventually you have to stop; and most of that memory holds data nobody reads."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The eviction policies",
+      "body": [
+        "**noeviction** — reject writes when full (the default!). Right for Redis used as a store or queue.",
+        "**allkeys-lru** — evict the *least recently used* key. The safe default for a pure cache.  **allkeys-lfu** — evict the *least frequently used*. Better when some keys are consistently popular.",
+        "**volatile-lru / volatile-lfu / volatile-ttl** — only consider keys **with a TTL**; keys without one are never evicted. Use when one Redis holds both cache entries (with TTLs) and data you must keep (sessions without TTL).  **allkeys-random** — rarely what you want."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "redis",
+          "to": "cold",
+          "kind": "miss",
+          "label": "evict"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "mem": "95%",
+        "hit": "93%",
+        "evicted": "40"
+      },
+      "code": {
+        "title": "Configuring eviction",
+        "note": "Set it in config or at runtime. On managed Redis (ElastiCache, Upstash, Azure) it's a parameter-group setting.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Make cache WRITES non-fatal. A cache is an optimisation — if Redis is full,",
+              "// down, or slow, serve from the database and move on.",
+              "async function cacheSet(key, value, ttl) {",
+              "  try {",
+              "    await redis.set(key, JSON.stringify(value), \"EX\", ttl);",
+              "  } catch (err) {",
+              "    metrics.increment(\"cache.set_failed\");   // alert on the rate, don't fail the request",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# redis.conf",
+              "maxmemory 2gb",
+              "maxmemory-policy allkeys-lfu      # or allkeys-lru for a general-purpose cache",
+              "",
+              "# Redis samples a few random keys and evicts the best candidate among them",
+              "# (approximate LRU/LFU — far cheaper than tracking exact order). More samples",
+              "# = closer to exact, slightly more CPU.",
+              "maxmemory-samples 10",
+              "",
+              "# Change at runtime (no restart):",
+              "redis-cli CONFIG SET maxmemory-policy allkeys-lfu",
+              "",
+              "# Watch it work:",
+              "redis-cli INFO stats | grep -E \"evicted_keys|keyspace_hits|keyspace_misses\"",
+              "redis-cli INFO memory | grep -E \"used_memory_human|maxmemory_human\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "LRU: forget what you haven't touched lately",
+      "body": [
+        "**Least Recently Used** assumes *what was used recently will be used again soon*. Every read moves a key to the “recent” end; when memory runs out, keys at the old end go first.",
+        "For a product cache that's usually right: today's catalogue stays, last month's one-off lookups fall out. Hit rate back to 96%."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "focus": [
+        "cold"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "GET p:42"
+        },
+        {
+          "from": "redis",
+          "to": "hot",
+          "kind": "hit",
+          "label": "moved to front"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss",
+          "label": "least recent → evict"
+        }
+      ],
+      "metrics": {
+        "mem": "90%",
+        "hit": "96%",
+        "evicted": "35"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The nightly report wipes the cache",
+      "body": [
+        "At 2 AM an analytics job reads **every** product once through the same cache — 1.2 million keys, each touched exactly one time.",
+        "Under LRU, each of those is now *the most recently used*. To make room, Redis evicts the keys that were used *least recently* — which at 2 AM are this evening's **hot** products. Morning traffic finds a cache full of junk: hit rate drops to 30% and the DB spikes. This is **cache pollution**."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "warn": [
+        "hot"
+      ],
+      "nodeSub": {
+        "cold": "1.2 M keys read once"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "scan 1.2M keys"
+        },
+        {
+          "from": "redis",
+          "to": "cold",
+          "kind": "request"
+        },
+        {
+          "from": "hot",
+          "to": "out",
+          "kind": "miss",
+          "label": "hot keys evicted!"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "hot",
+          "text": "evicted by a scan",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "mem": "100%",
+        "hit": "30%",
+        "evicted": "9,000"
+      },
+      "quiz": {
+        "question": "What signal would have protected the hot keys?",
+        "options": [
+          {
+            "text": "How *often* a key has been used, not just how recently",
+            "correct": true,
+            "why": "Yes — a key used 50,000 times beats one used once a second ago. That's LFU."
+          },
+          {
+            "text": "Key size",
+            "why": "Size is unrelated to how valuable a key is."
+          },
+          {
+            "text": "Alphabetical order",
+            "why": "Random with extra steps."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "LFU: forget what's rarely used",
+      "body": [
+        "**Least Frequently Used** keeps a small access counter per key. One read from the 2 AM scan gives a key a count of ~1; a trending phone has a high count — the scan's keys are evicted first.",
+        "Redis's LFU counter is **logarithmic** (it fits in 8 bits) and **decays** over time (`lfu-decay-time`), so yesterday's viral item eventually cools down and can be evicted.",
+        "Even better: don't route bulk jobs through the shared cache at all — read replicas or a separate Redis."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "focus": [
+        "hot"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "scan"
+        },
+        {
+          "from": "redis",
+          "to": "cold",
+          "kind": "request"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss",
+          "label": "count 1 → evict first"
+        },
+        {
+          "from": "redis",
+          "to": "hot",
+          "kind": "hit",
+          "label": "count 50k → kept"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "hot",
+          "text": "survives the scan",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "mem": "95%",
+        "hit": "95%",
+        "evicted": "8,800"
+      },
+      "keyIdea": "LRU asks *“when did you last see it?”* LFU asks *“how often do you see it?”* Scans fool the first question, not the second."
+    },
+    {
+      "kind": "concept",
+      "title": "Mixing caches and data in one Redis",
+      "body": [
+        "Your Redis also stores **sessions** and **rate-limit counters** that must not be evicted. With `allkeys-lru` a burst of product caching could evict someone's session and log them out.",
+        "Options: give cache keys a TTL and use **volatile-lru/lfu** (only TTL keys are candidates), or — cleaner — run **separate Redis instances** for cache (evicting) and for state (`noeviction`, persistence on)."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "warm": "sessions (no TTL)"
+      },
+      "flows": [
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss",
+          "label": "only TTL keys evicted"
+        }
+      ],
+      "metrics": {
+        "mem": "92%",
+        "hit": "95%",
+        "evicted": "30"
+      },
+      "goodToKnow": "Track `evicted_keys` and the hit ratio together. Rising evictions with a falling hit ratio means the cache is too small for its working set."
+    },
+    {
+      "kind": "solution",
+      "title": "Interview classic: build an LRU cache",
+      "body": [
+        "**“Implement an LRU cache with O(1) `get` and `put`.”** The trick is two structures: a **hash map** from key → node (O(1) lookup) and a **doubly linked list** ordered by recency (O(1) move-to-front and remove-from-tail).",
+        "`get`: look up the node, move it to the front.  `put`: update or insert at the front; if over capacity, remove the tail node and its map entry."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "get(k)"
+        },
+        {
+          "from": "redis",
+          "to": "hot",
+          "kind": "hit",
+          "label": "move to head"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss",
+          "label": "drop tail"
+        }
+      ],
+      "metrics": {
+        "mem": "—",
+        "hit": "—",
+        "evicted": "—"
+      },
+      "code": {
+        "title": "LRU cache in O(1)",
+        "note": "JavaScript's Map and Python's OrderedDict remember insertion order; Java's LinkedHashMap can track access order. Each gives a short, correct answer — know the linked-list version too.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Map iterates in insertion order. Deleting and re-inserting a key moves it",
+              "// to the END, so the end = most recent and the first key = least recent.",
+              "class LRUCache {",
+              "  constructor(capacity) {",
+              "    this.capacity = capacity;",
+              "    this.map = new Map();",
+              "  }",
+              "",
+              "  get(key) {",
+              "    if (!this.map.has(key)) return -1;",
+              "    const value = this.map.get(key);",
+              "    this.map.delete(key);          // move to most-recent end",
+              "    this.map.set(key, value);",
+              "    return value;",
+              "  }",
+              "",
+              "  put(key, value) {",
+              "    if (this.map.has(key)) this.map.delete(key);",
+              "    this.map.set(key, value);",
+              "    if (this.map.size > this.capacity) {",
+              "      const oldest = this.map.keys().next().value;   // first key = least recent",
+              "      this.map.delete(oldest);",
+              "    }",
+              "  }",
+              "}",
+              "// All operations O(1). The \"from scratch\" version uses a hash map of",
+              "// key → node plus a doubly linked list with dummy head/tail nodes."
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.util.LinkedHashMap;",
+              "import java.util.Map;",
+              "",
+              "// accessOrder = true → iteration order is least-recently-ACCESSED first.",
+              "// removeEldestEntry is called after every put; returning true evicts.",
+              "class LRUCache<K, V> extends LinkedHashMap<K, V> {",
+              "    private final int capacity;",
+              "",
+              "    LRUCache(int capacity) {",
+              "        super(16, 0.75f, true);        // (initialCapacity, loadFactor, accessOrder)",
+              "        this.capacity = capacity;",
+              "    }",
+              "",
+              "    @Override",
+              "    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {",
+              "        return size() > capacity;      // drop the least recently used entry",
+              "    }",
+              "}",
+              "// get() and put() are O(1). Not thread-safe — wrap or use Caffeine in production."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import OrderedDict",
+              "",
+              "class LRUCache:",
+              "    def __init__(self, capacity: int):",
+              "        self.capacity = capacity",
+              "        self.data: OrderedDict = OrderedDict()",
+              "",
+              "    def get(self, key):",
+              "        if key not in self.data:",
+              "            return -1",
+              "        self.data.move_to_end(key)          # mark as most recently used",
+              "        return self.data[key]",
+              "",
+              "    def put(self, key, value):",
+              "        self.data[key] = value",
+              "        self.data.move_to_end(key)",
+              "        if len(self.data) > self.capacity:",
+              "            self.data.popitem(last=False)   # pop the LEAST recently used",
+              "",
+              "# For memoising functions: @functools.lru_cache(maxsize=1024)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Set `maxmemory` **and** a policy — the default `noeviction` makes a full cache throw on writes.",
+        "**allkeys-lru** for general caches; **allkeys-lfu** when popularity is stable or bulk scans exist; **volatile-*** when TTL'd cache shares an instance with must-keep data (better: separate instances).",
+        "Watch evictions vs hit rate. LRU in O(1) = hash map + doubly linked list."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "redis",
+          "to": "hot",
+          "kind": "hit"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "mem": "92%",
+        "hit": "95%",
+        "evicted": "30"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “LRU or LFU for our product cache?”",
+      "body": [
+        "They want the trade-off and a concrete failure mode — then a recommendation."
+      ],
+      "show": [
+        "app",
+        "redis",
+        "hot",
+        "warm",
+        "cold",
+        "out"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "redis",
+          "to": "hot",
+          "kind": "hit"
+        },
+        {
+          "from": "cold",
+          "to": "out",
+          "kind": "miss"
+        }
+      ],
+      "answer": [
+        "LRU evicts whatever hasn't been touched for the longest time. It adapts quickly to changing traffic and is the safe default, but a one-off scan — a batch job or crawler — marks millions of cold keys as recent and pushes out genuinely hot ones.",
+        "LFU evicts the least frequently used keys, so a key read once can't displace one read fifty thousand times. Redis's LFU uses a logarithmic counter with time decay, so stale favourites still age out. Its weakness is slower adaptation to sudden new trends.",
+        "For a product catalogue with stable bestsellers and nightly batch jobs I'd pick `allkeys-lfu`, keep batch jobs off the shared cache, and keep sessions on a separate `noeviction` instance. Then I'd watch hit ratio and `evicted_keys` and size memory to the working set."
+      ]
+    }
+  ]
+}
