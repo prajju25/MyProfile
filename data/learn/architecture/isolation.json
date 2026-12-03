@@ -2,7 +2,7 @@
   "id": "isolation",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Isolation Levels",
   "subtitle": "Two transactions touch the same rows at the same moment. What each one is allowed to see decides whether your reports add up and your rules hold.",
   "minutes": 13,

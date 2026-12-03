@@ -2,7 +2,7 @@
   "id": "nosql",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Choosing NoSQL",
   "subtitle": "One PostgreSQL database runs a whole marketplace — until catalog, search, click-streams and recommendations each push it somewhere it's bad at. Pick the right store for each, and know when not to.",
   "minutes": 14,

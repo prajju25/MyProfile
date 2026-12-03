@@ -2,7 +2,7 @@
   "id": "consistent-hashing",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Consistent Hashing",
   "subtitle": "Add one server to a cache cluster and three-quarters of your keys suddenly live somewhere else. Learn the ring that moves only the keys it has to.",
   "minutes": 11,

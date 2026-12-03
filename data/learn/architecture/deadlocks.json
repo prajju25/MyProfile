@@ -2,7 +2,7 @@
   "id": "deadlocks",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Deadlocks",
   "subtitle": "Two money transfers each hold one account and wait for the other — forever. See how the cycle forms, how the database breaks it, and how to design it out.",
   "minutes": 11,

@@ -2,7 +2,7 @@
   "id": "migrations",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Zero-Downtime Migrations",
   "subtitle": "Rename a column and add a required field on a 50-million-row table, while the app keeps serving traffic and two versions of the code run side by side.",
   "minutes": 13,

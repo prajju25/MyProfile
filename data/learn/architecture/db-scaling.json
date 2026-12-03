@@ -2,7 +2,7 @@
   "id": "db-scaling",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Read Replicas vs Partitioning vs Sharding",
   "subtitle": "“The database is the bottleneck.” Diagnose which kind of bottleneck it is, then reach for the cheapest fix that solves it — escalating only when you must.",
   "minutes": 15,

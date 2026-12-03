@@ -2,7 +2,7 @@
   "id": "indexing",
   "kind": "lesson",
   "track": "architecture",
-  "module": "Data",
+  "module": "Data & Databases",
   "title": "Indexing",
   "subtitle": "“My orders” takes 8 seconds on a 500-million-row table. Find out why, pick the right index, and learn the mistakes that make a database quietly ignore it.",
   "minutes": 13,
