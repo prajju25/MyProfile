@@ -330,7 +330,10 @@
         {
           "id": "bloom-filter",
           "title": "Bloom Filters",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Bit arrays and k hashes, sizing for a false-positive rate, cache-penetration defence, and the no-delete catch.",
+          "minutes": 11,
+          "level": "Intermediate"
         },
         {
           "id": "load-balancing",

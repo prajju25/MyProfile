@@ -1,0 +1,649 @@
+{
+  "id": "bloom-filter",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Scalability & Reliability",
+  "title": "Bloom Filters",
+  "subtitle": "“Is this username taken?” 20,000 times a second, against 300 million names. Answer most of them from a few hundred megabytes of memory — with a guarantee about which answers can be wrong.",
+  "minutes": 11,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "How a Bloom filter answers “definitely not” or “maybe”",
+      "step": 2
+    },
+    {
+      "text": "Putting one in front of a database",
+      "step": 3
+    },
+    {
+      "text": "Sizing: bits per item and number of hashes",
+      "step": 4
+    },
+    {
+      "text": "Stopping cache penetration",
+      "step": 6
+    },
+    {
+      "text": "Deletes, rebuilds and where Bloom filters live in real systems",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "dbq",
+      "label": "DB lookups/s"
+    },
+    {
+      "id": "memory",
+      "label": "Filter size"
+    },
+    {
+      "id": "fp",
+      "label": "False positives"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "Sign-up form",
+      "sub": "checks as you type",
+      "icon": "laptop",
+      "x": 110,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "scraper",
+      "label": "ID scanner bot",
+      "sub": "random product IDs",
+      "icon": "user",
+      "x": 110,
+      "y": 450,
+      "tone": "pink"
+    },
+    {
+      "id": "app",
+      "label": "API",
+      "icon": "server",
+      "x": 400,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "bloom",
+      "label": "Bloom filter",
+      "icon": "grid",
+      "x": 690,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "300 M usernames",
+      "icon": "database",
+      "x": 740,
+      "y": 440,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "app"
+    },
+    {
+      "from": "scraper",
+      "to": "app",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "bloom",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "db"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "20,000 “is it taken?” checks a second",
+      "body": [
+        "The sign-up form checks username availability on every keystroke (debounced): `SELECT 1 FROM users WHERE username = ?` — **20,000 times a second** at peak against 300 M rows.",
+        "Most typed names (`priya_k_1994x`) don't exist. Each lookup still walks the index, and the index is too big to stay hot in memory. The database spends most of its time proving things *aren't* there."
+      ],
+      "show": [
+        "user",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request",
+          "label": "\"priya_k_1994x\"?"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "index lookup → not found"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "20k lookups/s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dbq": "20,000",
+        "memory": "—",
+        "fp": "—"
+      },
+      "quiz": {
+        "question": "What would take most of this load off the database?",
+        "options": [
+          {
+            "text": "A compact in-memory structure that can say “definitely not taken” without the database",
+            "correct": true,
+            "why": "Yes — if most answers are “not taken”, a structure that proves absence cheaply removes most queries."
+          },
+          {
+            "text": "Cache every username in Redis",
+            "why": "300 M strings — tens of gigabytes of memory to answer yes/no."
+          },
+          {
+            "text": "Check only when the form is submitted",
+            "why": "Worse UX, and the same load at submit time."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Bits and hashes",
+      "body": [
+        "A **Bloom filter** is an array of *m* bits, all 0, plus *k* hash functions. To **add** `alice`, hash it *k* ways and set those *k* bits to 1.",
+        "To **check** `bob`: compute his *k* positions. If **any** bit is 0, bob was **definitely never added**. If all are 1, he **probably** was — or other names happened to set those same bits: a **false positive**.",
+        "So: **no false negatives**, a tunable rate of false positives, and a tiny fraction of the memory of storing the names themselves."
+      ],
+      "show": [
+        "user",
+        "app",
+        "bloom"
+      ],
+      "focus": [
+        "bloom"
+      ],
+      "nodeSub": {
+        "bloom": "0 1 0 1 1 0 0 1 0 1 …"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "request",
+          "label": "bob → bits 3, 9, 14"
+        },
+        {
+          "from": "bloom",
+          "to": "app",
+          "kind": "response",
+          "label": "bit 9 is 0 → definitely new"
+        }
+      ],
+      "metrics": {
+        "dbq": "—",
+        "memory": "m bits",
+        "fp": "tunable"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The filter answers first",
+      "body": [
+        "Load every existing username into a Bloom filter at startup (and add each new sign-up). For each check: filter says **no** → answer *available* instantly. Filter says **maybe** → confirm in the database.",
+        "With a 1% false-positive rate, ~99% of checks for new names never reach the database. Every “taken” name still goes to the DB, which is correct — and those are the minority."
+      ],
+      "show": [
+        "user",
+        "app",
+        "bloom",
+        "db"
+      ],
+      "focus": [
+        "bloom"
+      ],
+      "nodeSub": {
+        "bloom": "300 M names · 1% FP"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "hit",
+          "label": "definitely not → available"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "only on “maybe”"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "≈ 400 lookups/s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "dbq": "≈ 400",
+        "memory": "360 MB",
+        "fp": "1%"
+      },
+      "code": {
+        "title": "A Bloom filter from scratch",
+        "note": "Double hashing (h1 + i·h2) gives k positions from just two hash computations.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "",
+              "export class BloomFilter {",
+              "  constructor(expectedItems, falsePositiveRate = 0.01) {",
+              "    // Optimal sizing (see next step)",
+              "    this.m = Math.ceil(-(expectedItems * Math.log(falsePositiveRate)) / Math.LN2 ** 2);",
+              "    this.k = Math.max(1, Math.round((this.m / expectedItems) * Math.LN2));",
+              "    this.bits = new Uint8Array(Math.ceil(this.m / 8));",
+              "  }",
+              "",
+              "  #positions(item) {",
+              "    const d = createHash(\"sha256\").update(item).digest();",
+              "    const h1 = d.readUInt32BE(0);",
+              "    const h2 = d.readUInt32BE(4) | 1;                 // odd, so steps cover the whole array",
+              "    return Array.from({ length: this.k }, (_, i) => (h1 + i * h2) % this.m);",
+              "  }",
+              "",
+              "  add(item) {",
+              "    for (const p of this.#positions(item)) this.bits[p >> 3] |= 1 << (p & 7);   // set bit p",
+              "  }",
+              "",
+              "  mightContain(item) {",
+              "    // Any zero bit → definitely absent",
+              "    return this.#positions(item).every((p) => (this.bits[p >> 3] & (1 << (p & 7))) !== 0);",
+              "  }",
+              "}",
+              "",
+              "const taken = new BloomFilter(300_000_000, 0.01);     // ≈ 360 MB, k = 7",
+              "",
+              "export async function isAvailable(username) {",
+              "  const name = username.toLowerCase();",
+              "  if (!taken.mightContain(name)) return true;          // certain",
+              "  return !(await db.oneOrNone(\"SELECT 1 FROM users WHERE username = $1\", [name]));   // confirm",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import hashlib, math",
+              "",
+              "class BloomFilter:",
+              "    def __init__(self, n: int, p: float = 0.01):",
+              "        self.m = math.ceil(-n * math.log(p) / math.log(2) ** 2)   # bits",
+              "        self.k = max(1, round(self.m / n * math.log(2)))          # hash functions",
+              "        self.bits = bytearray((self.m + 7) // 8)",
+              "",
+              "    def _positions(self, item: str):",
+              "        d = hashlib.sha256(item.encode()).digest()",
+              "        h1 = int.from_bytes(d[:4], \"big\")",
+              "        h2 = int.from_bytes(d[4:8], \"big\") | 1",
+              "        return ((h1 + i * h2) % self.m for i in range(self.k))",
+              "",
+              "    def add(self, item: str) -> None:",
+              "        for p in self._positions(item):",
+              "            self.bits[p >> 3] |= 1 << (p & 7)",
+              "",
+              "    def might_contain(self, item: str) -> bool:",
+              "        return all(self.bits[p >> 3] & (1 << (p & 7)) for p in self._positions(item))"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Sizing it",
+      "body": [
+        "For *n* items and a target false-positive rate *p*: bits **m = −n·ln p / (ln 2)²**, hash functions **k = (m/n)·ln 2**.",
+        "In practice: **1% ≈ 9.6 bits per item, 7 hashes** · **0.1% ≈ 14.4 bits, 10 hashes** · **0.01% ≈ 19.2 bits, 13 hashes**. 300 M names at 1% ≈ 360 MB — versus ~10 GB to store the names.",
+        "Size for the number of items you'll have *later*: overfill a filter and its false-positive rate climbs fast."
+      ],
+      "show": [
+        "app",
+        "bloom"
+      ],
+      "focus": [
+        "bloom"
+      ],
+      "nodeSub": {
+        "bloom": "9.6 bits/item @ 1%"
+      },
+      "metrics": {
+        "dbq": "—",
+        "memory": "≈ 1.2 B/item",
+        "fp": "1%"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Cache penetration",
+      "body": [
+        "A bot requests `/products/{random-id}` for IDs that **don't exist**. The cache only holds real products, so every request misses the cache and goes to the database — which also finds nothing.",
+        "100,000 misses a second sail past the cache. It's an accidental or deliberate denial of service through the one door caches don't guard."
+      ],
+      "show": [
+        "scraper",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "scraper",
+          "to": "app",
+          "kind": "request",
+          "label": "/products/98a7f…"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "not found"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "not found"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "100k empty lookups/s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dbq": "100,000",
+        "memory": "—",
+        "fp": "—"
+      },
+      "quiz": {
+        "question": "How do you stop requests for non-existent keys cheaply?",
+        "options": [
+          {
+            "text": "Check a Bloom filter of all existing IDs first; reject “definitely not” immediately",
+            "correct": true,
+            "why": "Yes. Random IDs almost all fail the filter and never touch cache or database."
+          },
+          {
+            "text": "Cache each empty result",
+            "why": "Negative caching helps for repeated IDs, but random IDs never repeat."
+          },
+          {
+            "text": "Bigger cache",
+            "why": "There's nothing to cache — the items don't exist."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A shared filter of valid IDs",
+      "body": [
+        "Keep a Bloom filter of every existing product ID — shared by all API pods via **RedisBloom** (`BF.ADD`, `BF.EXISTS`), or loaded into each pod. A random ID fails the filter and gets **404** without touching the cache or the database.",
+        "Combine with short **negative caching** for repeated misses, and rate limiting for the scanner itself."
+      ],
+      "show": [
+        "scraper",
+        "app",
+        "bloom",
+        "db"
+      ],
+      "focus": [
+        "bloom"
+      ],
+      "nodeSub": {
+        "bloom": "RedisBloom: product IDs"
+      },
+      "flows": [
+        {
+          "from": "scraper",
+          "to": "app",
+          "kind": "request",
+          "label": "/products/98a7f…"
+        },
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "hit",
+          "label": "definitely not → 404"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "untouched",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "dbq": "≈ 0",
+        "memory": "120 MB",
+        "fp": "0.1%"
+      },
+      "code": {
+        "title": "RedisBloom in front of the product API",
+        "note": "BF.RESERVE fixes the error rate and capacity up front; adding beyond capacity creates sub-filters and slows checks.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/products/:id\", async (req, res) => {",
+              "  // 0 → the ID was never added: no cache or DB work at all",
+              "  if (!(await redis.call(\"BF.EXISTS\", \"products:ids\", req.params.id))) {",
+              "    return res.status(404).end();",
+              "  }",
+              "  const product = await getProductCached(req.params.id);   // cache-aside as usual",
+              "  return product ? res.json(product) : res.status(404).end();",
+              "});"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Create a filter for 100 M product IDs at a 0.1% false-positive rate",
+              "redis-cli BF.RESERVE products:ids 0.001 100000000",
+              "",
+              "# Add (on product creation) and check (on every request)",
+              "redis-cli BF.ADD    products:ids p_7f31c2",
+              "redis-cli BF.EXISTS products:ids p_98a7ff      # → 0 = definitely not present"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A deleted account's name stays “taken”",
+      "body": [
+        "Users delete accounts and their usernames should become free. But you can't clear their bits — those same bits may also belong to other names. Clearing them would create **false negatives**, the one thing a Bloom filter promises never to do.",
+        "Over time the filter fills with stale entries and its false-positive rate creeps up."
+      ],
+      "show": [
+        "user",
+        "app",
+        "bloom",
+        "db"
+      ],
+      "warn": [
+        "bloom"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "request",
+          "label": "remove “neha.r”?"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bloom",
+          "text": "bits are shared",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "dbq": "rising",
+        "memory": "360 MB",
+        "fp": "1% → 3%"
+      },
+      "quiz": {
+        "question": "What are the standard ways to cope?",
+        "options": [
+          {
+            "text": "Rebuild the filter periodically, or use a counting Bloom or cuckoo filter that supports deletes",
+            "correct": true,
+            "why": "Yes — rebuild from the source of truth, or pick a variant that stores counts or fingerprints."
+          },
+          {
+            "text": "Clear the item's bits anyway",
+            "why": "Creates false negatives — other names would look available."
+          },
+          {
+            "text": "Never let users delete accounts",
+            "why": "Not a technical fix — and often not legal."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Variants and where you'll meet them",
+      "body": [
+        "**Rebuild** nightly from the database into a fresh filter and swap it in.  **Counting Bloom filters** keep small counters instead of bits, so items can be removed (≈4× memory).  **Cuckoo filters** store short fingerprints, support deletes, and are often smaller at low error rates.",
+        "In the wild: **Cassandra, HBase and RocksDB** keep one per data file to skip disk reads for keys that aren't there; CDNs avoid caching “one-hit wonders” until a URL is seen twice; feeds skip posts you've already been shown; browsers once checked URLs against malicious-site lists this way."
+      ],
+      "show": [
+        "app",
+        "bloom",
+        "db"
+      ],
+      "focus": [
+        "bloom"
+      ],
+      "metrics": {
+        "dbq": "≈ 400",
+        "memory": "360 MB",
+        "fp": "1%"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A Bloom filter is *m* bits and *k* hashes: any zero bit ⇒ **definitely absent**; all ones ⇒ **probably present**.  No false negatives; false positives tuned by size — ~10 bits per item for 1%.",
+        "Put it in front of expensive lookups so “definitely not” never reaches the database: availability checks, cache penetration, storage engines.  It can't delete or list items — rebuild periodically or use counting/cuckoo filters."
+      ],
+      "show": [
+        "user",
+        "scraper",
+        "app",
+        "bloom",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "hit"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "dbq": "≈ 400",
+        "memory": "360 MB",
+        "fp": "1%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you check username availability at scale?”",
+      "body": [
+        "Explain the guarantee precisely, size it, and name the limitation."
+      ],
+      "show": [
+        "user",
+        "scraper",
+        "app",
+        "bloom",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "bloom",
+          "kind": "hit"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Most checks are for names that don't exist, so I'd put a Bloom filter of all existing usernames in front of the database. A Bloom filter never gives false negatives: if it says a name isn't there, it definitely isn't, so I answer “available” from memory. If it says “maybe”, I confirm with an indexed database lookup.",
+        "Sizing: for 300 million names at a 1% false-positive rate it needs about 9.6 bits per name — roughly 360 MB — with 7 hash functions, so about 99% of new-name checks never reach the database.",
+        "New sign-ups are added immediately; it could live in each pod or be shared through RedisBloom.",
+        "The catch is deletion: bits are shared, so freed usernames can't be removed. I'd rebuild the filter periodically from the database, or use a counting or cuckoo filter. The final uniqueness guarantee still comes from a unique constraint at sign-up."
+      ]
+    }
+  ]
+}
