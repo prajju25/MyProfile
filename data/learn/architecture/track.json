@@ -27,8 +27,10 @@
         {
           "id": "tcp-udp",
           "title": "TCP vs UDP & the Network Layers",
-          "summary": "OSI vs TCP/IP, and when to pick each transport.",
-          "status": "soon"
+          "summary": "Reliable vs fast — handshakes, head-of-line blocking, and the layers every packet travels through.",
+          "status": "ready",
+          "minutes": 11,
+          "level": "Beginner"
         },
         {
           "id": "tls",
