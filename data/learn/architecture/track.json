@@ -167,7 +167,10 @@
         {
           "id": "isolation",
           "title": "Isolation Levels",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Dirty reads, non-repeatable reads, write skew and lost updates — and the level or lock that stops each.",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "deadlocks",

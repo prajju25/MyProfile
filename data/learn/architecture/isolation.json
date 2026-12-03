@@ -1,0 +1,846 @@
+{
+  "id": "isolation",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data",
+  "title": "Isolation Levels",
+  "subtitle": "Two transactions touch the same rows at the same moment. What each one is allowed to see decides whether your reports add up and your rules hold.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "The four anomalies, in plain words",
+      "step": 1
+    },
+    {
+      "text": "How MVCC snapshots give consistent reads without locking",
+      "step": 4
+    },
+    {
+      "text": "Write skew — the bug REPEATABLE READ still allows",
+      "step": 5
+    },
+    {
+      "text": "Lost updates and optimistic locking",
+      "step": 7
+    },
+    {
+      "text": "Choosing a level per transaction",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "level",
+      "label": "Isolation"
+    },
+    {
+      "id": "anomaly",
+      "label": "Anomaly"
+    },
+    {
+      "id": "result",
+      "label": "Outcome"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "txa",
+      "label": "Transaction A",
+      "icon": "server",
+      "x": 120,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "txb",
+      "label": "Transaction B",
+      "icon": "server",
+      "x": 120,
+      "y": 430,
+      "tone": "violet"
+    },
+    {
+      "id": "db",
+      "label": "PostgreSQL",
+      "sub": "accounts",
+      "icon": "database",
+      "x": 500,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "mvcc",
+      "label": "Row versions",
+      "sub": "MVCC",
+      "icon": "grid",
+      "x": 840,
+      "y": 280,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "txa",
+      "to": "db"
+    },
+    {
+      "from": "txb",
+      "to": "db"
+    },
+    {
+      "from": "db",
+      "to": "mvcc"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A report saw money that never moved",
+      "body": [
+        "**Tx B** transfers ₹50,000: debit account 1… then fails a fraud check and **rolls back**.",
+        "In between, **Tx A** — a risk dashboard — read account 1's balance *mid-transfer* and flagged the customer as overdrawn. That balance never officially existed. This is a **dirty read**."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db"
+      ],
+      "warn": [
+        "txa"
+      ],
+      "nodeSub": {
+        "txa": "risk report",
+        "txb": "transfer ₹50,000"
+      },
+      "flows": [
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "debit (uncommitted)"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "miss",
+          "label": "reads −₹50,000"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "miss",
+          "label": "ROLLBACK"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txa",
+          "text": "acted on a phantom debit",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "READ UNCOMMITTED",
+        "anomaly": "Dirty read",
+        "result": "Wrong alert"
+      },
+      "quiz": {
+        "question": "What should Tx A have seen?",
+        "options": [
+          {
+            "text": "Only committed data — the balance before the transfer",
+            "correct": true,
+            "why": "Yes. A transaction should never see another's uncommitted work."
+          },
+          {
+            "text": "The latest value, committed or not",
+            "why": "That's exactly the dirty read: the value was rolled back."
+          },
+          {
+            "text": "It should wait until Tx B finishes",
+            "why": "Some databases lock like that; PostgreSQL instead shows the last committed version without waiting."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "READ COMMITTED + MVCC",
+      "body": [
+        "**READ COMMITTED** (PostgreSQL's default) only ever shows committed data. PostgreSQL doesn't even implement dirty reads.",
+        "It works through **MVCC** — multi-version concurrency control. An update writes a *new version* of the row; readers keep seeing the last committed version until the writer commits. **Readers never block writers, writers never block readers.**"
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "focus": [
+        "mvcc"
+      ],
+      "nodeSub": {
+        "txa": "risk report",
+        "txb": "transfer ₹50,000",
+        "mvcc": "v1 committed · v2 pending"
+      },
+      "flows": [
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "write v2"
+        },
+        {
+          "from": "db",
+          "to": "mvcc",
+          "kind": "request"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "hit",
+          "label": "reads v1 (committed)"
+        }
+      ],
+      "metrics": {
+        "level": "READ COMMITTED",
+        "anomaly": "none here",
+        "result": "Correct"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The month-end report doesn't add up",
+      "body": [
+        "A month-end job (**Tx A**) reads all balances, then reads them again to total by branch. Between the two reads, **Tx B** commits a transfer.",
+        "Under READ COMMITTED **each statement** gets a fresh snapshot, so the second read sees new values: totals across the two sections differ by ₹50,000. This is a **non-repeatable read** (and if new rows appear, a **phantom read**)."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "warn": [
+        "txa"
+      ],
+      "nodeSub": {
+        "txa": "month-end report",
+        "txb": "transfer, commits",
+        "mvcc": "snapshot per statement"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "SELECT #1"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "COMMIT transfer"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "miss",
+          "label": "SELECT #2 — different"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "txa",
+          "text": "off by ₹50,000",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "READ COMMITTED",
+        "anomaly": "Non-repeatable read",
+        "result": "Report mismatch"
+      },
+      "quiz": {
+        "question": "What does the report need?",
+        "options": [
+          {
+            "text": "One snapshot for the whole transaction",
+            "correct": true,
+            "why": "Yes — REPEATABLE READ: every statement sees the database as of the transaction's first query."
+          },
+          {
+            "text": "Lock the whole accounts table",
+            "why": "Works, but stops every transfer for the length of the report."
+          },
+          {
+            "text": "Run the report faster",
+            "why": "Shrinks the window; doesn't close it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "REPEATABLE READ: one snapshot per transaction",
+      "body": [
+        "Under **REPEATABLE READ** the transaction takes one snapshot at its first query and uses it throughout. Tx B's committed transfer is invisible to Tx A until Tx A ends — so the report is internally consistent, and transfers continue unblocked.",
+        "In PostgreSQL this level also prevents phantoms. If Tx A tries to *update* a row Tx B already changed, it fails with a **serialization error** — retry it."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "focus": [
+        "txa"
+      ],
+      "nodeSub": {
+        "txa": "month-end report",
+        "txb": "transfer, commits",
+        "mvcc": "snapshot @ 10:00:00"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "SELECT #1"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "COMMIT transfer"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "hit",
+          "label": "SELECT #2 — same snapshot"
+        }
+      ],
+      "metrics": {
+        "level": "REPEATABLE READ",
+        "anomaly": "prevented",
+        "result": "Consistent"
+      },
+      "code": {
+        "title": "Setting the isolation level",
+        "note": "Isolation is per transaction — use a stricter level only where it's needed.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// node-postgres: isolation is set as part of BEGIN",
+              "const client = await pool.connect();",
+              "try {",
+              "  await client.query(\"BEGIN ISOLATION LEVEL REPEATABLE READ\");",
+              "  const { rows: byBranch } = await client.query(\"SELECT branch, SUM(balance) FROM accounts GROUP BY branch\");",
+              "  const { rows: total }    = await client.query(\"SELECT SUM(balance) FROM accounts\");",
+              "  // Both queries see the same snapshot, so byBranch adds up to total.",
+              "  await client.query(\"COMMIT\");",
+              "} catch (err) {",
+              "  await client.query(\"ROLLBACK\");",
+              "  throw err;",
+              "} finally {",
+              "  client.release();   // always return the connection to the pool",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring: isolation on the transactional method",
+              "@Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)",
+              "public MonthEndReport buildReport() {",
+              "    List<BranchTotal> byBranch = accountRepo.sumByBranch();",
+              "    BigDecimal total = accountRepo.sumAll();",
+              "    return new MonthEndReport(byBranch, total);   // consistent: same snapshot",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# SQLAlchemy: set isolation for one connection / transaction",
+              "with engine.connect().execution_options(isolation_level=\"REPEATABLE READ\") as conn:",
+              "    with conn.begin():",
+              "        by_branch = conn.execute(text(\"SELECT branch, SUM(balance) FROM accounts GROUP BY branch\")).all()",
+              "        total = conn.execute(text(\"SELECT SUM(balance) FROM accounts\")).scalar_one()"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Write skew: both doctors went off call",
+      "body": [
+        "Rule: at least **one doctor must be on call**. Two are on call. Both click *Go off call* at the same moment.",
+        "Each transaction checks `SELECT count(*) WHERE on_call` → **2**, decides “fine, someone else is on”, and updates **its own row**. No row is written twice, so neither sees a conflict — and now **zero** doctors are on call. That's **write skew**, and REPEATABLE READ allows it."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "txa": "Dr. Rao off call",
+        "txb": "Dr. Iyer off call",
+        "db": "on_call rota",
+        "mvcc": "same snapshot: 2 on call"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "count → 2 ✓"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "count → 2 ✓"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "miss",
+          "label": "update own row"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "miss",
+          "label": "update own row"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "0 on call",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "REPEATABLE READ",
+        "anomaly": "Write skew",
+        "result": "Rule broken"
+      },
+      "quiz": {
+        "question": "How can the database stop this?",
+        "options": [
+          {
+            "text": "SERIALIZABLE, or lock the rows the decision depends on with SELECT … FOR UPDATE",
+            "correct": true,
+            "why": "Yes. Either the DB detects the dangerous pattern and aborts one, or you serialise them explicitly with a lock."
+          },
+          {
+            "text": "A unique constraint",
+            "why": "There's nothing unique to constrain — the rule spans multiple rows."
+          },
+          {
+            "text": "READ COMMITTED",
+            "why": "A weaker level — it allows this too."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "SERIALIZABLE — or an explicit lock",
+      "body": [
+        "**SERIALIZABLE** guarantees the result equals *some* one-at-a-time order. PostgreSQL tracks read/write dependencies (SSI) and aborts one transaction with error **40001** — your code retries it, re-reads “1 on call”, and refuses.",
+        "Alternative: `SELECT … FOR UPDATE` on the rows the decision depends on. The second transaction waits for the first, then sees the new count. Explicit, but you must remember to do it everywhere."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "txa": "Dr. Rao off call",
+        "txb": "Dr. Iyer — retried",
+        "db": "on_call rota",
+        "mvcc": "dependency tracking"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "response",
+          "label": "COMMIT"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "miss",
+          "label": "40001 → retry"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "count → 1 ✗ refuse"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "1 on call ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "level": "SERIALIZABLE",
+        "anomaly": "prevented",
+        "result": "Rule holds"
+      },
+      "code": {
+        "title": "Serializable with retry, and the explicit-lock alternative",
+        "note": "Serializable transactions *will* fail sometimes — retrying on 40001 is part of using them.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Retry wrapper for serializable transactions",
+              "async function withSerializable(fn, attempts = 3) {",
+              "  for (let i = 1; ; i++) {",
+              "    const client = await pool.connect();",
+              "    try {",
+              "      await client.query(\"BEGIN ISOLATION LEVEL SERIALIZABLE\");",
+              "      const result = await fn(client);",
+              "      await client.query(\"COMMIT\");",
+              "      return result;",
+              "    } catch (err) {",
+              "      await client.query(\"ROLLBACK\");",
+              "      // 40001 = serialization_failure: safe to retry the whole transaction",
+              "      if (err.code !== \"40001\" || i >= attempts) throw err;",
+              "    } finally {",
+              "      client.release();",
+              "    }",
+              "  }",
+              "}",
+              "",
+              "await withSerializable(async (db) => {",
+              "  const { rows } = await db.query(\"SELECT count(*)::int AS n FROM doctors WHERE shift_id = $1 AND on_call\", [shiftId]);",
+              "  if (rows[0].n < 2) throw new Error(\"At least one doctor must stay on call\");",
+              "  await db.query(\"UPDATE doctors SET on_call = false WHERE id = $1\", [doctorId]);",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring: serializable + automatic retry on serialization failure",
+              "@Retryable(retryFor = CannotAcquireLockException.class, maxAttempts = 3)",
+              "@Transactional(isolation = Isolation.SERIALIZABLE)",
+              "public void goOffCall(long shiftId, long doctorId) {",
+              "    if (doctorRepo.countOnCall(shiftId) < 2) {",
+              "        throw new IllegalStateException(\"At least one doctor must stay on call\");",
+              "    }",
+              "    doctorRepo.setOnCall(doctorId, false);",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Explicit-lock alternative (works at READ COMMITTED):",
+              "BEGIN;",
+              "-- FOR UPDATE locks every on-call row of this shift; a concurrent transaction",
+              "-- running the same SELECT waits here until we commit, then sees our change.",
+              "SELECT id FROM doctors WHERE shift_id = 7 AND on_call FOR UPDATE;",
+              "-- (app checks the count is >= 2)",
+              "UPDATE doctors SET on_call = false WHERE id = 12;",
+              "COMMIT;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Lost update: two edits, one survives",
+      "body": [
+        "Two support agents open the same customer's wallet, each sees ₹1,000. Agent A adds a ₹200 refund, Agent B a ₹100 refund. Each app server computes the new balance in code and writes it: `UPDATE … SET balance = 1200`, then `SET balance = 1100`.",
+        "Final balance **₹1,100** — the ₹200 refund vanished. Read-modify-write in application code loses updates at any isolation level below SERIALIZABLE."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "txa": "refund +₹200",
+        "txb": "refund +₹100",
+        "db": "balance ₹1,000"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "read 1000"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "read 1000"
+        },
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "write 1200"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "miss",
+          "label": "write 1100"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "₹200 lost",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "READ COMMITTED",
+        "anomaly": "Lost update",
+        "result": "₹200 lost"
+      },
+      "quiz": {
+        "question": "Which fix is simplest here?",
+        "options": [
+          {
+            "text": "Let the database do the arithmetic: SET balance = balance + 200",
+            "correct": true,
+            "why": "Yes — a single atomic UPDATE; concurrent ones queue on the row lock and both apply."
+          },
+          {
+            "text": "Cache the balance in Redis",
+            "why": "Adds a second copy that can be wrong too."
+          },
+          {
+            "text": "Raise the whole app to SERIALIZABLE",
+            "why": "It would catch it, but an atomic update is cheaper and simpler."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Atomic updates and optimistic locking",
+      "body": [
+        "**Atomic update**: `SET balance = balance + 200`. The database applies concurrent increments one after another. Final: ₹1,300.",
+        "When the new value can't be expressed in SQL (a user edited a whole form), use **optimistic locking**: a `version` column. `UPDATE … WHERE id = ? AND version = 7` changes 0 rows if someone else saved first — show “this record changed, reload” instead of silently overwriting."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "txa": "refund +₹200",
+        "txb": "refund +₹100",
+        "db": "balance ₹1,300"
+      },
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request",
+          "label": "balance + 200"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request",
+          "label": "balance + 100"
+        },
+        {
+          "from": "db",
+          "to": "txb",
+          "kind": "response",
+          "label": "1300"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "both applied",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "level": "READ COMMITTED",
+        "anomaly": "prevented",
+        "result": "₹1,300"
+      },
+      "code": {
+        "title": "Atomic increments and version checks",
+        "note": "Optimistic locking needs no held locks — conflicts are detected at write time.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Prisma: conditional update returns a count; 0 means someone else won",
+              "const { count } = await prisma.customer.updateMany({",
+              "  where: { id: 42, version: form.version },",
+              "  data: { name: form.name, email: form.email, version: { increment: 1 } },",
+              "});",
+              "if (count === 0) {",
+              "  return res.status(409).json({ error: \"This record was changed by someone else. Reload and try again.\" });",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// JPA: @Version makes Hibernate add \"AND version = ?\" to every UPDATE",
+              "@Entity",
+              "public class Customer {",
+              "    @Id private Long id;",
+              "    private String name;",
+              "    @Version private long version;   // incremented automatically on each update",
+              "}",
+              "",
+              "// A stale save throws OptimisticLockException (Spring: ObjectOptimisticLockingFailureException)",
+              "// → return 409 Conflict so the UI can reload and reapply the edit."
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Atomic: no read-modify-write in the app",
+              "UPDATE wallets SET balance = balance + 200 WHERE id = 42;",
+              "",
+              "-- Optimistic locking: succeed only if nobody changed the row since we read it",
+              "UPDATE customers",
+              "SET    name = 'Asha K', email = 'asha@x.com', version = version + 1",
+              "WHERE  id = 42 AND version = 7;     -- 0 rows updated ⇒ conflict, tell the user"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing a level",
+      "body": [
+        "**READ COMMITTED** stops dirty reads — the right default for most requests.  **REPEATABLE READ** adds one snapshot per transaction — for reports, exports and multi-query reads.  **SERIALIZABLE** adds protection against write skew — for rules that span rows: bookings, rotas, spending limits.",
+        "Defaults differ: **PostgreSQL** and SQL Server use READ COMMITTED; **MySQL InnoDB** uses REPEATABLE READ. Stricter levels mean more aborts and retries — raise the level per transaction, not globally."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "focus": [
+        "db"
+      ],
+      "metrics": {
+        "level": "per transaction",
+        "anomaly": "—",
+        "result": "—"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Dirty read** — seeing uncommitted data (READ COMMITTED stops it).  **Non-repeatable / phantom read** — values or rows change between your reads (REPEATABLE READ's single snapshot stops it).  **Write skew** — two transactions each check a rule then update different rows (SERIALIZABLE or `FOR UPDATE`).  **Lost update** — read-modify-write in code (atomic SQL or a version column).",
+        "MVCC lets readers and writers proceed without blocking. Stricter isolation needs retry logic."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "mvcc",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "level": "per transaction",
+        "anomaly": "—",
+        "result": "—"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “What isolation level would you use for a booking system?”",
+      "body": [
+        "Name the anomaly you're guarding against, then the cheapest mechanism that stops it."
+      ],
+      "show": [
+        "txa",
+        "txb",
+        "db",
+        "mvcc"
+      ],
+      "flows": [
+        {
+          "from": "txa",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "txb",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "mvcc",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Most requests run fine at READ COMMITTED, PostgreSQL's default — it never shows uncommitted data, and MVCC means readers and writers don't block each other.",
+        "The danger in booking is a rule that spans rows, like “no overlapping bookings for this room”. Two transactions can each check, see no conflict, and both insert — write skew. For that I'd use either an exclusion constraint so the database enforces it outright, SERIALIZABLE with a retry on error 40001, or `SELECT … FOR UPDATE` on the room row to serialise bookings for that room.",
+        "For counters and balances I avoid read-modify-write in code: `SET seats = seats - 1 WHERE seats > 0` is atomic. For user-edited records I use a version column for optimistic locking and return 409 on conflict.",
+        "For reports that run several queries, REPEATABLE READ gives one consistent snapshot without blocking writes."
+      ]
+    }
+  ]
+}
