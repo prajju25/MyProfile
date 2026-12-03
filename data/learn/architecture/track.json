@@ -89,7 +89,10 @@
         {
           "id": "pagination",
           "title": "Cursor vs Offset Pagination",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Why OFFSET breaks on live data and deep pages — and how cursors fix both.",
+          "minutes": 10,
+          "level": "Intermediate"
         },
         {
           "id": "webhooks",
