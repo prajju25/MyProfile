@@ -478,7 +478,10 @@
         {
           "id": "iam",
           "title": "IAM: RBAC vs ABAC vs ReBAC",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Authentication vs authorisation, policy enforcement and decision points, scoped RBAC, ABAC with policy as code, ReBAC in the Zanzibar style, and the identity lifecycle.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "data-architecture",
