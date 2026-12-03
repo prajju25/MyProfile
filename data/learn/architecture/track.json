@@ -183,7 +183,10 @@
         {
           "id": "migrations",
           "title": "Zero-Downtime Migrations",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Table locks, the lock queue, expand/contract, batched backfills and safe NOT NULL.",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "db-scaling",
