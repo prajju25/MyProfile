@@ -1,0 +1,1011 @@
+{
+  "id": "bff-gateway",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "APIs & Communication",
+  "title": "BFF & API Gateway",
+  "subtitle": "Twelve microservices, each doing its own auth and rate limiting, and a mobile dashboard making four slow calls over 4G. Put a front door on the backend — then give each frontend its own butler.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What belongs in an API gateway (and what doesn't)",
+      "step": 2
+    },
+    {
+      "text": "The BFF pattern: aggregate on the fast network",
+      "step": 4
+    },
+    {
+      "text": "Timeouts and partial responses so one slow service doesn't sink the page",
+      "step": 6
+    },
+    {
+      "text": "Gateway vs BFF vs service mesh — who owns what",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "calls",
+      "label": "Client calls"
+    },
+    {
+      "id": "latency",
+      "label": "Latency"
+    },
+    {
+      "id": "payload",
+      "label": "Payload"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "web",
+      "label": "Web dashboard",
+      "sub": "desktop",
+      "icon": "laptop",
+      "x": 110,
+      "y": 150,
+      "tone": "cyan"
+    },
+    {
+      "id": "mobile",
+      "label": "Mobile app",
+      "sub": "4G",
+      "icon": "laptop",
+      "x": 110,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "gateway",
+      "label": "API gateway",
+      "sub": "api.swiggy.com",
+      "icon": "shield",
+      "x": 330,
+      "y": 290,
+      "tone": "amber"
+    },
+    {
+      "id": "bffweb",
+      "label": "Web BFF",
+      "sub": "owned by web team",
+      "icon": "flow",
+      "x": 540,
+      "y": 150,
+      "tone": "violet"
+    },
+    {
+      "id": "bffmob",
+      "label": "Mobile BFF",
+      "sub": "owned by app team",
+      "icon": "flow",
+      "x": 540,
+      "y": 420,
+      "tone": "violet"
+    },
+    {
+      "id": "users",
+      "label": "User service",
+      "sub": "gRPC",
+      "icon": "server",
+      "x": 820,
+      "y": 95,
+      "tone": "green"
+    },
+    {
+      "id": "orders",
+      "label": "Order service",
+      "sub": "REST",
+      "icon": "server",
+      "x": 820,
+      "y": 215,
+      "tone": "green"
+    },
+    {
+      "id": "earn",
+      "label": "Earnings service",
+      "sub": "REST",
+      "icon": "server",
+      "x": 820,
+      "y": 335,
+      "tone": "green"
+    },
+    {
+      "id": "reviews",
+      "label": "Review service",
+      "sub": "REST",
+      "icon": "server",
+      "x": 820,
+      "y": 455,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "web",
+      "to": "gateway"
+    },
+    {
+      "from": "mobile",
+      "to": "gateway"
+    },
+    {
+      "from": "gateway",
+      "to": "bffweb"
+    },
+    {
+      "from": "gateway",
+      "to": "bffmob"
+    },
+    {
+      "from": "bffweb",
+      "to": "users"
+    },
+    {
+      "from": "bffweb",
+      "to": "orders"
+    },
+    {
+      "from": "bffweb",
+      "to": "earn"
+    },
+    {
+      "from": "bffweb",
+      "to": "reviews"
+    },
+    {
+      "from": "bffmob",
+      "to": "users"
+    },
+    {
+      "from": "bffmob",
+      "to": "orders"
+    },
+    {
+      "from": "bffmob",
+      "to": "earn"
+    },
+    {
+      "from": "bffmob",
+      "to": "reviews"
+    },
+    {
+      "from": "gateway",
+      "to": "users",
+      "optional": true
+    },
+    {
+      "from": "gateway",
+      "to": "orders",
+      "optional": true
+    },
+    {
+      "from": "gateway",
+      "to": "earn",
+      "optional": true
+    },
+    {
+      "from": "gateway",
+      "to": "reviews",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Every service guards its own door",
+      "body": [
+        "Each of the 12 services validates JWTs, sets CORS headers, rate-limits, terminates TLS and logs requests — in four languages, each slightly differently.",
+        "A security fix to token validation means 12 pull requests and 12 deploys. The mobile app hard-codes 12 hostnames, so moving a service breaks old app versions."
+      ],
+      "show": [
+        "web",
+        "mobile",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "warn": [
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "nodeSub": {
+        "users": "auth · CORS · limits",
+        "orders": "auth · CORS · limits",
+        "earn": "auth · CORS · limits",
+        "reviews": "auth · CORS · limits"
+      },
+      "metrics": {
+        "calls": "12 hosts",
+        "latency": "—",
+        "payload": "—"
+      },
+      "quiz": {
+        "question": "Where should cross-cutting concerns like auth and rate limiting live?",
+        "options": [
+          {
+            "text": "In a shared library every service imports",
+            "why": "Better than copy-paste, but you still redeploy 12 services per change — and it only works for one language."
+          },
+          {
+            "text": "In one entry point in front of all services",
+            "correct": true,
+            "why": "Yes — an API gateway. Fix it once, every route benefits."
+          },
+          {
+            "text": "In the mobile app",
+            "why": "Clients can't be trusted to enforce security."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "One front door: the API gateway",
+      "body": [
+        "An **API gateway** is the single public entry point. It handles **TLS termination**, **authentication** (validate the JWT once, then pass `x-user-id` downstream), **rate limiting**, **routing** by path (`/orders/*` → order service), CORS, request IDs for tracing, and access logs.",
+        "Services behind it stay private and focus on business logic. Clients know one hostname; you can move or split services without touching them.",
+        "Options: Kong, AWS API Gateway, Spring Cloud Gateway, Envoy, Traefik, or Nginx."
+      ],
+      "show": [
+        "web",
+        "mobile",
+        "gateway",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "focus": [
+        "gateway"
+      ],
+      "flows": [
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "Bearer eyJ…"
+        },
+        {
+          "from": "gateway",
+          "to": "orders",
+          "kind": "request",
+          "label": "x-user-id: 42"
+        },
+        {
+          "from": "orders",
+          "to": "gateway",
+          "kind": "response"
+        },
+        {
+          "from": "gateway",
+          "to": "mobile",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "calls": "1 host",
+        "latency": "+2 ms",
+        "payload": "—"
+      },
+      "code": {
+        "title": "A minimal gateway",
+        "note": "Validate once at the edge, forward identity downstream as trusted headers, and strip any such headers the client tried to send itself.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const express = require(\"express\");",
+              "const rateLimit = require(\"express-rate-limit\");",
+              "const { createProxyMiddleware } = require(\"http-proxy-middleware\");",
+              "",
+              "const app = express();",
+              "",
+              "// 1. Rate limit per user/IP before doing any real work.",
+              "app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));   // 1000 req/min",
+              "",
+              "// 2. Authenticate ONCE here. Downstream services trust x-user-id.",
+              "app.use((req, res, next) => {",
+              "  delete req.headers[\"x-user-id\"];          // never trust a client-supplied copy",
+              "  const user = verifyJwt(req.headers.authorization);",
+              "  if (!user) return res.sendStatus(401);",
+              "  req.headers[\"x-user-id\"] = user.sub;",
+              "  req.headers[\"x-request-id\"] ??= crypto.randomUUID();   // for tracing across services",
+              "  next();",
+              "});",
+              "",
+              "// 3. Route by path prefix to private services.",
+              "app.use(\"/orders\", createProxyMiddleware({ target: \"http://order-service:3002\", changeOrigin: true }));",
+              "app.use(\"/users\", createProxyMiddleware({ target: \"http://user-service:3001\", changeOrigin: true }));",
+              "",
+              "app.listen(8080);"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Cloud Gateway",
+            "lines": [
+              "# application.yml — Spring Cloud Gateway",
+              "spring:",
+              "  cloud:",
+              "    gateway:",
+              "      default-filters:",
+              "        - TokenRelay=                     # pass the validated OAuth2 token downstream",
+              "        - name: RequestRateLimiter        # Redis-backed token bucket per user",
+              "          args:",
+              "            redis-rate-limiter.replenishRate: 20    # tokens added per second",
+              "            redis-rate-limiter.burstCapacity: 40    # max burst",
+              "      routes:",
+              "        - id: orders",
+              "          uri: http://order-service:3002",
+              "          predicates: [ \"Path=/orders/**\" ]",
+              "        - id: users",
+              "          uri: lb://user-service           # lb:// = client-side load balancing",
+              "          predicates: [ \"Path=/users/**\" ]",
+              "          filters: [ \"StripPrefix=1\" ]     # /users/42 → /42 on the service"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "# Nginx as a lightweight gateway",
+              "limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;   # per-IP limit",
+              "",
+              "server {",
+              "    listen 443 ssl;",
+              "    server_name api.swiggy.com;",
+              "",
+              "    # Validate the token via a tiny auth service before proxying.",
+              "    location = /_auth { internal; proxy_pass http://auth-service/verify; }",
+              "",
+              "    location /orders/ {",
+              "        limit_req zone=api burst=40 nodelay;",
+              "        auth_request /_auth;                       # 401/403 from auth → request stops here",
+              "        auth_request_set $user_id $upstream_http_x_user_id;",
+              "        proxy_set_header X-User-Id $user_id;       # trusted identity for the service",
+              "        proxy_pass http://order-service:3002/;",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The mobile dashboard is still slow",
+      "body": [
+        "The gateway fixed security, not latency. The mobile dashboard still makes **4 calls** — profile, orders, earnings, reviews — each crossing the slow, high-latency 4G link.",
+        "Each response is the full desktop payload, though the phone shows a third of it. The web team wants yet another shape. The service teams are tired of adding `?view=mobile` flags."
+      ],
+      "show": [
+        "mobile",
+        "gateway",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "warn": [
+        "mobile"
+      ],
+      "flows": [
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "GET /users/me"
+        },
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "GET /orders/today"
+        },
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "GET /earnings"
+        },
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "GET /reviews"
+        },
+        {
+          "from": "gateway",
+          "to": "users",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "earn",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "reviews",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "mobile",
+          "text": "4 × 150 ms RTT · 220 KB",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "calls": "4",
+        "latency": "650 ms",
+        "payload": "220 KB"
+      },
+      "quiz": {
+        "question": "Where should the 4 calls happen instead?",
+        "options": [
+          {
+            "text": "Inside the data centre, in parallel, with one combined response to the phone",
+            "correct": true,
+            "why": "Yes. Internal calls take a few ms; only one call crosses 4G."
+          },
+          {
+            "text": "Make the phone call them in parallel",
+            "why": "Better, but still 4 requests over 4G, and 220 KB."
+          },
+          {
+            "text": "Put all four services into one big service",
+            "why": "A huge rewrite to fix a presentation problem."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Backend for Frontend (BFF)",
+      "body": [
+        "A **BFF** is a thin service built *for one frontend* and owned by that frontend's team. The app makes **one** call; the BFF fans out to the services **in parallel** over the fast internal network and returns exactly the shape the screen needs.",
+        "Total time = the *slowest* internal call, not the sum. The phone downloads 14 KB instead of 220 KB.",
+        "The web and mobile BFFs evolve independently — the app team can reshape their payload without negotiating with four service teams."
+      ],
+      "show": [
+        "mobile",
+        "gateway",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "focus": [
+        "bffmob"
+      ],
+      "flows": [
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request",
+          "label": "GET /bff/dashboard"
+        },
+        {
+          "from": "gateway",
+          "to": "bffmob",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "users",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "earn",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "reviews",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "gateway",
+          "kind": "response",
+          "label": "14 KB"
+        },
+        {
+          "from": "gateway",
+          "to": "mobile",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "latency": "210 ms",
+        "payload": "14 KB"
+      },
+      "code": {
+        "title": "A BFF endpoint: parallel fan-out",
+        "note": "Start every call at once and wait for all of them. 150 + 120 + 200 + 80 ms in sequence would be 550 ms; in parallel it's ~200 ms.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/bff/dashboard\", async (req, res, next) => {",
+              "  const userId = req.headers[\"x-user-id\"];      // set by the gateway",
+              "  try {",
+              "    // Promise.all starts all four requests immediately and waits for all.",
+              "    const [profile, orders, earnings, reviews] = await Promise.all([",
+              "      userClient.getProfile(userId),            // gRPC  ~150 ms",
+              "      orderClient.today(userId),                // REST  ~120 ms",
+              "      earningClient.weekly(userId),             // REST  ~200 ms  ← slowest sets the pace",
+              "      reviewClient.pending(userId),             // REST   ~80 ms",
+              "    ]);",
+              "",
+              "    // Shape the response for THIS screen only — the phone gets 14 KB, not 220.",
+              "    res.json({",
+              "      name: profile.displayName,",
+              "      ordersToday: orders.length,",
+              "      earningsToday: earnings.today,",
+              "      pendingReviews: reviews.length,",
+              "    });",
+              "  } catch (err) {",
+              "    next(err);",
+              "  }",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@GetMapping(\"/bff/dashboard\")",
+              "DashboardView dashboard(@RequestHeader(\"x-user-id\") String userId) {",
+              "    // supplyAsync runs each call on the executor's threads — all in parallel.",
+              "    var profile  = CompletableFuture.supplyAsync(() -> users.profile(userId), pool);",
+              "    var orders   = CompletableFuture.supplyAsync(() -> ordersApi.today(userId), pool);",
+              "    var earnings = CompletableFuture.supplyAsync(() -> earningsApi.weekly(userId), pool);",
+              "    var reviews  = CompletableFuture.supplyAsync(() -> reviewsApi.pending(userId), pool);",
+              "",
+              "    CompletableFuture.allOf(profile, orders, earnings, reviews).join();  // wait for all four",
+              "",
+              "    return new DashboardView(",
+              "        profile.join().displayName(),",
+              "        orders.join().size(),",
+              "        earnings.join().today(),",
+              "        reviews.join().size());",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import asyncio",
+              "from fastapi import FastAPI, Header",
+              "",
+              "app = FastAPI()",
+              "",
+              "@app.get(\"/bff/dashboard\")",
+              "async def dashboard(x_user_id: str = Header()):",
+              "    # gather() runs the coroutines concurrently and returns results in order.",
+              "    profile, orders, earnings, reviews = await asyncio.gather(",
+              "        users.profile(x_user_id),",
+              "        orders_api.today(x_user_id),",
+              "        earnings_api.weekly(x_user_id),",
+              "        reviews_api.pending(x_user_id),",
+              "    )",
+              "    return {",
+              "        \"name\": profile.display_name,",
+              "        \"orders_today\": len(orders),",
+              "        \"earnings_today\": earnings.today,",
+              "        \"pending_reviews\": len(reviews),",
+              "    }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "One slow service sinks the whole page",
+      "body": [
+        "Friday evening: the earnings service is doing a heavy recalculation and takes **8 seconds** to answer.",
+        "`Promise.all` waits for all four — so the entire dashboard, including live orders that restaurants urgently need, spins for 8 s. If earnings throws, the whole page errors."
+      ],
+      "show": [
+        "mobile",
+        "gateway",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "warn": [
+        "earn",
+        "mobile"
+      ],
+      "flows": [
+        {
+          "from": "bffmob",
+          "to": "users",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "earn",
+          "kind": "miss",
+          "label": "8 s…"
+        },
+        {
+          "from": "bffmob",
+          "to": "reviews",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "earn",
+          "text": "p99 8 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "latency": "8.1 s",
+        "payload": "14 KB"
+      },
+      "quiz": {
+        "question": "What should the BFF do?",
+        "options": [
+          {
+            "text": "Wait longer — the data matters",
+            "why": "Orders are urgent; earnings can wait. Don't let the least important widget block the most important one."
+          },
+          {
+            "text": "Give each call a timeout and return what it has, marking the rest unavailable",
+            "correct": true,
+            "why": "Yes — graceful degradation. The page renders in 200 ms with an “earnings unavailable” card."
+          },
+          {
+            "text": "Retry earnings three times",
+            "why": "Retrying a slow service makes it slower and multiplies its load."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Timeouts + partial responses",
+      "body": [
+        "Give every downstream call a **timeout** sized to its importance, use `Promise.allSettled` so one failure doesn't reject the rest, and return a **partial response** with clear flags.",
+        "The UI shows orders immediately and a small *“Earnings are taking longer than usual”* card. Pair it with a circuit breaker (covered in *Circuit Breaker & Retry*) so a sick service isn't hammered."
+      ],
+      "show": [
+        "mobile",
+        "gateway",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "focus": [
+        "bffmob"
+      ],
+      "dim": [
+        "earn"
+      ],
+      "flows": [
+        {
+          "from": "bffmob",
+          "to": "users",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "earn",
+          "kind": "miss",
+          "label": "timeout 300 ms"
+        },
+        {
+          "from": "bffmob",
+          "to": "reviews",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "gateway",
+          "kind": "response",
+          "label": "partial"
+        },
+        {
+          "from": "gateway",
+          "to": "mobile",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "mobile",
+          "text": "rendered · earnings pending",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "latency": "310 ms",
+        "payload": "12 KB"
+      },
+      "code": {
+        "title": "Degrade gracefully",
+        "note": "Required data fails the request; optional data becomes `null` plus a flag the UI can show.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Reject a promise if it takes longer than ms.",
+              "const withTimeout = (promise, ms) =>",
+              "  Promise.race([",
+              "    promise,",
+              "    new Promise((_, reject) => setTimeout(() => reject(new Error(\"timeout\")), ms)),",
+              "  ]);",
+              "",
+              "app.get(\"/bff/dashboard\", async (req, res) => {",
+              "  const id = req.headers[\"x-user-id\"];",
+              "",
+              "  // allSettled never rejects: each entry is {status:\"fulfilled\",value} or {status:\"rejected\",reason}",
+              "  const [orders, earnings, reviews] = await Promise.allSettled([",
+              "    withTimeout(orderClient.today(id), 800),     // critical → generous timeout",
+              "    withTimeout(earningClient.weekly(id), 300),  // nice-to-have → short timeout",
+              "    withTimeout(reviewClient.pending(id), 300),",
+              "  ]);",
+              "",
+              "  if (orders.status === \"rejected\") return res.status(503).json({ error: \"orders unavailable\" });",
+              "",
+              "  const value = (r) => (r.status === \"fulfilled\" ? r.value : null);",
+              "  res.json({",
+              "    orders: orders.value,",
+              "    earnings: value(earnings),                    // null → UI shows a placeholder card",
+              "    pendingReviews: value(reviews)?.length ?? null,",
+              "    degraded: [earnings, reviews].some((r) => r.status === \"rejected\"),",
+              "  });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// orTimeout + exceptionally: each widget fails on its own, not the whole page.",
+              "var orders   = CompletableFuture.supplyAsync(() -> ordersApi.today(id), pool)",
+              "                   .orTimeout(800, TimeUnit.MILLISECONDS);             // critical",
+              "var earnings = CompletableFuture.supplyAsync(() -> earningsApi.weekly(id), pool)",
+              "                   .orTimeout(300, TimeUnit.MILLISECONDS)",
+              "                   .exceptionally(ex -> null);                           // optional → null",
+              "",
+              "var view = new DashboardView(",
+              "    orders.join(),          // throws → 503 via @ExceptionHandler",
+              "    earnings.join(),        // may be null",
+              "    earnings.join() == null // degraded flag for the UI",
+              ");"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import asyncio",
+              "",
+              "async def optional(coro, timeout):",
+              "    \"\"\"Return the result, or None if it fails or takes too long.\"\"\"",
+              "    try:",
+              "        return await asyncio.wait_for(coro, timeout)",
+              "    except Exception:",
+              "        return None",
+              "",
+              "@app.get(\"/bff/dashboard\")",
+              "async def dashboard(x_user_id: str = Header()):",
+              "    orders, earnings, reviews = await asyncio.gather(",
+              "        asyncio.wait_for(orders_api.today(x_user_id), 0.8),   # critical: errors → 503",
+              "        optional(earnings_api.weekly(x_user_id), 0.3),",
+              "        optional(reviews_api.pending(x_user_id), 0.3),",
+              "    )",
+              "    return {\"orders\": orders, \"earnings\": earnings,",
+              "            \"pending_reviews\": len(reviews) if reviews else None,",
+              "            \"degraded\": earnings is None or reviews is None}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Who owns what",
+      "body": [
+        "**API gateway** — owned by the platform team. Cross-cutting, *generic* concerns: TLS, auth, rate limits, routing, CORS, logging. **No business logic.**",
+        "**BFF** — owned by each frontend team. Aggregation, shaping, presentation decisions for *their* screens. **No core business rules** either — those stay in the services, or two BFFs will drift apart.",
+        "**Service mesh** (Istio, Linkerd) — east-west traffic *between* services: mTLS, retries, traffic splitting. The gateway handles north-south (outside → in)."
+      ],
+      "show": [
+        "web",
+        "mobile",
+        "gateway",
+        "bffweb",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "focus": [
+        "gateway",
+        "bffweb",
+        "bffmob"
+      ],
+      "flows": [
+        {
+          "from": "web",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bffweb",
+          "kind": "request"
+        },
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bffmob",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "latency": "210 ms",
+        "payload": "14 KB"
+      },
+      "goodToKnow": "Anti-pattern: one “god BFF” shared by every client. It becomes a second monolith that every team waits on — one BFF per experience is the point."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Gateway** = one front door for TLS, auth, rate limiting, routing, tracing. Services stay private; clients know one host.",
+        "**BFF** = one backend per frontend: parallel fan-out on the internal network, exactly the payload the screen needs, owned by the frontend team.",
+        "**Resilience:** per-call timeouts, `allSettled`, partial responses with a `degraded` flag."
+      ],
+      "show": [
+        "web",
+        "mobile",
+        "gateway",
+        "bffweb",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "flows": [
+        {
+          "from": "web",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bffweb",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bffmob",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "earn",
+          "kind": "request"
+        },
+        {
+          "from": "bffweb",
+          "to": "users",
+          "kind": "request"
+        },
+        {
+          "from": "bffweb",
+          "to": "reviews",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "calls": "1",
+        "latency": "210 ms",
+        "payload": "14 KB"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Gateway or BFF — don't they overlap?”",
+      "body": [
+        "A common follow-up when you draw both boxes. Separate the concerns and the owners clearly."
+      ],
+      "show": [
+        "web",
+        "mobile",
+        "gateway",
+        "bffweb",
+        "bffmob",
+        "users",
+        "orders",
+        "earn",
+        "reviews"
+      ],
+      "flows": [
+        {
+          "from": "mobile",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bffmob",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "orders",
+          "kind": "request"
+        },
+        {
+          "from": "bffmob",
+          "to": "earn",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "They solve different problems. The gateway handles generic, cross-cutting concerns for every request — TLS termination, authentication, rate limiting, routing, request IDs — and is owned by the platform team. It should contain no business logic.",
+        "A BFF is specific to one client experience. It aggregates several services in parallel over the internal network and shapes the response for that screen. It's owned by the frontend team, so they can change payloads without coordinating with every service team.",
+        "In practice the request goes client → gateway → BFF → services. I give BFF calls per-dependency timeouts and return partial responses so one slow service degrades a widget instead of the whole page. And I avoid a single shared BFF, which just becomes a new monolith."
+      ]
+    }
+  ]
+}

@@ -81,7 +81,10 @@
         {
           "id": "bff-gateway",
           "title": "BFF & API Gateway",
-          "status": "soon"
+          "status": "ready",
+          "summary": "One front door for cross-cutting concerns, one backend per frontend for data shaping.",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "pagination",
