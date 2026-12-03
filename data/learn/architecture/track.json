@@ -384,7 +384,10 @@
         {
           "id": "event-loop",
           "title": "Event Loop vs Thread-per-Request",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Thread-per-request and Little's Law, the Node event loop and its phases, blocking the loop, worker threads, Java virtual threads and downstream limits.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "serverless",
