@@ -159,7 +159,10 @@
         {
           "id": "indexing",
           "title": "Indexing",
-          "status": "soon"
+          "status": "ready",
+          "summary": "B-trees, composite column order, partial and covering indexes, and the pitfalls that disable them.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "isolation",
