@@ -438,7 +438,10 @@
         {
           "id": "adr-nfr",
           "title": "ADRs & NFRs",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Measurable non-functional requirements and quality-attribute scenarios, trade-offs, Architecture Decision Records and their lifecycle, and fitness functions that keep decisions true.",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "stride",

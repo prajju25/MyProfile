@@ -1,0 +1,721 @@
+{
+  "id": "adr-nfr",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "ADRs & NFRs",
+  "subtitle": "“Why are we on Kafka?” Nobody remembers, and the requirements said only “fast, scalable and secure”. Make quality requirements measurable, record each significant decision with its reasons, and let CI check that the system still honours them.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Measurable NFRs and quality-attribute scenarios",
+      "step": 2
+    },
+    {
+      "text": "Trade-offs between qualities",
+      "step": 3
+    },
+    {
+      "text": "Writing an ADR",
+      "step": 4
+    },
+    {
+      "text": "ADR lifecycle",
+      "step": 5
+    },
+    {
+      "text": "Fitness functions",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "why",
+      "label": "Can explain “why”"
+    },
+    {
+      "id": "nfr",
+      "label": "Testable NFRs"
+    },
+    {
+      "id": "drift",
+      "label": "Drift caught"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stake",
+      "label": "Stakeholders",
+      "sub": "product · ops · security",
+      "icon": "user",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "nfr",
+      "label": "Quality attributes",
+      "sub": "measurable NFRs",
+      "icon": "star",
+      "x": 340,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "options",
+      "label": "Options",
+      "sub": "Kafka · RabbitMQ · SQS",
+      "icon": "split",
+      "x": 340,
+      "y": 430,
+      "tone": "violet"
+    },
+    {
+      "id": "adr",
+      "label": "ADR-0014",
+      "sub": "decision + reasons",
+      "icon": "book",
+      "x": 590,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "fitness",
+      "label": "Fitness functions",
+      "sub": "checks in CI",
+      "icon": "bolt",
+      "x": 850,
+      "y": 130,
+      "tone": "pink"
+    },
+    {
+      "id": "system",
+      "label": "The system",
+      "icon": "server",
+      "x": 850,
+      "y": 430,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "stake",
+      "to": "nfr"
+    },
+    {
+      "from": "stake",
+      "to": "options",
+      "optional": true
+    },
+    {
+      "from": "nfr",
+      "to": "adr"
+    },
+    {
+      "from": "options",
+      "to": "adr"
+    },
+    {
+      "from": "adr",
+      "to": "system"
+    },
+    {
+      "from": "nfr",
+      "to": "fitness"
+    },
+    {
+      "from": "fitness",
+      "to": "system"
+    },
+    {
+      "from": "adr",
+      "to": "fitness",
+      "optional": true
+    },
+    {
+      "from": "options",
+      "to": "system",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“Why are we on Kafka?”",
+      "body": [
+        "A new tech lead proposes replacing Kafka with RabbitMQ: it's simpler and the team knows it better. Nobody can say why Kafka was chosen; the engineer who chose it left last year.",
+        "Three months into the migration they rediscover the reasons the hard way — the audit team replays a year of order events, and peak traffic reaches 40,000 events a second. The migration is rolled back."
+      ],
+      "show": [
+        "stake",
+        "options",
+        "system"
+      ],
+      "warn": [
+        "system"
+      ],
+      "nodeSub": {
+        "options": "Kafka → RabbitMQ?",
+        "system": "migration rolled back"
+      },
+      "flows": [
+        {
+          "from": "stake",
+          "to": "options",
+          "kind": "request",
+          "label": "why Kafka?"
+        },
+        {
+          "from": "options",
+          "to": "system",
+          "kind": "miss",
+          "label": "reasons lost"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "system",
+          "text": "3 months wasted",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "why": "no",
+        "nfr": "0",
+        "drift": "—"
+      },
+      "quiz": {
+        "question": "What would have prevented this?",
+        "options": [
+          {
+            "text": "A short written record of the decision: the context, the requirements that drove it, the options considered and the consequences accepted",
+            "correct": true,
+            "why": "Yes — an Architecture Decision Record keeps the *why* next to the code."
+          },
+          {
+            "text": "Never changing technologies",
+            "why": "Context does change; the point is to change decisions knowingly."
+          },
+          {
+            "text": "A longer architecture document",
+            "why": "Big documents go stale and aren't read; a decision needs its own small record."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "NFRs you can measure",
+      "body": [
+        "**Non-functional requirements** (quality attributes) say *how well* the system must work: performance, availability, scalability, security, recoverability, maintainability, cost. “Fast and scalable” can't be designed for or tested; *“checkout p99 < 300 ms at 2,000 req/s”* can.",
+        "Write important ones as **quality-attribute scenarios**: *source → stimulus → environment → response → measure*. For example: *during the sale (environment), 2,000 checkouts per second (stimulus) complete with p99 < 300 ms and < 0.1% errors (measure)*. Include **RPO/RTO** for recovery and a cost ceiling."
+      ],
+      "show": [
+        "stake",
+        "nfr"
+      ],
+      "focus": [
+        "nfr"
+      ],
+      "nodeSub": {
+        "nfr": "p99 · availability · RPO/RTO · cost"
+      },
+      "flows": [
+        {
+          "from": "stake",
+          "to": "nfr",
+          "kind": "request",
+          "label": "agree targets"
+        }
+      ],
+      "metrics": {
+        "why": "—",
+        "nfr": "8 measurable",
+        "drift": "—"
+      },
+      "code": {
+        "title": "NFRs as a reviewable file",
+        "note": "Each requirement has an owner, a measure and how it's verified — otherwise it's a wish.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# docs/architecture/nfrs.yaml",
+              "service: order-events",
+              "requirements:",
+              "  - id: PERF-1",
+              "    scenario: \"Peak sale: producers publish order events\"",
+              "    stimulus: \"40,000 events/s for 1 hour\"",
+              "    measure: \"publish p99 < 50 ms; consumer lag < 30 s\"",
+              "    verified_by: load test in CI (weekly) + lag alert",
+              "  - id: AVAIL-1",
+              "    measure: \"99.95% monthly for publish API\"          # ≈ 22 min downtime a month",
+              "    verified_by: SLO burn-rate alerts",
+              "  - id: AUDIT-1",
+              "    scenario: \"Auditor requests a year of order history\"",
+              "    measure: \"replay 365 days of events into a new consumer\"",
+              "    verified_by: quarterly replay drill",
+              "  - id: DR-1",
+              "    measure: \"RPO ≤ 5 min, RTO ≤ 1 h after a region loss\"",
+              "    verified_by: DR game day (twice a year)",
+              "  - id: COST-1",
+              "    measure: \"≤ $4,000 / month at current volume\"",
+              "    verified_by: monthly cost report per tag"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Every quality has a price",
+      "body": [
+        "Qualities pull against each other: stronger **consistency** costs latency and availability; higher **availability** costs money and complexity; tighter **security** adds friction; lower **latency** often means caching, which costs freshness. You can't maximise all of them.",
+        "So rank them with stakeholders — which matter *most* for this system — and make the trade-offs explicit. For the order-event stream: replay and throughput first, then availability, then operational simplicity. That ranking is exactly what an ADR should cite."
+      ],
+      "show": [
+        "stake",
+        "nfr",
+        "options"
+      ],
+      "focus": [
+        "nfr",
+        "options"
+      ],
+      "nodeSub": {
+        "nfr": "1. replay · 2. throughput · 3. availability · 4. simplicity"
+      },
+      "flows": [
+        {
+          "from": "stake",
+          "to": "nfr",
+          "kind": "request",
+          "label": "rank"
+        }
+      ],
+      "metrics": {
+        "why": "—",
+        "nfr": "8 ranked",
+        "drift": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Architecture Decision Records",
+      "body": [
+        "An **ADR** is a short Markdown file in the repo — one per significant decision: **context**, **decision drivers** (the NFRs and constraints), **options considered** with pros and cons, the **decision**, and its **consequences**, including the bad ones you accept.",
+        "Keep it to a page or two. It's written when the decision is made, reviewed in a PR like code, and numbered so others can reference it."
+      ],
+      "show": [
+        "stake",
+        "nfr",
+        "options",
+        "adr"
+      ],
+      "focus": [
+        "adr"
+      ],
+      "nodeSub": {
+        "adr": "Accepted · 2026-03-02"
+      },
+      "flows": [
+        {
+          "from": "nfr",
+          "to": "adr",
+          "kind": "request",
+          "label": "drivers"
+        },
+        {
+          "from": "options",
+          "to": "adr",
+          "kind": "request",
+          "label": "options weighed"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "adr",
+          "text": "the why, next to the code",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "why": "yes",
+        "nfr": "8 ranked",
+        "drift": "—"
+      },
+      "code": {
+        "title": "docs/adr/0014-use-kafka-for-order-events.md",
+        "note": "The negative consequences are the most valuable part: they tell future readers what was knowingly accepted.",
+        "snippets": [
+          {
+            "lang": "shell",
+            "label": "ADR (Markdown)",
+            "lines": [
+              "# ADR-0014: Use Kafka for order events",
+              "",
+              "## Status",
+              "Accepted (2026-03-02). Supersedes ADR-0006.",
+              "",
+              "## Context",
+              "Order, payment and fulfilment services exchange events. Audit must be able to",
+              "replay a year of order history; peak sale traffic reaches ~40,000 events/s.",
+              "",
+              "## Decision drivers",
+              "* AUDIT-1: replay 365 days of events into a new consumer",
+              "* PERF-1: 40k events/s, publish p99 < 50 ms",
+              "* Team can operate it (managed service preferred)",
+              "",
+              "## Considered options",
+              "1. Kafka (managed, MSK) — retained log, replay, partitions scale throughput",
+              "2. RabbitMQ — simple routing, team knows it; messages deleted once consumed",
+              "3. SQS + SNS — no operations; no replay; ordering only per FIFO group",
+              "",
+              "## Decision",
+              "Option 1: managed Kafka, 365-day retention on order topics, keyed by order_id.",
+              "",
+              "## Consequences",
+              "* + Replay and new consumers without asking producers to resend",
+              "* + Per-order ordering via partition key",
+              "* − Higher cost and operational surface than SQS",
+              "* − Consumers must be idempotent; rebalances add latency spikes",
+              "* Revisit if retention needs drop or volume falls below ~1k events/s"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Lifecycle: proposed, accepted, superseded",
+      "body": [
+        "ADRs are **append-only**. Status moves *Proposed → Accepted*, and later to *Superseded by ADR-00NN* or *Deprecated*. You never rewrite an accepted ADR — you write a new one that references it, so the history of reasoning survives.",
+        "Write one when a decision is **costly to reverse**, crosses teams, sets a standard, or rejects an obvious option (*why we're not using Kubernetes*). If you've explained a decision twice, it needs an ADR."
+      ],
+      "show": [
+        "nfr",
+        "options",
+        "adr",
+        "system"
+      ],
+      "focus": [
+        "adr"
+      ],
+      "nodeSub": {
+        "adr": "0006 → superseded by 0014"
+      },
+      "flows": [
+        {
+          "from": "adr",
+          "to": "system",
+          "kind": "request",
+          "label": "guides changes"
+        }
+      ],
+      "metrics": {
+        "why": "yes",
+        "nfr": "8 ranked",
+        "drift": "—"
+      },
+      "code": {
+        "title": "Managing ADRs with adr-tools",
+        "note": "Any tool works — even plain files; what matters is numbering, status and links.",
+        "snippets": [
+          {
+            "lang": "shell",
+            "lines": [
+              "adr init docs/adr                                   # creates 0001-record-architecture-decisions.md",
+              "adr new \"Use Kafka for order events\"                # → docs/adr/0014-use-kafka-for-order-events.md",
+              "",
+              "# Later, a new decision replaces it: both files get cross-links and status updates",
+              "adr new -s 14 \"Move order events to managed streaming service X\"",
+              "",
+              "adr generate toc > docs/adr/README.md               # index for the wiki or Backstage TechDocs"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Decisions drift from reality",
+      "body": [
+        "ADR-0009 says *Reporting reads order data only through events, never the Orders database*. ADR-0011 sets checkout p99 < 300 ms. Both were reviewed and accepted.",
+        "A year later Reporting queries the Orders database directly (a quick fix during an incident), and an N+1 query has pushed checkout p99 to 900 ms. No one noticed — the documents were right, the system wasn't."
+      ],
+      "show": [
+        "adr",
+        "system",
+        "fitness"
+      ],
+      "warn": [
+        "system"
+      ],
+      "nodeSub": {
+        "system": "Reporting → Orders DB · p99 900 ms"
+      },
+      "flows": [
+        {
+          "from": "adr",
+          "to": "system",
+          "kind": "miss",
+          "label": "decision ignored"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "system",
+          "text": "silent drift",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "why": "yes",
+        "nfr": "8 ranked",
+        "drift": "never"
+      },
+      "quiz": {
+        "question": "How do you keep the system consistent with its decisions and NFRs?",
+        "options": [
+          {
+            "text": "Turn them into automated checks that run in CI and production — dependency rules, load-test thresholds, SLO alerts",
+            "correct": true,
+            "why": "Yes — fitness functions: executable checks for architectural qualities."
+          },
+          {
+            "text": "Re-read ADRs at every sprint review",
+            "why": "Manual and easily skipped under pressure."
+          },
+          {
+            "text": "Put the rules in the coding guidelines",
+            "why": "Guidelines aren't enforced when an incident needs a quick fix."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Fitness functions",
+      "body": [
+        "A **fitness function** is an automated test of an architectural characteristic. **Structure**: architecture tests forbid Reporting from depending on the Orders database. **Performance**: a load test fails the pipeline if p99 > 300 ms. **Size**: bundle-size and image-size budgets. **Operations**: SLO alerts in production.",
+        "Link each check to the ADR or NFR it protects. When a check must be relaxed, that's a signal to write a new ADR — not to delete the test quietly."
+      ],
+      "show": [
+        "stake",
+        "nfr",
+        "options",
+        "adr",
+        "fitness",
+        "system"
+      ],
+      "focus": [
+        "fitness"
+      ],
+      "nodeSub": {
+        "fitness": "ArchUnit · k6 thresholds · SLOs",
+        "system": "p99 260 ms"
+      },
+      "flows": [
+        {
+          "from": "nfr",
+          "to": "fitness",
+          "kind": "request",
+          "label": "targets"
+        },
+        {
+          "from": "adr",
+          "to": "fitness",
+          "kind": "request",
+          "label": "rules"
+        },
+        {
+          "from": "fitness",
+          "to": "system",
+          "kind": "hit",
+          "label": "checked on every PR"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "fitness",
+          "text": "drift caught in CI",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "why": "yes",
+        "nfr": "8 tested",
+        "drift": "on every PR"
+      },
+      "code": {
+        "title": "Executable NFRs and decisions",
+        "note": "k6 exits non-zero when a threshold fails, so the pipeline stops; ArchUnit does the same for dependency rules.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "k6 (JS)",
+            "lines": [
+              "// perf/checkout.k6.js — guards NFR PERF-2 / ADR-0011 (checkout p99 < 300 ms)",
+              "import http from \"k6/http\";",
+              "import { check } from \"k6\";",
+              "",
+              "export const options = {",
+              "  scenarios: {",
+              "    sale_peak: {",
+              "      executor: \"constant-arrival-rate\",",
+              "      rate: 2000, timeUnit: \"1s\",            // 2,000 checkouts per second",
+              "      duration: \"5m\", preAllocatedVUs: 300,",
+              "    },",
+              "  },",
+              "  thresholds: {",
+              "    \"http_req_duration{name:checkout}\": [\"p(99)<300\"],",
+              "    http_req_failed: [\"rate<0.001\"],         // < 0.1% errors",
+              "  },",
+              "};",
+              "",
+              "export default function () {",
+              "  const res = http.post(`${__ENV.BASE_URL}/checkout`, JSON.stringify({ cartId: \"load-test\" }), {",
+              "    headers: { \"Content-Type\": \"application/json\" },",
+              "    tags: { name: \"checkout\" },",
+              "  });",
+              "  check(res, { \"created\": (r) => r.status === 201 });",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Guards ADR-0009: Reporting gets order data from events, never from the Orders persistence layer",
+              "@AnalyzeClasses(packages = \"com.shop\")",
+              "class Adr0009ReportingIsolationTest {",
+              "",
+              "    @ArchTest",
+              "    static final ArchRule reportingDoesNotReadOrdersDatabase =",
+              "        noClasses().that().resideInAPackage(\"..reporting..\")",
+              "            .should().dependOnClassesThat().resideInAPackage(\"..orders.persistence..\")",
+              "            .because(\"ADR-0009: Reporting consumes order events; see docs/adr/0009\");",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# .github/workflows/fitness.yml (excerpt)",
+              "jobs:",
+              "  architecture:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - run: ./mvnw -q test -Dtest='*Adr*Test'           # structural rules",
+              "  performance:",
+              "    runs-on: ubuntu-latest",
+              "    needs: deploy-staging",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - uses: grafana/setup-k6-action@v1",
+              "      - run: k6 run perf/checkout.k6.js",
+              "        env: { BASE_URL: \"https://staging.shop.internal\" }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Make **NFRs measurable** — quality-attribute scenarios with a stimulus, environment and measure, plus RPO/RTO and cost — and **rank** them, because qualities trade off against each other.",
+        "Record each significant, hard-to-reverse decision in an **ADR**: context, drivers, options, decision, consequences. Keep ADRs in the repo, append-only, superseded rather than edited.  Protect decisions and NFRs with **fitness functions** in CI and production."
+      ],
+      "show": [
+        "stake",
+        "nfr",
+        "options",
+        "adr",
+        "fitness",
+        "system"
+      ],
+      "flows": [
+        {
+          "from": "stake",
+          "to": "nfr",
+          "kind": "request"
+        },
+        {
+          "from": "nfr",
+          "to": "adr",
+          "kind": "request"
+        },
+        {
+          "from": "options",
+          "to": "adr",
+          "kind": "request"
+        },
+        {
+          "from": "adr",
+          "to": "system",
+          "kind": "request"
+        },
+        {
+          "from": "nfr",
+          "to": "fitness",
+          "kind": "request"
+        },
+        {
+          "from": "fitness",
+          "to": "system",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "why": "yes",
+        "nfr": "8 tested",
+        "drift": "on every PR"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Tell me about an architectural decision and how you made it.”",
+      "body": [
+        "Structure the story like an ADR: drivers, options, decision, consequences, and how you verified it."
+      ],
+      "show": [
+        "stake",
+        "nfr",
+        "options",
+        "adr",
+        "fitness",
+        "system"
+      ],
+      "flows": [
+        {
+          "from": "stake",
+          "to": "nfr",
+          "kind": "request"
+        },
+        {
+          "from": "nfr",
+          "to": "adr",
+          "kind": "request"
+        },
+        {
+          "from": "options",
+          "to": "adr",
+          "kind": "request"
+        },
+        {
+          "from": "nfr",
+          "to": "fitness",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I start by pinning down the quality requirements with stakeholders and making them measurable. For an order-event platform, that was: replay a year of history for audit, handle about 40,000 events per second at peak with publish p99 under 50 ms, 99.95% availability, and a monthly cost ceiling — ranked in that order.",
+        "Then I compare a small set of real options against those drivers. Here: Kafka for its retained, replayable log and partitioned throughput; RabbitMQ, which the team knew but which deletes messages once consumed; and SQS/SNS, which is operationally simplest but has no replay. Replay was the deciding requirement, so we chose managed Kafka.",
+        "I wrote it as an ADR in the repo — context, drivers, options, decision and consequences, including the downsides we accepted: higher cost, idempotent consumers and rebalance latency — and reviewed it in a pull request with the affected teams.",
+        "Finally I made the important parts executable: a load test with thresholds in the pipeline, consumer-lag and SLO alerts, and a quarterly replay drill. If any of those has to change, that's a new ADR that supersedes the old one, so the reasoning stays traceable."
+      ]
+    }
+  ]
+}
