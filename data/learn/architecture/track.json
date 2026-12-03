@@ -137,7 +137,10 @@
         {
           "id": "rendering",
           "title": "SSR, SSG, ISR & CSR",
-          "status": "soon"
+          "status": "ready",
+          "summary": "When HTML gets built decides SEO, speed, freshness and server cost.",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "frontend-perf",

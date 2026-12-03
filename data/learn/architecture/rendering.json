@@ -1,0 +1,788 @@
+{
+  "id": "rendering",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Caching & Performance",
+  "title": "SSR, SSG, ISR & CSR",
+  "subtitle": "Where should the HTML be built — in the browser, on every request, or once at deploy time? Find out by trying each one on a product page that must rank on Google and show a live price.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "CSR: fast to build, slow first paint, weak SEO",
+      "step": 1
+    },
+    {
+      "text": "SSR: fresh and crawlable, but every request costs CPU",
+      "step": 2
+    },
+    {
+      "text": "SSG: pre-built and CDN-fast, but static",
+      "step": 4
+    },
+    {
+      "text": "ISR: static speed with background freshness",
+      "step": 6
+    },
+    {
+      "text": "Picking a strategy per page, not per app",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ttfb",
+      "label": "TTFB"
+    },
+    {
+      "id": "lcp",
+      "label": "LCP"
+    },
+    {
+      "id": "fresh",
+      "label": "Freshness"
+    },
+    {
+      "id": "seo",
+      "label": "SEO"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "mid-range phone",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "bot",
+      "label": "Googlebot",
+      "sub": "crawler",
+      "icon": "globe",
+      "x": 110,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "cdn",
+      "label": "CDN edge",
+      "icon": "cloud",
+      "x": 360,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "server",
+      "label": "Next.js server",
+      "sub": "renders HTML",
+      "icon": "server",
+      "x": 610,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "build",
+      "label": "Build (CI)",
+      "sub": "next build",
+      "icon": "flow",
+      "x": 610,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "api",
+      "label": "Product API",
+      "sub": "price · stock",
+      "icon": "database",
+      "x": 860,
+      "y": 300,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "cdn"
+    },
+    {
+      "from": "bot",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "server"
+    },
+    {
+      "from": "server",
+      "to": "api"
+    },
+    {
+      "from": "build",
+      "to": "api",
+      "optional": true
+    },
+    {
+      "from": "build",
+      "to": "cdn",
+      "optional": true
+    },
+    {
+      "from": "browser",
+      "to": "api",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "CSR: Google sees an empty page",
+      "body": [
+        "The product page is a classic React SPA (**client-side rendering**). The server sends an almost empty `<div id=\"root\"></div>` plus 900 KB of JS. The browser downloads, parses and runs it, *then* fetches the product, *then* paints.",
+        "On a mid-range phone the product appears after ~3.8 s. Googlebot often indexes the page before (or without) running all that JS — so search results show a blank title and no price."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "api"
+      ],
+      "warn": [
+        "bot"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "GET /p/iphone"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response",
+          "label": "empty shell + JS"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "fetch product (after JS)"
+        },
+        {
+          "from": "bot",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "<div id=root></div>"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bot",
+          "text": "indexed: empty page",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ttfb": "40 ms",
+        "lcp": "3.8 s",
+        "fresh": "live",
+        "seo": "poor"
+      },
+      "quiz": {
+        "question": "What would fix both first paint and SEO for this page?",
+        "options": [
+          {
+            "text": "Send real HTML with the product already in it",
+            "correct": true,
+            "why": "Yes — render on the server (or ahead of time) so the first response *is* the content."
+          },
+          {
+            "text": "Make the JS bundle smaller",
+            "why": "Helps LCP a bit, but Google still gets an empty shell first."
+          },
+          {
+            "text": "Add a loading spinner",
+            "why": "Spinners don't rank on Google."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "SSR: render HTML on every request",
+      "body": [
+        "With **server-side rendering**, the server fetches the product and renders the React tree to HTML **per request**. The browser paints real content as soon as HTML arrives; JS then **hydrates** it (attaches event handlers) to make it interactive.",
+        "Googlebot gets the full page, price included. The price is always current."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "server",
+        "api"
+      ],
+      "focus": [
+        "server"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "request",
+          "label": "price ₹9,999"
+        },
+        {
+          "from": "api",
+          "to": "server",
+          "kind": "response"
+        },
+        {
+          "from": "server",
+          "to": "cdn",
+          "kind": "response",
+          "label": "full HTML"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bot",
+          "text": "indexed: title + price ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "ttfb": "320 ms",
+        "lcp": "1.4 s",
+        "fresh": "live",
+        "seo": "great"
+      },
+      "code": {
+        "title": "Server-rendering a page",
+        "note": "Next.js App Router: a Server Component that fetches with `cache: \"no-store\"` renders on every request.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// SSR without a framework: Express + react-dom/server (streaming)",
+              "import { renderToPipeableStream } from \"react-dom/server\";",
+              "",
+              "app.get(\"/p/:slug\", async (req, res) => {",
+              "  const product = await api.product(req.params.slug);",
+              "",
+              "  const { pipe } = renderToPipeableStream(<App product={product} />, {",
+              "    bootstrapScripts: [\"/static/client.js\"],   // hydrates the HTML in the browser",
+              "    onShellReady() {",
+              "      res.setHeader(\"Content-Type\", \"text/html\");",
+              "      pipe(res);                                // stream HTML as it's rendered",
+              "    },",
+              "  });",
+              "});"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// app/p/[slug]/page.tsx — a React Server Component (runs only on the server)",
+              "export const dynamic = \"force-dynamic\";      // render on every request (SSR)",
+              "",
+              "export default async function ProductPage({ params }) {",
+              "  // no-store: never reuse a cached response — the price must be live",
+              "  const product = await fetch(`${API}/products/${params.slug}`, { cache: \"no-store\" })",
+              "    .then((r) => r.json());",
+              "",
+              "  return (",
+              "    <main>",
+              "      <h1>{product.name}</h1>",
+              "      <Price value={product.price} />          {/* in the HTML Googlebot receives */}",
+              "      <AddToCart id={product.id} />            {/* a \"use client\" component, hydrated in the browser */}",
+              "    </main>",
+              "  );",
+              "}",
+              "",
+              "// Lets the CDN reuse the rendered HTML for 60 s (see the next steps)",
+              "export async function generateMetadata({ params }) {",
+              "  const p = await getProduct(params.slug);",
+              "  return { title: `${p.name} — ₹${p.price}` };   // <title> for search results",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Classic server-side rendering in Spring: Thymeleaf templates.",
+              "@Controller",
+              "class ProductPage {",
+              "    @GetMapping(\"/p/{slug}\")",
+              "    String product(@PathVariable String slug, Model model) {",
+              "        model.addAttribute(\"product\", catalog.bySlug(slug));",
+              "        return \"product\";     // renders templates/product.html to full HTML",
+              "    }",
+              "}",
+              "// Same SSR trade-off as Next.js: fresh + crawlable, CPU per request."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "SSR at sale scale",
+      "body": [
+        "At 50,000 requests a second, every one of them renders a React tree and calls the product API. Server CPU is pinned, TTFB climbs to 1.2 s, and you need 4× the servers.",
+        "Yet the page is identical for everyone for minutes at a time."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "server",
+        "api"
+      ],
+      "warn": [
+        "server"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "miss",
+          "label": "render"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "miss",
+          "label": "render"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "server",
+          "text": "CPU 100%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ttfb": "1.2 s",
+        "lcp": "2.6 s",
+        "fresh": "live",
+        "seo": "great"
+      },
+      "quiz": {
+        "question": "The rendered HTML is the same for everyone for minutes. What follows?",
+        "options": [
+          {
+            "text": "Render it once and reuse it — at build time or in a cache",
+            "correct": true,
+            "why": "Yes. That's the idea behind SSG, ISR and CDN-cached SSR."
+          },
+          {
+            "text": "Switch back to CSR",
+            "why": "You'd lose SEO and first-paint speed again."
+          },
+          {
+            "text": "Add more servers",
+            "why": "Works, at 4× the cost, to produce identical output."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "SSG: build the HTML once",
+      "body": [
+        "**Static site generation** renders pages at **build time**. The output is plain `.html` files served straight from the CDN: TTFB ~30 ms, zero server CPU per request, and it survives any traffic spike.",
+        "Perfect for things that change only when you deploy: marketing pages, docs, blog posts, the *About* page of this portfolio."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "build",
+        "api"
+      ],
+      "focus": [
+        "build",
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "build",
+          "to": "api",
+          "kind": "request",
+          "label": "fetch all at build"
+        },
+        {
+          "from": "build",
+          "to": "cdn",
+          "kind": "request",
+          "label": "upload HTML"
+        },
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "HIT"
+        },
+        {
+          "from": "bot",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "HIT"
+        }
+      ],
+      "metrics": {
+        "ttfb": "30 ms",
+        "lcp": "0.9 s",
+        "fresh": "at deploy",
+        "seo": "great"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "2 million products, stale prices",
+      "body": [
+        "Pre-building every product page takes **6 hours** — and a price changed at minute 5 stays wrong until the next full build.",
+        "SSG is fast, but it's frozen in time."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "build",
+        "api"
+      ],
+      "warn": [
+        "build"
+      ],
+      "flows": [
+        {
+          "from": "build",
+          "to": "api",
+          "kind": "miss",
+          "label": "2 M pages · 6 h"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "cdn",
+          "text": "price from 6 h ago",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ttfb": "30 ms",
+        "lcp": "0.9 s",
+        "fresh": "6 h old",
+        "seo": "great"
+      },
+      "quiz": {
+        "question": "How do you keep SSG's speed but refresh individual pages?",
+        "options": [
+          {
+            "text": "Regenerate a page in the background when it's requested after N seconds, or when its data changes",
+            "correct": true,
+            "why": "Yes — Incremental Static Regeneration."
+          },
+          {
+            "text": "Rebuild the whole site every 5 minutes",
+            "why": "6-hour builds can't run every 5 minutes."
+          },
+          {
+            "text": "Pre-build only the top 1,000 products",
+            "why": "A good start — the rest still need a strategy."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "ISR: static, but self-refreshing",
+      "body": [
+        "**Incremental Static Regeneration**: build only popular pages ahead of time (or none). Others are rendered on their first request and then cached as static.",
+        "Each page has a `revalidate` window. After it passes, the next visitor still gets the cached page **instantly**, while a fresh one is regenerated in the background (stale-while-revalidate). With **on-demand revalidation**, a price-change event refreshes that one page within seconds."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "server",
+        "api"
+      ],
+      "focus": [
+        "cdn",
+        "server"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "HIT (cached)"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "request",
+          "label": "background regenerate"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "cdn",
+          "kind": "response",
+          "label": "new HTML"
+        }
+      ],
+      "metrics": {
+        "ttfb": "35 ms",
+        "lcp": "1.0 s",
+        "fresh": "≤ 60 s",
+        "seo": "great"
+      },
+      "code": {
+        "title": "ISR and on-demand revalidation",
+        "note": "Next.js App Router: `revalidate` sets the window; `revalidateTag` refreshes everything tagged with a product immediately.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// app/api/revalidate/route.ts — called by the pricing service on every change",
+              "import { revalidateTag } from \"next/cache\";",
+              "",
+              "export async function POST(req) {",
+              "  if (req.headers.get(\"x-revalidate-secret\") !== process.env.REVALIDATE_SECRET) {",
+              "    return new Response(\"forbidden\", { status: 403 });",
+              "  }",
+              "  const { slug } = await req.json();",
+              "  revalidateTag(`product-${slug}`);    // the next request gets freshly rendered HTML",
+              "  return Response.json({ revalidated: slug });",
+              "}"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// app/p/[slug]/page.tsx",
+              "export const revalidate = 60;               // regenerate at most once a minute",
+              "",
+              "// Pre-build only the bestsellers; everything else renders on first visit.",
+              "export async function generateStaticParams() {",
+              "  const top = await fetch(`${API}/products/top?limit=1000`).then((r) => r.json());",
+              "  return top.map((p) => ({ slug: p.slug }));",
+              "}",
+              "",
+              "export default async function ProductPage({ params }) {",
+              "  const product = await fetch(`${API}/products/${params.slug}`, {",
+              "    next: { tags: [`product-${params.slug}`] },   // tag for on-demand refresh",
+              "  }).then((r) => r.json());",
+              "  return <ProductView product={product} />;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Hydration, streaming and Server Components",
+      "body": [
+        "**Hydration** is the hidden cost of SSR/SSG: the browser must still download the JS for the whole page and re-run components to attach handlers. Until then, buttons look ready but don't respond — that's what **INP** measures.",
+        "**Streaming SSR** sends the page shell immediately and streams slow sections (reviews, recommendations) as they're ready, inside `<Suspense>` boundaries.",
+        "**React Server Components** render on the server and send *no JS* for components that don't need interactivity — only `\"use client\"` parts hydrate. Less JS, faster INP."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "server",
+        "api"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "server",
+          "to": "cdn",
+          "kind": "response",
+          "label": "shell first"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response",
+          "label": "then streamed sections"
+        }
+      ],
+      "metrics": {
+        "ttfb": "35 ms",
+        "lcp": "1.0 s",
+        "fresh": "≤ 60 s",
+        "seo": "great"
+      },
+      "keyIdea": "SSR makes the page *visible* sooner. Less client JavaScript makes it *usable* sooner. You need both."
+    },
+    {
+      "kind": "concept",
+      "title": "Pick per page, not per app",
+      "body": [
+        "**SSG** — marketing, docs, blog, legal pages.  **ISR** — catalogue and product pages, articles: SEO + speed, freshness in seconds-to-minutes.",
+        "**SSR** (often with a short CDN `s-maxage`) — search results, pages personalised per request but needing SEO, anything that must be live on every hit.  **CSR** — dashboards and tools behind login: SEO is irrelevant and interactivity is everything.",
+        "One Next.js app can mix all four route by route."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "server",
+        "build",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "bot",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "ttfb": "—",
+        "lcp": "—",
+        "fresh": "—",
+        "seo": "—"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**CSR** — HTML built in the browser: cheap to host, slow first paint, weak SEO.  **SSR** — per request: fresh + crawlable, CPU per hit.  **SSG** — at build: fastest, but stale until rebuild.  **ISR** — SSG + background or on-demand regeneration.",
+        "Measure with **TTFB**, **LCP** (main content visible) and **INP** (responsiveness). Cut client JS with Server Components; stream slow parts."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "server",
+        "build",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "bot",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "request",
+          "label": "revalidate"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "ttfb": "35 ms",
+        "lcp": "1.0 s",
+        "fresh": "≤ 60 s",
+        "seo": "great"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you render an e-commerce product page?”",
+      "body": [
+        "Show that you weigh SEO, freshness, cost and spikes — and pick per part of the page."
+      ],
+      "show": [
+        "browser",
+        "bot",
+        "cdn",
+        "server",
+        "build",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "bot",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Product pages need SEO and fast LCP, and they're the same for every visitor, so I'd use ISR: pre-build the top sellers, render the long tail on first request, revalidate every minute or so, and trigger on-demand revalidation from price and stock change events.",
+        "Parts that must be exact or personal — live stock, the user's cart, recommendations — load separately: a small client-side or streamed request, so they don't stop the page from being cached at the CDN.",
+        "Pure SSR on every request would be fresh but expensive at sale traffic; plain SSG can't keep millions of prices current; CSR hurts SEO and LCP. Dashboards behind login I'd keep CSR. And I'd keep client JS small with Server Components so INP stays good on low-end phones."
+      ]
+    }
+  ]
+}
