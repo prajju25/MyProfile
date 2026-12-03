@@ -486,7 +486,10 @@
         {
           "id": "data-architecture",
           "title": "Data Mesh, Lambda & Kappa",
-          "status": "soon"
+          "status": "ready",
+          "summary": "OLTP vs OLAP and ELT with CDC, Lambda vs Kappa architectures, event time and replay, data mesh and data contracts, and governance: catalogue, lineage, classification and masking.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "finops",
