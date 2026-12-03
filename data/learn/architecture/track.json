@@ -299,7 +299,11 @@
         {
           "id": "idempotency",
           "title": "Payment Idempotency",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Idempotency keys, atomic claims, stored responses, request fingerprints and end-to-end keys to the bank.",
+          "minutes": 13,
+          "level": "Advanced",
+          "caseId": "razorpay-double-charge"
         },
         {
           "id": "race-conditions",

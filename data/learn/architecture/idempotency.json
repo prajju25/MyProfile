@@ -1,0 +1,770 @@
+{
+  "id": "idempotency",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Distributed Systems",
+  "title": "Payment Idempotency",
+  "subtitle": "The customer taps Pay, the train enters a tunnel, the spinner spins — and they tap Pay again. Make sure the card is debited exactly once, however many times the request arrives.",
+  "minutes": 13,
+  "level": "Advanced",
+  "caseId": "razorpay-double-charge",
+  "learn": [
+    {
+      "text": "Why a retry can charge twice",
+      "step": 1
+    },
+    {
+      "text": "Idempotency keys: naming the intent",
+      "step": 3
+    },
+    {
+      "text": "Atomic claims and stored responses",
+      "step": 5
+    },
+    {
+      "text": "Passing the key end to end",
+      "step": 7
+    },
+    {
+      "text": "Scope, expiry and which results to keep",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "requests",
+      "label": "Requests"
+    },
+    {
+      "id": "charges",
+      "label": "Charges"
+    },
+    {
+      "id": "result",
+      "label": "Customer sees"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Customer's app",
+      "sub": "Pay ₹10,000",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Payments API",
+      "icon": "server",
+      "x": 420,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "keys",
+      "label": "Idempotency store",
+      "sub": "key → status + response",
+      "icon": "database",
+      "x": 420,
+      "y": 470,
+      "tone": "amber"
+    },
+    {
+      "id": "bank",
+      "label": "Card network / bank",
+      "sub": "debits the card",
+      "icon": "idcard",
+      "x": 760,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "ledger",
+      "label": "Ledger",
+      "sub": "double-entry",
+      "icon": "book",
+      "x": 760,
+      "y": 470,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "keys",
+      "optional": true
+    },
+    {
+      "from": "api",
+      "to": "bank"
+    },
+    {
+      "from": "api",
+      "to": "ledger",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Charged ₹20,000 for a ₹10,000 order",
+      "body": [
+        "The app sends `POST /payments`. The server debits the card — and the response is lost when the phone drops off the network.",
+        "The app sees a timeout and retries; the customer, staring at a spinner, also taps **Pay** again. Each request looks brand new, so each one debits the card. The customer is charged **twice** (or three times)."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "bank"
+      ],
+      "warn": [
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "POST /payments"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "debit ₹10,000 ✓"
+        },
+        {
+          "from": "api",
+          "to": "phone",
+          "kind": "miss",
+          "label": "response lost"
+        },
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "retry"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "miss",
+          "label": "debit ₹10,000 again"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bank",
+          "text": "debited ×2",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "requests": "2",
+        "charges": "2",
+        "result": "₹20,000 gone"
+      },
+      "quiz": {
+        "question": "From the server's point of view, what's missing?",
+        "options": [
+          {
+            "text": "A way to know the second request is the same payment as the first",
+            "correct": true,
+            "why": "Yes. Two identical-looking POSTs could be two purchases or one retried — the server needs an identifier for the intent."
+          },
+          {
+            "text": "A faster network",
+            "why": "Networks will always drop responses sometimes."
+          },
+          {
+            "text": "Disabling the Pay button",
+            "why": "Helps against double taps, but not against automatic retries or app restarts."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What idempotent means",
+      "body": [
+        "An operation is **idempotent** if doing it many times has the same effect as doing it once. `GET`, `PUT` and `DELETE` are idempotent by design; **`POST` is not** — each one may create something new.",
+        "In a distributed system you can't avoid retries — timeouts are ambiguous: *did it fail, or did only the reply fail?* So every retry-able operation that changes state must be made idempotent."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "bank"
+      ],
+      "focus": [
+        "api"
+      ],
+      "metrics": {
+        "requests": "—",
+        "charges": "—",
+        "result": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "An idempotency key per payment intent",
+      "body": [
+        "When the checkout screen opens, the client creates a random **idempotency key** (a UUID) for *this* payment and sends it as an `Idempotency-Key` header on the first attempt and **every retry**.",
+        "The server remembers each key it has processed and the response it gave. Same key again → return the stored response, **no new charge**. A new purchase gets a new key."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank"
+      ],
+      "focus": [
+        "keys"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "Idempotency-Key: 7f3c…"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "hit",
+          "label": "seen → stored response"
+        },
+        {
+          "from": "api",
+          "to": "phone",
+          "kind": "response",
+          "label": "same result as first time"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bank",
+          "text": "debited once",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "requests": "2",
+        "charges": "1",
+        "result": "paid once"
+      },
+      "code": {
+        "title": "Client: one key per intent, reused on retry",
+        "note": "Persist the key until the payment reaches a final state, so even an app restart retries with the same key.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { useRef } from \"react\";",
+              "",
+              "export function PayButton({ orderId, amount }) {",
+              "  // One key for this payment intent — survives re-renders and retries",
+              "  const keyRef = useRef(sessionStorage.getItem(`pay:${orderId}`) ?? crypto.randomUUID());",
+              "  sessionStorage.setItem(`pay:${orderId}`, keyRef.current);",
+              "",
+              "  async function pay() {",
+              "    for (let attempt = 0; attempt < 4; attempt++) {",
+              "      try {",
+              "        const res = await fetch(\"/api/payments\", {",
+              "          method: \"POST\",",
+              "          headers: { \"Content-Type\": \"application/json\", \"Idempotency-Key\": keyRef.current },",
+              "          body: JSON.stringify({ orderId, amount }),",
+              "          signal: AbortSignal.timeout(15_000),",
+              "        });",
+              "        if (res.status === 409) { await sleep(1000); continue; }   // first attempt still processing",
+              "        const result = await res.json();",
+              "        sessionStorage.removeItem(`pay:${orderId}`);                // final answer received",
+              "        return result;",
+              "      } catch {",
+              "        await sleep(500 * 2 ** attempt);                            // network failure: retry, same key",
+              "      }",
+              "    }",
+              "    throw new Error(\"Payment status unknown — check your orders before paying again\");",
+              "  }",
+              "  return <button onClick={pay}>Pay ₹{amount}</button>;",
+              "}",
+              "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Two retries, 5 ms apart",
+      "body": [
+        "The first version checked Redis — *“have I seen this key?”* — and if not, charged the card and then stored the result.",
+        "The app's auto-retry and the customer's second tap arrive **5 ms apart**. Both check, both find nothing (the first hasn't finished), both charge. Check-then-act is a race."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank"
+      ],
+      "warn": [
+        "keys"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "key 7f3c (A)"
+        },
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "key 7f3c (B)"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "miss",
+          "label": "A: not seen"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "miss",
+          "label": "B: not seen"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "miss",
+          "label": "charged twice"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "keys",
+          "text": "both saw “new”",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "requests": "2",
+        "charges": "2",
+        "result": "double charge"
+      },
+      "quiz": {
+        "question": "How do you make sure only one of them proceeds?",
+        "options": [
+          {
+            "text": "Claim the key atomically — an insert that only one request can win — before charging",
+            "correct": true,
+            "why": "Yes: a unique-constraint insert or Redis SET NX. The loser learns the payment is already in progress."
+          },
+          {
+            "text": "Check twice",
+            "why": "Still two separate steps; the race just moves."
+          },
+          {
+            "text": "Add a random delay",
+            "why": "Makes the race rarer, not impossible."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Claim the key atomically, store the outcome",
+      "body": [
+        "**1.** `INSERT` the key with status `processing` — a **unique constraint** means exactly one request succeeds.  **2.** The winner charges the card, then saves the final **response** with status `completed`.",
+        "A duplicate that finds `completed` gets the stored response. One that finds `processing` gets **409 Conflict** (*retry shortly*). Store a **fingerprint** of the request body too: same key with a different amount is a client bug → **422**, never silently a new charge."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "focus": [
+        "keys"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "hit",
+          "label": "A wins INSERT"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "miss",
+          "label": "B: conflict → 409"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "charge once"
+        },
+        {
+          "from": "api",
+          "to": "ledger",
+          "kind": "request",
+          "label": "record"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "request",
+          "label": "store response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "keys",
+          "text": "one winner",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "requests": "2",
+        "charges": "1",
+        "result": "paid once"
+      },
+      "code": {
+        "title": "Server-side idempotency",
+        "note": "The claim and the final write are separate transactions on purpose — the charge happens in between.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "const fingerprint = (body) => createHash(\"sha256\").update(JSON.stringify(body)).digest(\"hex\");",
+              "",
+              "app.post(\"/payments\", authenticate, async (req, res) => {",
+              "  const key = req.get(\"Idempotency-Key\");",
+              "  if (!key) return res.status(400).json({ error: \"Idempotency-Key header required\" });",
+              "  const fp = fingerprint(req.body);",
+              "",
+              "  // 1. Atomic claim: only one request can insert (user_id, key)",
+              "  const claimed = await db.result(",
+              "    `INSERT INTO idempotency_keys (user_id, key, request_hash, status)",
+              "     VALUES ($1, $2, $3, 'processing') ON CONFLICT DO NOTHING`,",
+              "    [req.user.id, key, fp]",
+              "  );",
+              "",
+              "  if (claimed.rowCount === 0) {",
+              "    const prior = await db.one(\"SELECT * FROM idempotency_keys WHERE user_id = $1 AND key = $2\", [req.user.id, key]);",
+              "    if (prior.request_hash !== fp) return res.status(422).json({ error: \"Key reused with a different request\" });",
+              "    if (prior.status === \"processing\") return res.status(409).json({ error: \"Payment in progress, retry shortly\" });",
+              "    return res.status(prior.response_code).json(prior.response_body);    // replay the original answer",
+              "  }",
+              "",
+              "  // 2. We own the key: do the real work (the key also goes to the gateway — next step)",
+              "  try {",
+              "    const payment = await gateway.charge({ ...req.body, idempotencyKey: `${req.user.id}:${key}` });",
+              "    await saveOutcome(req.user.id, key, 201, payment);",
+              "    res.status(201).json(payment);",
+              "  } catch (err) {",
+              "    if (err.definitive) {                       // e.g. card declined: a final answer, store it",
+              "      await saveOutcome(req.user.id, key, 402, { error: err.code });",
+              "      return res.status(402).json({ error: err.code });",
+              "    }",
+              "    // Unknown outcome (timeout): keep 'processing'; recovery job resolves it (step 7)",
+              "    res.status(503).json({ error: \"Payment status unknown, retry with the same key\" });",
+              "  }",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Transactional(propagation = Propagation.REQUIRES_NEW)   // commit the claim on its own",
+              "public boolean claim(long userId, String key, String requestHash) {",
+              "    // Spring JDBC: returns rows inserted; 0 means someone else already holds the key",
+              "    return jdbc.update(\"\"\"",
+              "        INSERT INTO idempotency_keys (user_id, key, request_hash, status)",
+              "        VALUES (?, ?, ?, 'processing') ON CONFLICT DO NOTHING",
+              "        \"\"\", userId, key, requestHash) == 1;",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE idempotency_keys (",
+              "  user_id       bigint      NOT NULL,",
+              "  key           text        NOT NULL,",
+              "  request_hash  text        NOT NULL,          -- detects the same key with a different body",
+              "  status        text        NOT NULL,          -- processing | completed",
+              "  response_code int,",
+              "  response_body jsonb,",
+              "  created_at    timestamptz NOT NULL DEFAULT now(),",
+              "  PRIMARY KEY (user_id, key)                   -- the uniqueness that makes the claim atomic",
+              ");",
+              "",
+              "-- Expire old keys (keep longer than any client would retry)",
+              "DELETE FROM idempotency_keys WHERE created_at < now() - interval '7 days';"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Crash after the debit, before the record",
+      "body": [
+        "The API sends the charge to the bank, the bank debits the card, and the API pod is **killed** before it stores the outcome. The key stays `processing`.",
+        "If a later retry is allowed to “try again” it may debit a second time; if it's never resolved, the customer paid but has no order. The bank call itself needs protection."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "warn": [
+        "api"
+      ],
+      "nodeSub": {
+        "keys": "7f3c: processing (stuck)"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "debit ✓"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "miss",
+          "label": "pod killed — outcome never saved"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "keys",
+          "text": "unknown outcome",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "requests": "1",
+        "charges": "1 (unrecorded)",
+        "result": "paid, no order"
+      },
+      "quiz": {
+        "question": "How do you make the bank call itself safe to repeat?",
+        "options": [
+          {
+            "text": "Send the same idempotency key to the gateway, and resolve stuck keys by asking the gateway for that key's status",
+            "correct": true,
+            "why": "Yes — idempotency end to end. The gateway dedupes, and the recovery job learns the real outcome."
+          },
+          {
+            "text": "Never retry a processing key",
+            "why": "Then a crashed payment is never completed or refunded."
+          },
+          {
+            "text": "Refund all stuck payments automatically",
+            "why": "Refunds a payment that might be valid — and costs fees."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Idempotency end to end",
+      "body": [
+        "Payment gateways (Stripe, Razorpay, Adyen…) accept an **idempotency key** too. Derive it from yours, so a repeated charge with the same key returns the *original* charge instead of creating a new one.",
+        "A **recovery job** finds keys stuck in `processing` for more than a minute, asks the gateway for the status of that key or reference, and records the real outcome. A nightly **reconciliation** compares the ledger with the gateway's settlement report to catch anything left."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "focus": [
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "charge (key 42:7f3c) → original charge"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "request",
+          "label": "resolve: completed"
+        },
+        {
+          "from": "api",
+          "to": "ledger",
+          "kind": "request",
+          "label": "reconcile"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bank",
+          "text": "same key → same charge",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "requests": "2",
+        "charges": "1",
+        "result": "paid once ✓"
+      },
+      "code": {
+        "title": "Gateway idempotency and recovery",
+        "note": "Store your own reference (order id + key) on the charge so you can always look it up.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Stripe-style: idempotencyKey makes a repeated create return the original object",
+              "const charge = await stripe.paymentIntents.create(",
+              "  { amount: 1_000_000, currency: \"inr\", customer: customerId, metadata: { orderId, idemKey: key } },",
+              "  { idempotencyKey: `${userId}:${key}` }",
+              ");",
+              "",
+              "// Recovery job: settle keys stuck in 'processing'",
+              "async function resolveStuckPayments() {",
+              "  const stuck = await db.manyOrNone(",
+              "    \"SELECT user_id, key FROM idempotency_keys WHERE status = 'processing' AND created_at < now() - interval '1 minute'\"",
+              "  );",
+              "  for (const { user_id, key } of stuck) {",
+              "    const found = await gateway.findByReference(`${user_id}:${key}`);   // ask the source of truth",
+              "    if (found?.status === \"succeeded\") await saveOutcome(user_id, key, 201, found);",
+              "    else if (found?.status === \"failed\" || !found) await saveOutcome(user_id, key, 402, { error: \"payment_failed\" });",
+              "    // still pending at the gateway → leave it for the next run",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Scope, expiry and what to remember",
+      "body": [
+        "**Scope keys per user** (or per merchant/API client) so one client can't collide with — or read — another's results.  **Keep keys longer than any retry**: 24 hours to 7 days is common.",
+        "**Store final outcomes** — success *and* definitive failures like *card declined* — so retries get the same answer. Don't store transient errors (a 503 from your own overload): the client should be able to retry them for real.",
+        "The same idea protects every state-changing endpoint: creating orders, transfers, webhook handlers, queue consumers."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "focus": [
+        "keys"
+      ],
+      "metrics": {
+        "requests": "any",
+        "charges": "1",
+        "result": "consistent"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Timeouts are ambiguous, so clients retry — and non-idempotent `POST`s duplicate work.  The client creates an **idempotency key per intent** and reuses it on every retry.  The server **claims the key atomically** (unique constraint), does the work once, **stores the response**, and replays it for duplicates; 409 while processing, 422 for a reused key with a different body.",
+        "Pass the key **to the gateway** too, resolve stuck keys by querying it, and reconcile daily."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "ledger",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "requests": "any",
+        "charges": "1",
+        "result": "paid once ✓"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you prevent double charges?”",
+      "body": [
+        "Cover the client key, the atomic server claim, the stored response, and the downstream call."
+      ],
+      "show": [
+        "phone",
+        "api",
+        "keys",
+        "bank",
+        "ledger"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "keys",
+          "kind": "hit"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Retries are unavoidable because a timeout doesn't tell you whether the charge happened, so the payment endpoint must be idempotent. The client generates an idempotency key per payment intent and sends it on every attempt, persisting it until it gets a final answer.",
+        "On the server I claim the key atomically — an insert into a table with a unique constraint on user and key, status `processing`. Only the winner calls the gateway; afterwards it stores the response. Duplicates get the stored response, a 409 if the first is still processing, and a 422 if the same key comes with a different request body.",
+        "I'd also pass a derived key to the payment gateway so the debit itself is deduplicated, and run a recovery job that resolves keys stuck in `processing` by querying the gateway, plus daily reconciliation against settlement reports.",
+        "Keys are scoped per user and kept for a few days; definitive outcomes are cached, transient errors are not."
+      ]
+    }
+  ]
+}
