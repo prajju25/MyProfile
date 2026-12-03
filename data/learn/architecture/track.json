@@ -43,8 +43,10 @@
         {
           "id": "http-versions",
           "title": "HTTP/1.1 → HTTP/2 → HTTP/3",
-          "summary": "Head-of-line blocking and how each version fixed it.",
-          "status": "soon"
+          "summary": "Keep-alive, multiplexing, QUIC — and which HTTP/1.1 hacks to delete.",
+          "status": "ready",
+          "minutes": 11,
+          "level": "Intermediate"
         },
         {
           "id": "packets",
