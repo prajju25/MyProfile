@@ -191,7 +191,10 @@
         {
           "id": "db-scaling",
           "title": "Read Replicas vs Partitioning vs Sharding",
-          "status": "soon"
+          "status": "ready",
+          "summary": "The scaling ladder: replicas for reads, partitions for huge tables, shards for write throughput.",
+          "minutes": 15,
+          "level": "Advanced"
         },
         {
           "id": "consistent-hashing",

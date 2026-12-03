@@ -1,0 +1,823 @@
+{
+  "id": "db-scaling",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data",
+  "title": "Read Replicas vs Partitioning vs Sharding",
+  "subtitle": "“The database is the bottleneck.” Diagnose which kind of bottleneck it is, then reach for the cheapest fix that solves it — escalating only when you must.",
+  "minutes": 15,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Diagnose: read load, table size or write load?",
+      "step": 2
+    },
+    {
+      "text": "Read replicas and read-your-writes",
+      "step": 5
+    },
+    {
+      "text": "Partitioning and partition pruning",
+      "step": 7
+    },
+    {
+      "text": "When sharding is unavoidable — and what it costs",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "cpu",
+      "label": "Primary CPU"
+    },
+    {
+      "id": "p95",
+      "label": "Query p95"
+    },
+    {
+      "id": "writes",
+      "label": "Write capacity"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app",
+      "label": "App servers",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "primary",
+      "label": "Primary",
+      "sub": "reads + writes",
+      "icon": "database",
+      "x": 400,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "replica",
+      "label": "Read replicas",
+      "sub": "×2",
+      "icon": "database",
+      "x": 400,
+      "y": 430,
+      "tone": "green"
+    },
+    {
+      "id": "parts",
+      "label": "Monthly partitions",
+      "sub": "orders_2026_11 …",
+      "icon": "grid",
+      "x": 690,
+      "y": 130,
+      "tone": "violet"
+    },
+    {
+      "id": "shards",
+      "label": "Shards ×4",
+      "sub": "by user_id",
+      "icon": "database",
+      "x": 860,
+      "y": 400,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "primary"
+    },
+    {
+      "from": "app",
+      "to": "replica"
+    },
+    {
+      "from": "primary",
+      "to": "replica"
+    },
+    {
+      "from": "primary",
+      "to": "parts"
+    },
+    {
+      "from": "app",
+      "to": "shards",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Primary at 85% CPU every dinner rush",
+      "body": [
+        "A food-delivery app's PostgreSQL primary hits **85% CPU** from 7–9 pm and p95 latency climbs past a second.",
+        "The team's first instinct: *“We need to shard.”*"
+      ],
+      "show": [
+        "app",
+        "primary"
+      ],
+      "warn": [
+        "primary"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request",
+          "label": "menus · search · orders"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "primary",
+          "text": "CPU 85%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "cpu": "85%",
+        "p95": "1.2 s",
+        "writes": "~5k/s"
+      },
+      "quiz": {
+        "question": "What's the first thing to find out?",
+        "options": [
+          {
+            "text": "What kind of load it is: reads vs writes, and which queries cost most",
+            "correct": true,
+            "why": "Yes. 85% reads needs a very different fix from write saturation or a giant table."
+          },
+          {
+            "text": "How many shards we need",
+            "why": "Sharding is the most expensive fix — and doesn't help if the problem is one bad query."
+          },
+          {
+            "text": "Which bigger instance to buy",
+            "why": "Buys time, but you still don't know the cause."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The scaling ladder — cheapest first",
+      "body": [
+        "**1. Index** and **2. fix queries** (N+1s, missing indexes) — free, solves most cases.  **3. Cache** hot reads in Redis.  **4. Read replicas** when reads dominate.  **5. Partition** when one table's indexes no longer fit in memory.  **6. Scale up** to buy time.  **7. Shard** only when *writes* exceed one machine.",
+        "Here, `pg_stat_statements` shows **85% of the time is SELECTs** — restaurant lists, menus, order status. Writes are 15%."
+      ],
+      "show": [
+        "app",
+        "primary"
+      ],
+      "focus": [
+        "primary"
+      ],
+      "nodeSub": {
+        "primary": "85% reads · 15% writes"
+      },
+      "metrics": {
+        "cpu": "85%",
+        "p95": "1.2 s",
+        "writes": "~5k/s"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Read replicas take the reads",
+      "body": [
+        "A **read replica** is a copy that streams the primary's write-ahead log and replays it. Add two and route **SELECTs that tolerate slight staleness** to them; writes always go to the primary.",
+        "Primary CPU drops from 85% to ~20%. No schema change; replicas double as failover targets."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica"
+      ],
+      "focus": [
+        "replica"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "request",
+          "label": "SELECT menus"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request",
+          "label": "INSERT order"
+        },
+        {
+          "from": "primary",
+          "to": "replica",
+          "kind": "handshake",
+          "label": "WAL stream"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "primary",
+          "text": "CPU 20%",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "cpu": "20%",
+        "p95": "120 ms",
+        "writes": "~5k/s"
+      },
+      "code": {
+        "title": "Routing reads and writes",
+        "note": "Keep routing explicit in the data layer so nobody accidentally writes to a replica.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { Pool } from \"pg\";",
+              "",
+              "const primary = new Pool({ host: process.env.DB_PRIMARY });",
+              "const replicas = [",
+              "  new Pool({ host: process.env.DB_REPLICA_1 }),",
+              "  new Pool({ host: process.env.DB_REPLICA_2 }),",
+              "];",
+              "let next = 0;",
+              "const replica = () => replicas[next++ % replicas.length];   // simple round-robin",
+              "",
+              "export const restaurants = {",
+              "  // Slightly stale is fine for browsing → replica",
+              "  nearby: (lat, lng) =>",
+              "    replica().query(\"SELECT id, name FROM restaurants WHERE ST_DWithin(geo, ST_MakePoint($1,$2)::geography, 5000)\", [lng, lat]),",
+              "};",
+              "",
+              "export const orders = {",
+              "  // Writes → always primary",
+              "  place: (o) => primary.query(\"INSERT INTO orders (user_id, total) VALUES ($1, $2) RETURNING id\", [o.userId, o.total]),",
+              "};"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring: route by transaction type. readOnly transactions go to a replica.",
+              "public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {",
+              "    @Override",
+              "    protected Object determineCurrentLookupKey() {",
+              "        return TransactionSynchronizationManager.isCurrentTransactionReadOnly()",
+              "            ? \"replica\" : \"primary\";",
+              "    }",
+              "}",
+              "",
+              "@Transactional(readOnly = true)          // → replica",
+              "public List<Restaurant> nearby(double lat, double lng) { return repo.findNearby(lat, lng); }",
+              "",
+              "@Transactional                           // → primary",
+              "public Order place(OrderRequest req) { return orderRepo.save(Order.from(req)); }"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# SQLAlchemy: two engines, pick per operation",
+              "primary = create_engine(os.environ[\"DB_PRIMARY_URL\"])",
+              "replica = create_engine(os.environ[\"DB_REPLICA_URL\"])   # can point at a load-balanced replica endpoint",
+              "",
+              "def nearby_restaurants(lat, lng):",
+              "    with Session(replica) as s:          # read → replica",
+              "        return s.scalars(select(Restaurant).where(...)).all()",
+              "",
+              "def place_order(data):",
+              "    with Session(primary) as s, s.begin():   # write → primary",
+              "        s.add(Order(**data))"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "“Where's my order?”",
+      "body": [
+        "A customer places an order and is redirected to *My orders*. It's **empty**. They place it again.",
+        "Replication is **asynchronous**: the replica is usually 10–100 ms behind, sometimes seconds under load. The history page read from a replica that hadn't received the new row yet."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica"
+      ],
+      "warn": [
+        "replica"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request",
+          "label": "INSERT order"
+        },
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "miss",
+          "label": "SELECT → not there yet"
+        },
+        {
+          "from": "primary",
+          "to": "replica",
+          "kind": "handshake",
+          "label": "lag 800 ms"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "replica",
+          "text": "800 ms behind",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "cpu": "20%",
+        "p95": "120 ms",
+        "writes": "~5k/s"
+      },
+      "quiz": {
+        "question": "How do you fix this without sending every read to the primary?",
+        "options": [
+          {
+            "text": "Read-your-writes: after a user writes, route *that user's* reads to the primary for a short window",
+            "correct": true,
+            "why": "Yes — only the user who just wrote needs fresh data; everyone else keeps using replicas."
+          },
+          {
+            "text": "Make replication synchronous",
+            "why": "Every write would wait for replicas — slower writes, and one slow replica stalls everything."
+          },
+          {
+            "text": "Add more replicas",
+            "why": "Each has the same lag."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Read-your-writes consistency",
+      "body": [
+        "After a write, mark the user (cookie, session or cache key) with a short **“read from primary until”** timestamp, e.g. 5 seconds. Their reads in that window go to the primary; everyone else's go to replicas.",
+        "More precise: remember the primary's **WAL position (LSN)** after the write, and only use a replica that has replayed past it. Also: return the created object in the write response, so the confirmation page needs no read at all."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica"
+      ],
+      "focus": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request",
+          "label": "INSERT"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "hit",
+          "label": "same user reads → primary"
+        },
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "request",
+          "label": "other users → replica"
+        }
+      ],
+      "metrics": {
+        "cpu": "22%",
+        "p95": "120 ms",
+        "writes": "~5k/s"
+      },
+      "code": {
+        "title": "Sticky-to-primary after a write",
+        "note": "The window should comfortably exceed normal replica lag; monitor lag and alert if it grows.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const STICKY_MS = 5000;",
+              "",
+              "// After any write, remember when this user may use replicas again",
+              "async function afterWrite(userId) {",
+              "  await redis.set(`rw:${userId}`, Date.now() + STICKY_MS, \"PX\", STICKY_MS);",
+              "}",
+              "",
+              "async function dbForRead(userId) {",
+              "  const until = await redis.get(`rw:${userId}`);",
+              "  return until && Number(until) > Date.now() ? primary : replica();",
+              "}",
+              "",
+              "app.post(\"/orders\", async (req, res) => {",
+              "  const { rows } = await primary.query(\"INSERT INTO orders (user_id, total) VALUES ($1,$2) RETURNING *\",",
+              "    [req.user.id, req.body.total]);",
+              "  await afterWrite(req.user.id);",
+              "  res.status(201).json(rows[0]);          // return it — the UI can render without re-reading",
+              "});",
+              "",
+              "app.get(\"/me/orders\", async (req, res) => {",
+              "  const db = await dbForRead(req.user.id);",
+              "  const { rows } = await db.query(\"SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20\", [req.user.id]);",
+              "  res.json(rows);",
+              "});"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Replica lag, measured on a replica",
+              "SELECT now() - pg_last_xact_replay_timestamp() AS replay_lag;",
+              "",
+              "-- LSN approach: after the write, on the primary",
+              "SELECT pg_current_wal_lsn();                    -- e.g. 3/1A2B3C40, store it with the session",
+              "-- Before reading, on a replica: is it caught up to that point?",
+              "SELECT pg_last_wal_replay_lsn() >= '3/1A2B3C40'::pg_lsn AS caught_up;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "800 M orders: slow even on a replica",
+      "body": [
+        "“Last 30 orders for user X” now takes **4 seconds**, even on a replica with a perfect index. The index on `(user_id, created_at)` is **48 GB**; the server has 32 GB of RAM. Every query reads index pages from disk.",
+        "Nightly `DELETE` of 5-year-old orders runs for hours and bloats the table."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica"
+      ],
+      "warn": [
+        "primary",
+        "replica"
+      ],
+      "nodeSub": {
+        "primary": "orders: 800 M rows",
+        "replica": "index 48 GB > RAM"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "miss",
+          "label": "disk reads"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "replica",
+          "text": "p95 4 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "cpu": "40%",
+        "p95": "4 s",
+        "writes": "~5k/s"
+      },
+      "quiz": {
+        "question": "Reads are routed well and writes are fine. What helps?",
+        "options": [
+          {
+            "text": "Partition the table by month so each piece's index fits in memory",
+            "correct": true,
+            "why": "Yes — queries on recent data touch one or two small partitions, and old months drop instantly."
+          },
+          {
+            "text": "Shard across servers",
+            "why": "Write load isn't the problem; sharding adds huge complexity for nothing here."
+          },
+          {
+            "text": "More replicas",
+            "why": "Each replica has the same 48 GB index problem."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Range partitioning",
+      "body": [
+        "Split `orders` into **monthly partitions** — still one logical table on one server. Each partition (~13 M rows) has its own small index that fits in RAM.",
+        "**Partition pruning**: a query with `created_at >= now() - 30 days` only touches the last one or two partitions. p95 drops from 4 s to 90 ms. Retention becomes `DETACH` + `DROP` of an old partition — instant, no DELETE, no bloat.",
+        "The catch: queries **must filter on the partition key** to prune, and unique constraints must include it."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica",
+        "parts"
+      ],
+      "focus": [
+        "parts"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "hit",
+          "label": "pruned to 2 partitions"
+        },
+        {
+          "from": "primary",
+          "to": "parts",
+          "kind": "request",
+          "label": "route by created_at"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "parts",
+          "text": "index per month: 800 MB",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "cpu": "25%",
+        "p95": "90 ms",
+        "writes": "~5k/s"
+      },
+      "code": {
+        "title": "Declarative partitioning in PostgreSQL",
+        "note": "Create future partitions ahead of time (pg_partman or a scheduled job) or inserts for a missing month fail.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE orders (",
+              "  id         bigint GENERATED ALWAYS AS IDENTITY,",
+              "  user_id    bigint      NOT NULL,",
+              "  total      numeric     NOT NULL,",
+              "  created_at timestamptz NOT NULL,",
+              "  PRIMARY KEY (id, created_at)            -- unique keys must include the partition key",
+              ") PARTITION BY RANGE (created_at);",
+              "",
+              "CREATE TABLE orders_2026_11 PARTITION OF orders",
+              "  FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');",
+              "CREATE TABLE orders_2026_12 PARTITION OF orders",
+              "  FOR VALUES FROM ('2026-12-01') TO ('2027-01-01');",
+              "",
+              "-- Defined once on the parent, created on every partition",
+              "CREATE INDEX ON orders (user_id, created_at DESC);",
+              "",
+              "-- Pruning: EXPLAIN shows only orders_2026_11 and orders_2026_12 scanned",
+              "SELECT * FROM orders",
+              "WHERE  user_id = 42 AND created_at >= now() - interval '30 days'",
+              "ORDER  BY created_at DESC LIMIT 30;",
+              "",
+              "-- Retention: instant, no DELETE",
+              "ALTER TABLE orders DETACH PARTITION orders_2021_11 CONCURRENTLY;",
+              "DROP TABLE orders_2021_11;    -- or archive it to S3 as Parquet first"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "UPI-scale writes: one primary isn't enough",
+      "body": [
+        "A payments app reaches **20,000 writes a second** at the morning peak. Replicas don't help — every replica must replay *every* write. Partitions don't help — they're on the same server, sharing the same disk and WAL.",
+        "The single primary is at its write ceiling, and the biggest instance available is already in use."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica",
+        "parts"
+      ],
+      "warn": [
+        "primary"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "miss",
+          "label": "20k writes/s"
+        },
+        {
+          "from": "primary",
+          "to": "replica",
+          "kind": "handshake",
+          "label": "replays all of it"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "primary",
+          "text": "WAL / IOPS maxed",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "cpu": "95%",
+        "p95": "2 s",
+        "writes": "maxed"
+      },
+      "quiz": {
+        "question": "What's left?",
+        "options": [
+          {
+            "text": "Shard: split rows across several primaries by a shard key such as user_id",
+            "correct": true,
+            "why": "Yes — each shard owns a subset of users and takes only their writes."
+          },
+          {
+            "text": "More partitions",
+            "why": "Same server, same write path."
+          },
+          {
+            "text": "Synchronous replicas",
+            "why": "Makes writes slower, not more."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Sharding — and its price",
+      "body": [
+        "Each **shard** is an independent primary (with its own replicas) owning a slice of the data, chosen by a **shard key** — here `user_id`, so one user's data lives together. Four shards → ~5k writes/s each. A shard map or **consistent hashing** picks the shard.",
+        "The price: queries **without** the shard key must ask every shard (scatter-gather); a transfer between users on different shards can't be one ACID transaction (use a saga); joins across shards are gone; adding shards means moving data. Shard last — or use a database that shards for you (Citus, Vitess, CockroachDB, DynamoDB)."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica",
+        "parts",
+        "shards"
+      ],
+      "focus": [
+        "shards"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "shards",
+          "kind": "request",
+          "label": "hash(user_id) → shard 2"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request",
+          "label": "shared reference data"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "shards",
+          "text": "4 × 5k writes/s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "cpu": "45% each",
+        "p95": "60 ms",
+        "writes": "20k/s+"
+      },
+      "code": {
+        "title": "Routing by shard key",
+        "note": "See the Consistent Hashing lesson for why the ring beats `hash % N` when shards are added.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import HashRing from \"hashring\";",
+              "",
+              "const shards = {",
+              "  \"shard-0\": new Pool({ host: \"db-shard-0.internal\" }),",
+              "  \"shard-1\": new Pool({ host: \"db-shard-1.internal\" }),",
+              "  \"shard-2\": new Pool({ host: \"db-shard-2.internal\" }),",
+              "  \"shard-3\": new Pool({ host: \"db-shard-3.internal\" }),",
+              "};",
+              "const ring = new HashRing(Object.keys(shards));   // consistent hashing ring",
+              "",
+              "const shardFor = (userId) => shards[ring.get(String(userId))];",
+              "",
+              "// Single-shard: fast, fully transactional",
+              "export const getWallet = (userId) =>",
+              "  shardFor(userId).query(\"SELECT * FROM wallets WHERE user_id = $1\", [userId]);",
+              "",
+              "// No shard key → scatter-gather across all shards (admin/analytics only)",
+              "export async function findLargeTxns(minAmount) {",
+              "  const results = await Promise.all(",
+              "    Object.values(shards).map((db) => db.query(\"SELECT * FROM txns WHERE amount >= $1 LIMIT 100\", [minAmount]))",
+              "  );",
+              "  return results.flatMap((r) => r.rows);",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "First diagnose: **read-heavy** → cache + read replicas (with read-your-writes for fresh data).  **Huge table** → partition by time so indexes fit in RAM and old data drops instantly.  **Write throughput** beyond one machine → shard by a key that keeps related data together.",
+        "Climb the ladder in order — index, query, cache, replicas, partitions, scale up, shard — because each step up costs more complexity. At extreme scale you use all three: shards, each partitioned, each with replicas."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica",
+        "parts",
+        "shards"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request"
+        },
+        {
+          "from": "primary",
+          "to": "replica",
+          "kind": "handshake"
+        },
+        {
+          "from": "primary",
+          "to": "parts",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shards",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "cpu": "OK",
+        "p95": "60 ms",
+        "writes": "20k/s+"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “The database is the bottleneck. What do you do?”",
+      "body": [
+        "Don't jump to sharding. Diagnose, then match the fix to the bottleneck, cheapest first."
+      ],
+      "show": [
+        "app",
+        "primary",
+        "replica",
+        "parts",
+        "shards"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "replica",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "primary",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shards",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd first find out what kind of bottleneck it is, using `pg_stat_statements`, CPU and IO metrics: expensive queries, read volume, write volume, or table size.",
+        "Most problems are fixed by indexes and query fixes, then caching hot reads. If reads still dominate, I'd add read replicas and route tolerant reads to them, using read-your-writes — primary for a few seconds after a user writes — so users see their own changes.",
+        "If a table has grown so large its indexes don't fit in memory, I'd range-partition it by time. Queries that filter on the date prune to a couple of partitions, and retention becomes dropping a partition.",
+        "Only when writes exceed what one primary can handle would I shard, choosing a key like user_id that keeps most queries on one shard, with consistent hashing for placement. I'd call out the costs: scatter-gather for cross-shard queries, sagas instead of cross-shard transactions, and rebalancing — or I'd consider a distributed SQL database that handles it."
+      ]
+    }
+  ]
+}
