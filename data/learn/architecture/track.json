@@ -414,7 +414,10 @@
         {
           "id": "ddd",
           "title": "DDD & Bounded Contexts",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Ubiquitous language, bounded contexts, domain events between contexts, aggregates and value objects, anti-corruption layers, context maps and turning contexts into services.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "clean-hexagonal",

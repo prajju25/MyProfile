@@ -1,0 +1,823 @@
+{
+  "id": "ddd",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "DDD & Bounded Contexts",
+  "subtitle": "One 50-field Order class is shared by ordering, kitchen and delivery teams, and every change breaks someone. Draw boundaries where the business language changes, give each context its own model, and connect them with events.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Ubiquitous language and bounded contexts",
+      "step": 2
+    },
+    {
+      "text": "Domain events between contexts",
+      "step": 3
+    },
+    {
+      "text": "Aggregates, entities and value objects",
+      "step": 4
+    },
+    {
+      "text": "Anti-corruption layers",
+      "step": 6
+    },
+    {
+      "text": "Context-map relationships",
+      "step": 7
+    },
+    {
+      "text": "From bounded contexts to services",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "shared",
+      "label": "Shared models"
+    },
+    {
+      "id": "release",
+      "label": "Release"
+    },
+    {
+      "id": "blast",
+      "label": "Change blast radius"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ordering",
+      "label": "Ordering",
+      "sub": "CustomerOrder",
+      "icon": "grid",
+      "x": 160,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "kitchen",
+      "label": "Kitchen",
+      "sub": "KitchenTicket",
+      "icon": "grid",
+      "x": 430,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "delivery",
+      "label": "Delivery",
+      "sub": "DeliveryJob",
+      "icon": "grid",
+      "x": 430,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "acl",
+      "label": "Anti-corruption layer",
+      "sub": "translates",
+      "icon": "split",
+      "x": 690,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "erp",
+      "label": "Legacy ERP",
+      "sub": "billing · customers",
+      "icon": "server",
+      "x": 900,
+      "y": 280,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "ordering",
+      "to": "kitchen"
+    },
+    {
+      "from": "ordering",
+      "to": "delivery"
+    },
+    {
+      "from": "kitchen",
+      "to": "delivery",
+      "optional": true
+    },
+    {
+      "from": "ordering",
+      "to": "acl"
+    },
+    {
+      "from": "acl",
+      "to": "erp"
+    },
+    {
+      "from": "ordering",
+      "to": "erp",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "One Order to rule them all",
+      "body": [
+        "A food-delivery platform has one `Order` class and one `orders` table used by every team: payment status for Ordering, kitchen ticket number for Restaurants, driver and ETA for Delivery — **50 fields**, nobody's owner, everybody's dependency.",
+        "Delivery renames `status` values to add *PICKED_UP*; the kitchen screen, which reads the same column, starts showing orders as cancelled. Every release now needs three teams in the same meeting."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "warn": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "nodeSub": {
+        "ordering": "Order · 50 fields",
+        "kitchen": "reads orders table",
+        "delivery": "writes orders.status"
+      },
+      "flows": [
+        {
+          "from": "delivery",
+          "to": "ordering",
+          "kind": "miss",
+          "label": "shared status column"
+        },
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "miss",
+          "label": "broken screen"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ordering",
+          "text": "god object",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "shared": "1 model, 3 teams",
+        "release": "coordinated",
+        "blast": "everything"
+      },
+      "quiz": {
+        "question": "What's the root problem?",
+        "options": [
+          {
+            "text": "One model is trying to mean three different things — the boundaries follow the database, not the business",
+            "correct": true,
+            "why": "Yes — “order” means something different to each team; each needs its own model and owner."
+          },
+          {
+            "text": "The table needs more indexes",
+            "why": "Performance isn't what broke."
+          },
+          {
+            "text": "The teams need better code review",
+            "why": "Review can't fix a model that three domains pull in different directions."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Ubiquitous language and bounded contexts",
+      "body": [
+        "**Ubiquitous language**: inside a part of the business, developers and domain experts use the same precise words in conversation and code. To Ordering an *order* is a customer's purchase and payment; to the Kitchen it's a *ticket* of dishes to cook; to Delivery it's a *job* with a pickup, drop and ETA.",
+        "A **bounded context** is the boundary within which one language and model apply. Find them where words change meaning — often via **event storming**: lay out the business events (*OrderPlaced, FoodReady, OrderPickedUp*) on a timeline and see where responsibilities cluster."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "focus": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "metrics": {
+        "shared": "0",
+        "release": "independent",
+        "blast": "one context"
+      },
+      "code": {
+        "title": "Three models of “an order”",
+        "note": "Contexts share IDs, not classes: each model holds only what its own rules need.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// ordering/domain/customer-order.ts — the customer's purchase",
+              "export interface CustomerOrder {",
+              "  id: OrderId;",
+              "  customerId: CustomerId;",
+              "  lines: { menuItemId: string; qty: number; price: Money }[];",
+              "  status: \"DRAFT\" | \"PLACED\" | \"PAID\" | \"CANCELLED\";",
+              "}",
+              "",
+              "// kitchen/domain/kitchen-ticket.ts — what the cooks need, nothing about payment",
+              "export interface KitchenTicket {",
+              "  ticketId: string;",
+              "  orderId: OrderId;                       // reference by ID only",
+              "  dishes: { name: string; qty: number; notes?: string }[];",
+              "  status: \"QUEUED\" | \"COOKING\" | \"READY\";",
+              "}",
+              "",
+              "// delivery/domain/delivery-job.ts — a physical trip, not a purchase",
+              "export interface DeliveryJob {",
+              "  jobId: string;",
+              "  orderId: OrderId;",
+              "  pickup: GeoPoint;",
+              "  dropoff: GeoPoint;",
+              "  driverId?: string;",
+              "  status: \"UNASSIGNED\" | \"EN_ROUTE_TO_PICKUP\" | \"PICKED_UP\" | \"DELIVERED\";",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Contexts talk through events",
+      "body": [
+        "Each context owns its **data** and its model. When something important happens, the owner publishes a **domain event** in past tense — `OrderPlaced`, `FoodReady` — and other contexts react by creating *their own* records: the Kitchen creates a ticket; Delivery creates a job when food is ready.",
+        "No shared tables and no cross-context foreign keys. Contexts can change their internals freely as long as the **published events** stay compatible (version them like an API; publish reliably with an outbox)."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "focus": [
+        "ordering"
+      ],
+      "nodeSub": {
+        "kitchen": "creates KitchenTicket",
+        "delivery": "creates DeliveryJob"
+      },
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "handshake",
+          "label": "OrderPlaced"
+        },
+        {
+          "from": "kitchen",
+          "to": "delivery",
+          "kind": "handshake",
+          "label": "FoodReady"
+        },
+        {
+          "from": "ordering",
+          "to": "delivery",
+          "kind": "handshake",
+          "label": "OrderPlaced (address)"
+        }
+      ],
+      "metrics": {
+        "shared": "0",
+        "release": "independent",
+        "blast": "one context"
+      },
+      "code": {
+        "title": "Publish a fact, translate it on arrival",
+        "note": "The event carries what consumers need — not the whole internal aggregate.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// ordering: publish a versioned event (via the outbox in production)",
+              "await outbox.add({",
+              "  type: \"ordering.OrderPlaced.v1\",",
+              "  orderId: order.id,",
+              "  restaurantId: order.restaurantId,",
+              "  dishes: order.lines.map((l) => ({ menuItemId: l.menuItemId, qty: l.qty, notes: l.notes })),",
+              "  dropoff: order.deliveryAddress.location,",
+              "  placedAt: new Date().toISOString(),",
+              "});",
+              "",
+              "// kitchen: build its own model from the event",
+              "consumer.on(\"ordering.OrderPlaced.v1\", async (evt) => {",
+              "  const ticket = KitchenTicket.fromOrder(evt.orderId, await menu.resolve(evt.dishes));",
+              "  await tickets.save(ticket);                         // kitchen's own table, kitchen's own rules",
+              "});"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Each context owns a schema; no foreign keys across them",
+              "CREATE SCHEMA ordering;",
+              "CREATE SCHEMA kitchen;",
+              "",
+              "CREATE TABLE ordering.customer_orders (",
+              "  id           uuid PRIMARY KEY,",
+              "  customer_id  uuid NOT NULL,",
+              "  status       text NOT NULL,",
+              "  total_paise  bigint NOT NULL",
+              ");",
+              "",
+              "CREATE TABLE kitchen.tickets (",
+              "  ticket_id    uuid PRIMARY KEY,",
+              "  order_id     uuid NOT NULL UNIQUE,   -- reference by value, NOT a FK to ordering.customer_orders",
+              "  status       text NOT NULL,",
+              "  dishes       jsonb NOT NULL",
+              ");"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Aggregates: where the rules live",
+      "body": [
+        "Inside a context, tactical DDD gives the building blocks. An **entity** has identity (an order stays the same order as it changes). A **value object** is defined by its values and immutable (`Money`, `Address`). An **aggregate** is a cluster with one **root** that enforces invariants — *you can't place an empty order; all lines share a currency*.",
+        "Change one aggregate per transaction, reference other aggregates by ID, and keep aggregates small. Logic lives *in* the domain objects, not in services that poke at their fields."
+      ],
+      "show": [
+        "ordering"
+      ],
+      "focus": [
+        "ordering"
+      ],
+      "nodeSub": {
+        "ordering": "Order (root) → OrderLine, Money"
+      },
+      "metrics": {
+        "shared": "0",
+        "release": "independent",
+        "blast": "one aggregate"
+      },
+      "code": {
+        "title": "An aggregate root and a value object",
+        "note": "There are no setters: every state change goes through a method that checks the rules.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "public final class Order {                                   // aggregate root",
+              "    private final OrderId id;",
+              "    private final CustomerId customerId;",
+              "    private final List<OrderLine> lines = new ArrayList<>(); // only changed through the root",
+              "    private final List<DomainEvent> events = new ArrayList<>();",
+              "    private OrderStatus status = OrderStatus.DRAFT;",
+              "",
+              "    public void addItem(MenuItemId item, int qty, Money unitPrice) {",
+              "        requireStatus(OrderStatus.DRAFT);",
+              "        if (qty <= 0) throw new DomainException(\"quantity must be positive\");",
+              "        lines.add(new OrderLine(item, qty, unitPrice));",
+              "    }",
+              "",
+              "    public void place() {",
+              "        requireStatus(OrderStatus.DRAFT);",
+              "        if (lines.isEmpty()) throw new DomainException(\"cannot place an empty order\");",
+              "        if (total().isLessThan(Money.inr(\"100\"))) throw new DomainException(\"minimum order is ₹100\");",
+              "        status = OrderStatus.PLACED;",
+              "        events.add(new OrderPlaced(id, customerId, total(), Instant.now()));  // published after commit",
+              "    }",
+              "",
+              "    public Money total() {",
+              "        return lines.stream().map(OrderLine::subtotal).reduce(Money.inr(\"0\"), Money::plus);",
+              "    }",
+              "",
+              "    private void requireStatus(OrderStatus expected) {",
+              "        if (status != expected) throw new DomainException(\"order is \" + status);",
+              "    }",
+              "}",
+              "",
+              "public record Money(BigDecimal amount, Currency currency) {  // value object: immutable, equal by value",
+              "    public Money plus(Money other) {",
+              "        if (!currency.equals(other.currency)) throw new DomainException(\"currency mismatch\");",
+              "        return new Money(amount.add(other.amount), currency);",
+              "    }",
+              "    public boolean isLessThan(Money other) { return amount.compareTo(other.amount) < 0; }",
+              "    public static Money inr(String value) { return new Money(new BigDecimal(value), Currency.getInstance(\"INR\")); }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from dataclasses import dataclass",
+              "from decimal import Decimal",
+              "",
+              "@dataclass(frozen=True)          # value object: immutable, compared by value",
+              "class Address:",
+              "    line1: str",
+              "    city: str",
+              "    pincode: str",
+              "",
+              "    def __post_init__(self):",
+              "        if not (self.pincode.isdigit() and len(self.pincode) == 6):",
+              "            raise ValueError(\"pincode must be 6 digits\")",
+              "",
+              "home = Address(\"12 MG Road\", \"Bengaluru\", \"560001\")",
+              "assert home == Address(\"12 MG Road\", \"Bengaluru\", \"560001\")   # same values → same address",
+              "moved = Address(\"4 Park St\", \"Kolkata\", \"700016\")             # change = replace, never mutate"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The legacy ERP leaks in",
+      "body": [
+        "Invoicing lives in a 15-year-old ERP. Ordering reads customers straight from its API: `CUST_NM`, `ADDR_LN1`, `CUST_TYPE_CD = 'B'`. Within a year those names and codes are in 40 files across the domain.",
+        "The ERP vendor ships an upgrade that renames fields and adds a type code. Ordering's core logic — discounts, invoices, order limits — breaks in a dozen places at once."
+      ],
+      "show": [
+        "ordering",
+        "erp"
+      ],
+      "warn": [
+        "ordering"
+      ],
+      "nodeSub": {
+        "ordering": "CUST_TYPE_CD in 40 files"
+      },
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "erp",
+          "kind": "request",
+          "label": "fetchCustomerData"
+        },
+        {
+          "from": "erp",
+          "to": "ordering",
+          "kind": "miss",
+          "label": "ERP model leaks in"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ordering",
+          "text": "model polluted",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "shared": "ERP's model",
+        "release": "tied to vendor",
+        "blast": "40 files"
+      },
+      "quiz": {
+        "question": "How should Ordering integrate with the ERP?",
+        "options": [
+          {
+            "text": "Through a translation layer at the boundary that converts the ERP's model into Ordering's own types, so only that layer knows the ERP exists",
+            "correct": true,
+            "why": "Yes — an anti-corruption layer: the ERP's language stops at the border."
+          },
+          {
+            "text": "Copy the ERP's field names into the domain for consistency",
+            "why": "That's how the leak started."
+          },
+          {
+            "text": "Rewrite the ERP first",
+            "why": "Years of work; you need a clean boundary today."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Anti-corruption layer",
+      "body": [
+        "An **anti-corruption layer (ACL)** sits between your context and an external or legacy model. It calls the other system, **translates** names, codes and shapes into your domain's types, and exposes an interface in *your* language (`CustomerDirectory.find(id)`).",
+        "When the ERP changes, one adapter changes and its tests catch it. The same idea protects you from third-party APIs whose models you don't control — and lets you swap the ERP out later."
+      ],
+      "show": [
+        "ordering",
+        "acl",
+        "erp"
+      ],
+      "focus": [
+        "acl"
+      ],
+      "nodeSub": {
+        "ordering": "Customer, CustomerType",
+        "acl": "ERP ↔ domain mapping"
+      },
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "acl",
+          "kind": "request",
+          "label": "find(customerId)"
+        },
+        {
+          "from": "acl",
+          "to": "erp",
+          "kind": "request",
+          "label": "fetchCustomerData"
+        },
+        {
+          "from": "acl",
+          "to": "ordering",
+          "kind": "response",
+          "label": "Customer (our model)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "acl",
+          "text": "1 file changes on upgrade",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "shared": "0",
+        "release": "independent",
+        "blast": "1 adapter"
+      },
+      "code": {
+        "title": "Translate at the border",
+        "note": "The domain defines the interface (a port); the ACL implements it. The domain never imports ERP types.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// ordering/domain/customer-directory.ts — the port, in our language",
+              "export interface CustomerDirectory {",
+              "  find(id: CustomerId): Promise<Customer | null>;",
+              "}",
+              "",
+              "// ordering/infrastructure/erp-customer-directory.ts — the anti-corruption layer",
+              "type ErpCustomer = { CUST_ID: string; CUST_NM: string; ADDR_LN1: string; ADDR_LN2: string; CUST_TYPE_CD: string };",
+              "",
+              "const TYPE_MAP: Record<string, CustomerType> = { B: \"BUSINESS\", R: \"RETAIL\", P: \"PREMIUM\" };",
+              "",
+              "export class ErpCustomerDirectory implements CustomerDirectory {",
+              "  constructor(private readonly erp: ErpClient) {}",
+              "",
+              "  async find(id: CustomerId): Promise<Customer | null> {",
+              "    const raw: ErpCustomer | null = await this.erp.fetchCustomerData(id);",
+              "    if (!raw) return null;",
+              "    return new Customer({",
+              "      id: raw.CUST_ID,",
+              "      name: raw.CUST_NM.trim(),",
+              "      address: new Address(raw.ADDR_LN1, raw.ADDR_LN2),",
+              "      type: TYPE_MAP[raw.CUST_TYPE_CD] ?? \"UNKNOWN\",   // unknown codes don't crash the domain",
+              "    });",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Same pattern in Spring: the domain owns the interface, infrastructure implements it",
+              "public interface CustomerDirectory {                       // ordering.domain",
+              "    Optional<Customer> find(CustomerId id);",
+              "}",
+              "",
+              "@Component",
+              "class ErpCustomerDirectory implements CustomerDirectory {  // ordering.infrastructure.erp",
+              "    private final ErpClient erp;",
+              "",
+              "    ErpCustomerDirectory(ErpClient erp) { this.erp = erp; }",
+              "",
+              "    @Override",
+              "    public Optional<Customer> find(CustomerId id) {",
+              "        return erp.fetchCustomer(id.value()).map(raw -> new Customer(",
+              "            new CustomerId(raw.custId()),",
+              "            raw.custNm().strip(),",
+              "            new Address(raw.addrLn1(), raw.addrLn2()),",
+              "            switch (raw.custTypeCd()) {",
+              "                case \"B\" -> CustomerType.BUSINESS;",
+              "                case \"R\" -> CustomerType.RETAIL;",
+              "                case \"P\" -> CustomerType.PREMIUM;",
+              "                default -> CustomerType.UNKNOWN;",
+              "            }));",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Context maps: how contexts relate",
+      "body": [
+        "A **context map** names each relationship. **Upstream/downstream**: one context's model flows to another. **Customer–supplier**: the upstream team plans with the downstream's needs. **Conformist**: downstream simply adopts the upstream model — fine for a well-designed API like a payment provider. **Anti-corruption layer**: downstream translates to protect itself.",
+        "**Open host service / published language**: upstream offers a stable, documented API or event schema for many consumers. **Shared kernel**: two contexts co-own a small model — use sparingly, since every change needs both teams. The map shows where coupling and translation are needed, and which teams must talk."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery",
+        "acl",
+        "erp"
+      ],
+      "focus": [
+        "acl"
+      ],
+      "nodeSub": {
+        "ordering": "upstream · published events",
+        "kitchen": "downstream",
+        "delivery": "downstream",
+        "acl": "ACL",
+        "erp": "upstream (legacy)"
+      },
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "handshake",
+          "label": "published language"
+        },
+        {
+          "from": "ordering",
+          "to": "delivery",
+          "kind": "handshake",
+          "label": "published language"
+        },
+        {
+          "from": "acl",
+          "to": "erp",
+          "kind": "request",
+          "label": "ACL"
+        }
+      ],
+      "metrics": {
+        "shared": "small, explicit",
+        "release": "independent",
+        "blast": "per relationship"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "From bounded contexts to services",
+      "body": [
+        "A bounded context is a **candidate** service, not an obligation. Many teams start with a **modular monolith** — one deployable, with one module per context, private internals and enforced boundaries — and split a module out when it needs independent scaling, deployment or ownership.",
+        "Align contexts with **teams** (Conway's law): one team can own several contexts, but a context shouldn't be split across teams. Get boundaries wrong in a monolith and you refactor; get them wrong across services and you have a distributed monolith."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "focus": [
+        "ordering",
+        "kitchen",
+        "delivery"
+      ],
+      "nodeSub": {
+        "ordering": "module → service later",
+        "kitchen": "module",
+        "delivery": "service (scales separately)"
+      },
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "handshake",
+          "label": "in-process event"
+        },
+        {
+          "from": "ordering",
+          "to": "delivery",
+          "kind": "handshake",
+          "label": "Kafka"
+        }
+      ],
+      "metrics": {
+        "shared": "0",
+        "release": "per module or service",
+        "blast": "one context"
+      },
+      "code": {
+        "title": "Enforce boundaries in a modular monolith",
+        "note": "Architecture tests fail the build when one context reaches into another's internals.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Modulith: each top-level package under com.food is a module (bounded context)",
+              "class ModularityTests {",
+              "",
+              "    @Test",
+              "    void contextsOnlyUseEachOthersPublicApi() {",
+              "        ApplicationModules.of(FoodApplication.class).verify();   // fails on illegal cross-module access or cycles",
+              "    }",
+              "}",
+              "",
+              "// Or with ArchUnit: the kitchen may react to Ordering's events but not touch its domain model",
+              "@AnalyzeClasses(packages = \"com.food\")",
+              "class BoundaryRules {",
+              "    @ArchTest",
+              "    static final ArchRule kitchenStaysOutOfOrdering =",
+              "        noClasses().that().resideInAPackage(\"..kitchen..\")",
+              "            .should().dependOnClassesThat().resideInAPackage(\"..ordering.domain..\");",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Find **bounded contexts** where the business language changes; each has its own model, data and owner.  Contexts reference each other by ID and integrate through **versioned domain events** or published APIs — no shared tables.",
+        "Inside a context, **aggregates** enforce invariants, **value objects** stay immutable, and one transaction changes one aggregate.  Protect your model from legacy and external systems with an **anti-corruption layer**, document relationships on a **context map**, and start with a modular monolith when in doubt."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery",
+        "acl",
+        "erp"
+      ],
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "handshake"
+        },
+        {
+          "from": "kitchen",
+          "to": "delivery",
+          "kind": "handshake"
+        },
+        {
+          "from": "ordering",
+          "to": "acl",
+          "kind": "request"
+        },
+        {
+          "from": "acl",
+          "to": "erp",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "shared": "0",
+        "release": "independent",
+        "blast": "one context"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you decide microservice boundaries?”",
+      "body": [
+        "Start from the business, not the tech stack — and show you know when not to split."
+      ],
+      "show": [
+        "ordering",
+        "kitchen",
+        "delivery",
+        "acl",
+        "erp"
+      ],
+      "flows": [
+        {
+          "from": "ordering",
+          "to": "kitchen",
+          "kind": "handshake"
+        },
+        {
+          "from": "ordering",
+          "to": "delivery",
+          "kind": "handshake"
+        },
+        {
+          "from": "ordering",
+          "to": "acl",
+          "kind": "request"
+        },
+        {
+          "from": "acl",
+          "to": "erp",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I start from the domain, not the technical layers. With domain experts I'd run event storming — map the business events on a timeline — and look for where the language changes: in food delivery, an “order” is a purchase to Ordering, a ticket to the Kitchen and a trip to Delivery. Those are bounded contexts, each with its own model and owner.",
+        "Contexts don't share tables or classes. They reference each other by ID and integrate through versioned domain events or a published API, so each can change its internals independently. Where we depend on a legacy or third-party model, an anti-corruption layer translates at the boundary.",
+        "Inside each context, aggregates enforce the business rules, one aggregate changes per transaction, and value objects like Money are immutable.",
+        "Then I'd decide deployment separately: a bounded context is a candidate service, but I'd usually start with a modular monolith with enforced module boundaries, and extract a service when it needs independent scaling, release cadence or team ownership — avoiding a distributed monolith."
+      ]
+    }
+  ]
+}
