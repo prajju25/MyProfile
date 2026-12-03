@@ -291,7 +291,10 @@
         {
           "id": "circuit-breaker",
           "title": "Circuit Breaker & Retry",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Timeouts, retries with backoff and jitter, circuit breakers, bulkheads and graceful fallbacks.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "idempotency",
