@@ -237,7 +237,10 @@
         {
           "id": "oauth2",
           "title": "OAuth2 Flows",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Delegated access: authorization code, PKCE, client credentials, state, scopes and OpenID Connect.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "cors",
