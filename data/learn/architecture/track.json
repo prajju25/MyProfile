@@ -207,7 +207,10 @@
         {
           "id": "nosql",
           "title": "Choosing NoSQL",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Document, search, wide-column and graph stores: which access pattern each one fits, and what it costs.",
+          "minutes": 14,
+          "level": "Intermediate"
         }
       ]
     },
