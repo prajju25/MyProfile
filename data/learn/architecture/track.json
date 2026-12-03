@@ -422,7 +422,10 @@
         {
           "id": "clean-hexagonal",
           "title": "Clean & Hexagonal Architecture",
-          "status": "soon"
+          "status": "ready",
+          "summary": "The dependency rule, ports and adapters, thin controllers and mapping repositories, swapping providers, testing the core with fakes, and when the pattern is overkill.",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "c4",
