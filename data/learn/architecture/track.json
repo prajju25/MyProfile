@@ -354,7 +354,10 @@
         {
           "id": "availability",
           "title": "Availability Math: the 9s",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Downtime budgets, series vs parallel availability, correlated failures, SLOs and error budgets, RTO/RPO and MTTR.",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     },

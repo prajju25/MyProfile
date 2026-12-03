@@ -1,0 +1,650 @@
+{
+  "id": "availability",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Scalability & Reliability",
+  "title": "Availability Math: the 9s",
+  "subtitle": "Sales promised a customer 99.99% uptime. Do the arithmetic on the actual architecture before that promise turns into penalty payments.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What each extra nine allows",
+      "step": 2
+    },
+    {
+      "text": "Series: every hard dependency multiplies",
+      "step": 3
+    },
+    {
+      "text": "Parallel: redundancy — and correlated failures",
+      "step": 4
+    },
+    {
+      "text": "SLOs and error budgets",
+      "step": 7
+    },
+    {
+      "text": "RTO, RPO and why MTTR matters most",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "system",
+      "label": "System availability"
+    },
+    {
+      "id": "downtime",
+      "label": "Downtime / month"
+    },
+    {
+      "id": "target",
+      "label": "Target"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Users",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "sub": "99.99%",
+      "icon": "split",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "App server",
+      "sub": "99.5%",
+      "icon": "server",
+      "x": 560,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "99.9%",
+      "icon": "database",
+      "x": 800,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "pay",
+      "label": "Payment API",
+      "sub": "99.9% · third party",
+      "icon": "idcard",
+      "x": 800,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "dr",
+      "label": "Standby region",
+      "icon": "cloud",
+      "x": 560,
+      "y": 470,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "lb"
+    },
+    {
+      "from": "lb",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "app",
+      "to": "pay"
+    },
+    {
+      "from": "db",
+      "to": "dr",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Promised 99.99%, built for less",
+      "body": [
+        "A contract says **99.99% monthly uptime** for checkout. The stack: a load balancer (99.99%), **one** app server (99.5%), **one** database (99.9%) and a third-party payment API (99.9%). Checkout needs all four.",
+        "Nobody has done the multiplication."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay"
+      ],
+      "warn": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "system": "?",
+        "downtime": "?",
+        "target": "99.99%"
+      },
+      "quiz": {
+        "question": "Roughly what availability can this checkout achieve?",
+        "options": [
+          {
+            "text": "About 99.3% — lower than its weakest part",
+            "correct": true,
+            "why": "Yes: 0.9999 × 0.995 × 0.999 × 0.999 ≈ 0.9929. That's ~5 hours of downtime a month, not 4 minutes."
+          },
+          {
+            "text": "99.99% — the load balancer's figure",
+            "why": "The chain is only as available as all its links together."
+          },
+          {
+            "text": "99.5% — the weakest component",
+            "why": "Close, but each extra dependency lowers it further."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What the nines buy",
+      "body": [
+        "**99%** → 7.3 h of downtime a month (3.65 days/year).  **99.9%** → 43.8 min/month (8.8 h/year) — a typical web SLA.  **99.95%** → 21.9 min/month.  **99.99%** → **4.4 min/month** (52.6 min/year) — payments, core platforms.  **99.999%** → 26 s/month — telecom-grade.",
+        "Each nine costs roughly 10× more engineering: four nines leaves no room for a manual fix — detection, failover and rollback must be automatic."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay"
+      ],
+      "focus": [
+        "lb",
+        "app",
+        "db",
+        "pay"
+      ],
+      "metrics": {
+        "system": "—",
+        "downtime": "4.4 min ↔ 7.3 h",
+        "target": "99.99%"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "In series, availabilities multiply",
+      "body": [
+        "If a request needs components A **and** B **and** C, it works only when all work: **A × B × C**. Every hard dependency you add *lowers* the total.",
+        "Here: 0.9999 × 0.995 × 0.999 × 0.999 = **99.29%** ≈ **5.1 hours down a month**. The single app server is the biggest hole; the payment API caps us at 99.9% even if everything else were perfect."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay"
+      ],
+      "warn": [
+        "app",
+        "pay"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "single point of failure",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "system": "99.29%",
+        "downtime": "≈ 5.1 h",
+        "target": "99.99%"
+      },
+      "code": {
+        "title": "Availability calculator",
+        "note": "Parallel formula assumes failures are independent — the next step is about when they aren't.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// All must work → multiply",
+              "const series = (...parts) => parts.reduce((acc, a) => acc * a, 1);",
+              "",
+              "// Any one of n identical replicas is enough → 1 − P(all down)",
+              "const parallel = (a, n) => 1 - (1 - a) ** n;",
+              "",
+              "const minutesDownPerMonth = (a) => (1 - a) * 30 * 24 * 60;",
+              "",
+              "const before = series(0.9999, 0.995, 0.999, 0.999);",
+              "console.log(before.toFixed(4), minutesDownPerMonth(before).toFixed(0));   // 0.9929 → 306 min",
+              "",
+              "const after = series(0.9999, parallel(0.995, 3), 0.9995, parallel(0.999, 2));",
+              "console.log(after.toFixed(5), minutesDownPerMonth(after).toFixed(1));     // 0.99940 → 26.0 min"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from math import prod",
+              "",
+              "def series(*parts): return prod(parts)",
+              "def parallel(a, n): return 1 - (1 - a) ** n",
+              "def minutes_down_per_month(a): return (1 - a) * 30 * 24 * 60",
+              "",
+              "before = series(0.9999, 0.995, 0.999, 0.999)",
+              "after = series(0.9999, parallel(0.995, 3), 0.9995, parallel(0.999, 2))",
+              "print(f\"{before:.4%} {minutes_down_per_month(before):.0f} min\")   # 99.2912% 306 min",
+              "print(f\"{after:.4%} {minutes_down_per_month(after):.1f} min\")     # 99.9399% 26.0 min"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "In parallel, redundancy multiplies the odds",
+      "body": [
+        "If **any one of n** replicas is enough, the system is down only when *all* are: **1 − (1 − a)ⁿ**. Three app servers at 99.5% → 1 − 0.005³ ≈ **99.99999%**.",
+        "The catch: that math assumes **independent** failures. Three servers in one availability zone, on one bad deploy, or sharing one config share their fate. Spread replicas across **zones**, roll out gradually, and use a Multi-AZ database (≈ 99.95%) with automatic failover."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "focus": [
+        "app",
+        "db"
+      ],
+      "nodeSub": {
+        "app": "×3 across 3 zones",
+        "db": "Multi-AZ 99.95%"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request",
+          "label": "any of 3"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "dr",
+          "kind": "handshake",
+          "label": "replication"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "99.9999%+",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "system": "99.84%",
+        "downtime": "≈ 69 min",
+        "target": "99.99%"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A dependency you don't control",
+      "body": [
+        "Even with perfect infrastructure, checkout calls a payment provider with a **99.9%** SLA — about **43 minutes** of outage a month that is entirely out of your hands.",
+        "As long as it's a hard dependency in series, checkout can never exceed 99.9%."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "warn": [
+        "pay"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "miss",
+          "label": "provider outage"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "caps you at 99.9%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "system": "≤ 99.9%",
+        "downtime": "≥ 43 min",
+        "target": "99.99%"
+      },
+      "quiz": {
+        "question": "How can checkout be more available than its payment provider?",
+        "options": [
+          {
+            "text": "Add a second provider with automatic failover, and degrade gracefully (save the order, ask to retry) instead of failing",
+            "correct": true,
+            "why": "Yes — two independent providers in parallel, and a fallback that keeps the order."
+          },
+          {
+            "text": "Negotiate a better SLA",
+            "why": "Helps on paper; outages still happen."
+          },
+          {
+            "text": "Retry the provider harder",
+            "why": "Retries don't help during a real outage."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Take it out of series",
+      "body": [
+        "**Two payment providers** with routing and failover: 1 − 0.001² ≈ 99.9999% for the payment step (if their outages are independent).",
+        "Move everything **non-essential off the critical path**: recommendations, emails, analytics, loyalty points run asynchronously or behind fallbacks, so their failures don't count against checkout. Recalculated: ≈ **99.94%** — and the remaining gap is the database and our own deploys."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "focus": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "2 providers, failover"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "request",
+          "label": "provider B (A down)"
+        }
+      ],
+      "metrics": {
+        "system": "≈ 99.94%",
+        "downtime": "≈ 26 min",
+        "target": "99.99%"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "SLIs, SLOs and the error budget",
+      "body": [
+        "**SLI** — what you measure: % of checkout requests that succeed within 1 s.  **SLO** — the internal target: 99.95% over 30 days.  **SLA** — the contract, set *looser* than the SLO, with penalties.",
+        "The **error budget** is 100% − SLO: 0.05% ≈ **21 minutes a month**. While budget remains, ship freely. When a bad release burns it, slow down: freeze risky changes and fix reliability. Alert on **burn rate** — how fast the budget is being spent — not on every blip."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "metrics": {
+        "system": "measured",
+        "downtime": "budget 21 min",
+        "target": "SLO 99.95%"
+      },
+      "code": {
+        "title": "An SLO with burn-rate alerts",
+        "note": "A 14.4× burn rate over 1 hour would exhaust a 30-day budget in about 2 days — page someone.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Prometheus: success-rate SLI and a fast-burn alert",
+              "groups:",
+              "  - name: checkout-slo",
+              "    rules:",
+              "      - record: checkout:error_ratio:rate1h",
+              "        expr: |",
+              "          sum(rate(http_requests_total{route=\"/checkout\", code=~\"5..\"}[1h]))",
+              "          /",
+              "          sum(rate(http_requests_total{route=\"/checkout\"}[1h]))",
+              "",
+              "      - alert: CheckoutErrorBudgetFastBurn",
+              "        # SLO 99.95% → budget 0.0005; burning 14.4× faster than allowed",
+              "        expr: checkout:error_ratio:rate1h > 14.4 * 0.0005",
+              "        for: 5m",
+              "        labels: { severity: page }",
+              "        annotations:",
+              "          summary: \"Checkout is burning its error budget 14× too fast\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "When a whole region fails: RTO and RPO",
+      "body": [
+        "**RTO** — how long until service is back. **RPO** — how much recent data you can afford to lose. Both are business decisions: what does an hour of downtime, or an hour of lost orders, cost?",
+        "Disaster-recovery tiers, cheapest first: **backup & restore** (RTO hours, RPO up to the last backup) → **pilot light** (data replicated, servers off) → **warm standby** (a scaled-down copy running, RTO minutes) → **active-active** (both regions serve traffic, RTO ≈ 0, RPO ≈ 0 for synchronously replicated data — and the most complex)."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "focus": [
+        "dr"
+      ],
+      "nodeSub": {
+        "dr": "warm standby · RPO < 1 min"
+      },
+      "flows": [
+        {
+          "from": "db",
+          "to": "dr",
+          "kind": "handshake",
+          "label": "async replication"
+        }
+      ],
+      "metrics": {
+        "system": "≈ 99.94%",
+        "downtime": "≈ 26 min",
+        "target": "RTO 15 min"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Fail less — or recover faster",
+      "body": [
+        "Availability = **MTBF / (MTBF + MTTR)** — mean time between failures over that plus mean time to recover. Halving recovery time is worth as much as halving failures, and is usually far cheaper.",
+        "So invest in **fast detection** (SLO alerts, not CPU graphs), **fast rollback** (one click, or automatic on bad canary metrics), **automatic failover**, feature flags to switch off a broken feature, and runbooks practised in game days. Most outages are caused by our own changes — progressive rollouts cut their blast radius."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "focus": [
+        "app"
+      ],
+      "metrics": {
+        "system": "≈ 99.95%+",
+        "downtime": "≈ 20 min",
+        "target": "99.95% SLO"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Know the budgets: 99.9% ≈ 44 min/month, 99.99% ≈ 4.4 min.  **Series** dependencies multiply (the chain is weaker than its weakest link); **parallel** replicas give 1 − (1 − a)ⁿ — only if failures are independent, so spread across zones and roll out gradually.",
+        "Take non-essential and third-party calls off the critical path or make them redundant.  Run on **SLOs and error budgets**; pick DR tiers from **RTO/RPO** and business cost; cut **MTTR** with detection, rollback and failover."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "system": "≈ 99.95%",
+        "downtime": "≈ 20 min",
+        "target": "SLA 99.9% · SLO 99.95%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Can this design meet 99.99%?”",
+      "body": [
+        "Do the arithmetic out loud, find the weakest links, and talk about what you'd change — and what you'd promise."
+      ],
+      "show": [
+        "users",
+        "lb",
+        "app",
+        "db",
+        "pay",
+        "dr"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pay",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "99.99% is about four minutes of downtime a month, so I'd first multiply the availability of everything on the critical path. Components in series multiply — one app server at 99.5%, a database at 99.9% and a payment API at 99.9% give roughly 99.3%, about five hours a month.",
+        "Then I'd remove single points of failure: several app instances across availability zones — parallel availability is 1 − (1 − a)ⁿ, as long as failures are independent — a Multi-AZ database with automatic failover, and redundant load balancers. Anything non-essential comes off the critical path, and a third-party dependency gets a second provider or a graceful fallback.",
+        "I'd define an SLO on user-facing success rate, run on an error budget with burn-rate alerts, and focus on recovery time: fast detection, automatic rollback and failover, and progressive rollouts, since most outages come from our own changes.",
+        "Finally, I'd only promise an SLA looser than what we measure — perhaps 99.9% contractually with a 99.95% internal SLO — until the data shows we can do better."
+      ]
+    }
+  ]
+}
