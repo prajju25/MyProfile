@@ -308,7 +308,10 @@
         {
           "id": "race-conditions",
           "title": "Add-to-Cart Race Conditions",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Atomic updates, unique constraints, conditional writes, distributed locks with fencing tokens, and UI races.",
+          "minutes": 13,
+          "level": "Intermediate"
         }
       ]
     },
