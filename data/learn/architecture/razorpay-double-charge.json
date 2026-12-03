@@ -1,0 +1,661 @@
+{
+  "id": "razorpay-double-charge",
+  "kind": "case",
+  "track": "architecture",
+  "module": "Real-World Problems",
+  "title": "Razorpay: Never Charge Twice",
+  "subtitle": "You're designing a payment gateway's charge flow. Merchants retry, banks time out, callbacks arrive twice, and phones lose signal mid-payment. The rule: every intent is charged at most once, and nobody is left not knowing.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "idempotency"
+  ],
+  "learn": [
+    {
+      "text": "Idempotent payment creation for merchants",
+      "step": 3
+    },
+    {
+      "text": "Ambiguous bank timeouts and the pending state",
+      "step": 5
+    },
+    {
+      "text": "Deduplicating bank callbacks and merchant webhooks",
+      "step": 7
+    },
+    {
+      "text": "Ledger and reconciliation as the final safety net",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "charges",
+      "label": "Charges per intent"
+    },
+    {
+      "id": "unknown",
+      "label": "Unknown outcomes"
+    },
+    {
+      "id": "notified",
+      "label": "Merchant notified"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "Customer",
+      "sub": "UPI / card",
+      "icon": "laptop",
+      "x": 110,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "merchant",
+      "label": "Merchant server",
+      "icon": "server",
+      "x": 110,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "gateway",
+      "label": "Payment gateway",
+      "sub": "API + state machine",
+      "icon": "shield",
+      "x": 430,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "bank",
+      "label": "Bank / UPI switch",
+      "icon": "idcard",
+      "x": 760,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "db",
+      "label": "Payments DB",
+      "sub": "keys · states · ledger",
+      "icon": "database",
+      "x": 760,
+      "y": 450,
+      "tone": "pink"
+    },
+    {
+      "id": "recon",
+      "label": "Reconciliation",
+      "sub": "settlement files",
+      "icon": "book",
+      "x": 900,
+      "y": 280,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "customer",
+      "to": "gateway"
+    },
+    {
+      "from": "merchant",
+      "to": "gateway"
+    },
+    {
+      "from": "gateway",
+      "to": "bank"
+    },
+    {
+      "from": "gateway",
+      "to": "db"
+    },
+    {
+      "from": "recon",
+      "to": "bank",
+      "optional": true
+    },
+    {
+      "from": "recon",
+      "to": "db",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "A gateway sits between **merchants** and **banks**: the merchant creates a payment, the customer authorises it (UPI PIN, card OTP), the bank debits, and the gateway tells the merchant. Peak load: **10,000 payments a second** during sales.",
+        "Requirements: a customer is **never debited twice** for one purchase, **no payment is lost**, and every payment reaches a **final state** that the merchant learns about — even when networks fail at the worst moment."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db",
+        "recon"
+      ],
+      "flows": [
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request",
+          "label": "create payment"
+        },
+        {
+          "from": "customer",
+          "to": "gateway",
+          "kind": "request",
+          "label": "authorise"
+        },
+        {
+          "from": "gateway",
+          "to": "bank",
+          "kind": "request",
+          "label": "debit"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "response",
+          "label": "webhook"
+        }
+      ],
+      "metrics": {
+        "charges": "—",
+        "unknown": "—",
+        "notified": "—"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Merchants retry",
+      "body": [
+        "A merchant's server calls `POST /payments`, waits 10 s, times out, and retries — a sensible thing for *their* reliability. But the first request had reached the gateway and was already sent to the bank.",
+        "Two payment records, two collect requests on the customer's UPI app; the customer approves both thinking the first failed."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank"
+      ],
+      "warn": [
+        "gateway"
+      ],
+      "flows": [
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request",
+          "label": "POST /payments"
+        },
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request",
+          "label": "retry after timeout"
+        },
+        {
+          "from": "gateway",
+          "to": "bank",
+          "kind": "miss",
+          "label": "2 debit requests"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "customer",
+          "text": "asked to pay twice",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "charges": "2",
+        "unknown": "—",
+        "notified": "—"
+      },
+      "quiz": {
+        "question": "How should the gateway's create-payment API handle merchant retries?",
+        "options": [
+          {
+            "text": "Require an idempotency key per merchant request and replay the original result for repeats",
+            "correct": true,
+            "why": "Yes — keys scoped per merchant, claimed atomically, with the stored response returned for duplicates."
+          },
+          {
+            "text": "Ask merchants not to retry",
+            "why": "Retries are correct behaviour on timeouts; the API must make them safe."
+          },
+          {
+            "text": "Reject requests with the same amount within a minute",
+            "why": "Two genuine ₹499 purchases a minute apart are common."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Idempotent creation, scoped per merchant",
+      "body": [
+        "Every `POST` carries an `Idempotency-Key` (or the merchant's own unique `order_id`). The gateway atomically claims `(merchant_id, key)` with a unique constraint; the first request proceeds, repeats get the **same payment object** back, and a reused key with a different amount is rejected.",
+        "Payments also get a unique **receipt / order reference** per merchant at the database level, so even a bug elsewhere can't create two payments for one order."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db"
+      ],
+      "focus": [
+        "gateway"
+      ],
+      "flows": [
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request",
+          "label": "key ord_8812"
+        },
+        {
+          "from": "gateway",
+          "to": "db",
+          "kind": "hit",
+          "label": "claimed once"
+        },
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request",
+          "label": "retry, same key"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "response",
+          "label": "same payment pay_31"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "UNIQUE (merchant, key)",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "charges": "1",
+        "unknown": "—",
+        "notified": "—"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The bank didn't answer",
+      "body": [
+        "The gateway sends the debit to the bank and waits 30 s. **No response.** The money may have left the customer's account — or not.",
+        "Marking it *failed* invites the customer to pay again (double debit if the first went through). Marking it *success* ships goods that may be unpaid. Retrying the debit blindly may debit twice."
+      ],
+      "show": [
+        "customer",
+        "gateway",
+        "bank",
+        "db"
+      ],
+      "warn": [
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "gateway",
+          "to": "bank",
+          "kind": "request",
+          "label": "debit ₹2,499"
+        },
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "miss",
+          "label": "… timeout"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "gateway",
+          "text": "success or failure?",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "charges": "?",
+        "unknown": "1",
+        "notified": "no"
+      },
+      "quiz": {
+        "question": "What's the right state for this payment right now?",
+        "options": [
+          {
+            "text": "Pending — not success, not failure — resolved later by asking the bank",
+            "correct": true,
+            "why": "Yes. An ambiguous result must be modelled explicitly and resolved from the source of truth."
+          },
+          {
+            "text": "Failed, so the customer can retry",
+            "why": "If the debit went through, a retry debits twice."
+          },
+          {
+            "text": "Success, to keep the customer happy",
+            "why": "Ships goods that may never be paid for."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A forward-only state machine with status checks",
+      "body": [
+        "Payments move only **forward**: `created → pending → captured | failed`, plus `captured → refunded`. A timeout leaves the payment `pending` and tells the customer *“we're confirming with your bank”*.",
+        "A resolver calls the bank's **status-inquiry API** with the same transaction reference — at 30 s, 2 min, 10 min, then hourly — until it gets a final answer. If success arrives after the order was abandoned, the gateway **auto-refunds** instead of leaving the customer out of pocket."
+      ],
+      "show": [
+        "customer",
+        "gateway",
+        "bank",
+        "db"
+      ],
+      "focus": [
+        "gateway"
+      ],
+      "nodeSub": {
+        "db": "pay_31: pending → captured"
+      },
+      "flows": [
+        {
+          "from": "gateway",
+          "to": "bank",
+          "kind": "handshake",
+          "label": "status inquiry (txn ref)"
+        },
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "response",
+          "label": "SUCCESS"
+        },
+        {
+          "from": "gateway",
+          "to": "db",
+          "kind": "request",
+          "label": "pending → captured"
+        }
+      ],
+      "metrics": {
+        "charges": "1",
+        "unknown": "0",
+        "notified": "pending"
+      },
+      "code": {
+        "title": "Transitions that can only move forward",
+        "note": "The `WHERE status = ...` guard makes each transition atomic and impossible to apply twice.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const SCHEDULE = [30, 120, 600, 3600];   // seconds between status inquiries",
+              "",
+              "async function resolvePending(p) {",
+              "  const res = await bank.statusInquiry(p.bank_txn_ref);     // ask the source of truth",
+              "  if (res.status === \"SUCCESS\") return transition(p.id, \"captured\", res);",
+              "  if (res.status === \"FAILURE\") return transition(p.id, \"failed\", res);",
+              "",
+              "  // Still unknown at the bank: check again later",
+              "  const wait = SCHEDULE[Math.min(p.attempts, SCHEDULE.length - 1)];",
+              "  await db.none(\"UPDATE payments SET attempts = attempts + 1, next_check_at = now() + $2 * interval '1 second' WHERE id = $1\",",
+              "    [p.id, wait]);",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Allowed transitions are enforced by the WHERE clause, not by hope",
+              "UPDATE payments",
+              "SET    status = 'captured', captured_at = now(), bank_ref = $2",
+              "WHERE  id = $1 AND status IN ('created', 'pending');      -- 0 rows → already final, do nothing",
+              "",
+              "UPDATE payments",
+              "SET    status = 'failed', failure_code = $2",
+              "WHERE  id = $1 AND status IN ('created', 'pending');",
+              "",
+              "-- Payments still unresolved, for the status-inquiry job",
+              "SELECT id, bank_txn_ref, attempts",
+              "FROM   payments",
+              "WHERE  status = 'pending' AND next_check_at <= now()",
+              "ORDER  BY next_check_at",
+              "LIMIT  500",
+              "FOR UPDATE SKIP LOCKED;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Callbacks and webhooks arrive twice",
+      "body": [
+        "The bank sends its success callback, doesn't get a fast enough HTTP 200, and **sends it again**. The gateway's webhook to the merchant also retries after a timeout.",
+        "The merchant's handler creates a shipment on every `payment.captured` webhook — **two parcels** go out for one payment."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db",
+        "recon"
+      ],
+      "warn": [
+        "merchant"
+      ],
+      "flows": [
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "request",
+          "label": "callback SUCCESS"
+        },
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "request",
+          "label": "callback SUCCESS (again)"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "miss",
+          "label": "webhook ×2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "merchant",
+          "text": "shipped twice",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "charges": "1",
+        "unknown": "0",
+        "notified": "2× (dupe)"
+      },
+      "quiz": {
+        "question": "Which change stops the duplicate shipment?",
+        "options": [
+          {
+            "text": "Guarded state transitions at the gateway, a unique event id on each webhook, and an idempotent merchant handler",
+            "correct": true,
+            "why": "Yes — dedupe at every hop, because every hop retries."
+          },
+          {
+            "text": "Ask the bank to send callbacks once",
+            "why": "At-least-once delivery is how reliable callbacks work."
+          },
+          {
+            "text": "Stop retrying webhooks",
+            "why": "Then a merchant outage means they never learn about payments."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Dedupe at every hop",
+      "body": [
+        "**Bank → gateway**: the callback runs the same guarded transition; the second one updates 0 rows and is acknowledged without side effects.  **Gateway → merchant**: each webhook carries a unique **event id** and an HMAC **signature**; retries reuse the same id.",
+        "**Merchant**: verifies the signature, records the event id in a processed table, and ships only on the first. Merchants can also fetch `GET /payments/:id` to confirm state rather than trusting any single message."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db",
+        "recon"
+      ],
+      "focus": [
+        "gateway"
+      ],
+      "flows": [
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "hit",
+          "label": "2nd callback → 0 rows changed"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "request",
+          "label": "evt_91 (signed)"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "hit",
+          "label": "evt_91 retry → already processed"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "merchant",
+          "text": "one shipment",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "charges": "1",
+        "unknown": "0",
+        "notified": "exactly once (effect)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Ledger and reconciliation: trust, but verify",
+      "body": [
+        "Every money movement is written to a **double-entry ledger** — each debit has a matching credit, so balances always sum to zero and history is append-only.",
+        "Each day the bank sends a **settlement file**. A reconciliation job matches every line to a ledger entry: captured-but-not-settled, settled-but-not-captured and amount mismatches go to an exceptions queue for automatic refunds or human review. Whatever slipped through every other layer is caught here."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db",
+        "recon"
+      ],
+      "focus": [
+        "recon"
+      ],
+      "flows": [
+        {
+          "from": "recon",
+          "to": "bank",
+          "kind": "request",
+          "label": "settlement file"
+        },
+        {
+          "from": "recon",
+          "to": "db",
+          "kind": "request",
+          "label": "match ledger"
+        },
+        {
+          "from": "recon",
+          "to": "db",
+          "kind": "miss",
+          "label": "2 exceptions → review"
+        }
+      ],
+      "metrics": {
+        "charges": "1",
+        "unknown": "0",
+        "notified": "yes"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a payment flow that never double-charges”",
+      "body": [
+        "Cover each hop where a retry can happen, the ambiguous timeout, and the final safety net."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "gateway",
+        "bank",
+        "db",
+        "recon"
+      ],
+      "flows": [
+        {
+          "from": "merchant",
+          "to": "gateway",
+          "kind": "request"
+        },
+        {
+          "from": "gateway",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "bank",
+          "to": "gateway",
+          "kind": "response"
+        },
+        {
+          "from": "gateway",
+          "to": "merchant",
+          "kind": "request"
+        },
+        {
+          "from": "recon",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Every hop retries, so every hop must be idempotent. Merchant requests carry an idempotency key, claimed atomically per merchant with a unique constraint; repeats get the original payment back.",
+        "Payments follow a forward-only state machine — created, pending, captured or failed — enforced with guarded updates like `WHERE status = 'pending'`. A bank timeout is not a failure: the payment stays pending and a resolver polls the bank's status-inquiry API with backoff; a late success on an abandoned order is refunded automatically.",
+        "Bank callbacks and our webhooks are at-least-once: the guarded transition makes duplicate callbacks harmless, and webhooks carry a unique event id and signature so merchants can process each once.",
+        "Underneath, a double-entry ledger records every movement and a daily reconciliation against bank settlement files catches anything the other layers missed."
+      ]
+    }
+  ]
+}

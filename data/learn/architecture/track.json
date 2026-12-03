@@ -497,10 +497,13 @@
       {
         "id": "razorpay-double-charge",
         "title": "Razorpay: Never Charge Twice",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "idempotency"
-        ]
+        ],
+        "summary": "Idempotent APIs, a forward-only payment state machine, ambiguous bank timeouts, deduplicated callbacks and reconciliation.",
+        "minutes": 13,
+        "level": "Advanced"
       },
       {
         "id": "uber-location",
