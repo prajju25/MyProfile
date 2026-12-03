@@ -25,7 +25,15 @@ const useTrackTitles = (track: Track | undefined) =>
     return titles;
   }, [track]);
 
-const LessonView = ({ lesson, track, index, titles }: { lesson: Lesson; track: string; index: number; titles: Record<string, string> }) => {
+type LessonViewProps = {
+  lesson: Lesson;
+  track: string;
+  trackData?: Track;
+  index: number;
+  titles: Record<string, string>;
+};
+
+const LessonView = ({ lesson, track, trackData, index, titles }: LessonViewProps) => {
   const navigate = useNavigate();
   const stageRef = useRef<StageHandle>(null);
   const [view, setView] = usePersistentState<StageView>("pk-learn-view", "3d", STAGE_VIEWS);
@@ -74,7 +82,7 @@ const LessonView = ({ lesson, track, index, titles }: { lesson: Lesson; track: s
 
   return (
     <div className={`container ll-lesson${fullOpen ? " has-full" : ""}`}>
-      <LessonHeader lesson={lesson} track={track} titles={titles} />
+      <LessonHeader lesson={lesson} track={track} trackData={trackData} titles={titles} index={index} onGo={go} />
       {fullOpen && <div className="ll-backdrop" aria-hidden="true" />}
 
       <div className="ll-grid">
@@ -130,7 +138,7 @@ const LessonPlayer = () => {
     return <ErrorState message="This lesson couldn't be loaded." />;
   }
   const index = Math.min(lesson.steps.length, Math.max(1, Number(step) || 1)) - 1;
-  return <LessonView lesson={lesson} track={track} index={index} titles={titles} />;
+  return <LessonView lesson={lesson} track={track} trackData={trackRes.data} index={index} titles={titles} />;
 };
 
 export default LessonPlayer;

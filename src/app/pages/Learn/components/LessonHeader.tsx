@@ -1,19 +1,23 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Lesson } from "../model/learnTypes";
+import { Lesson, Track } from "../model/learnTypes";
+import ContentsMenu from "./ContentsMenu";
 
 type Props = {
   lesson: Lesson;
   track: string;
+  trackData?: Track;
   titles: Record<string, string>;
+  index: number;
+  onGo: (index: number) => void;
 };
 
-/** Breadcrumbs, title, chips and the lesson ↔ case-file jump links. */
-const LessonHeader = ({ lesson, track, titles }: Props) => {
+/** Breadcrumbs, title, chips, the contents menu and the lesson ↔ case-file jump links. */
+const LessonHeader = ({ lesson, track, trackData, titles, index, onGo }: Props) => {
   const isCase = lesson.kind === "case";
   const backLesson = isCase ? lesson.lessonIds?.[0] : undefined;
   return (
-    <header className="ll-head" title={lesson.subtitle}>
+    <header className="ll-head">
       <div className="ll-head-main">
         <div className="ll-crumbs mono">
           <Link to="/learn">LEARN LAB</Link>
@@ -33,6 +37,7 @@ const LessonHeader = ({ lesson, track, titles }: Props) => {
           <span>{lesson.level}</span>
           <span>{lesson.steps.length} steps</span>
         </div>
+        <ContentsMenu lesson={lesson} track={track} trackData={trackData} index={index} onGo={onGo} />
         {lesson.caseId && (
           <Link className="ll-jump mono" to={`/learn/${track}/${lesson.caseId}`}>
             REAL-WORLD CASE ↗

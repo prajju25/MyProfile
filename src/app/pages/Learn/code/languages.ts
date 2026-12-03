@@ -27,7 +27,7 @@ const KEYWORDS: Record<Family, string> = {
 // Comment syntax: Java snippets may be application.yml, so they accept both.
 const COMMENT: Record<Family, string> = {
   js: String.raw`\/\/.*$`,
-  java: String.raw`\/\/.*$|^\s*#.*$`,
+  java: String.raw`\/\/.*$|(?:^|\s)#.*$`,
   python: String.raw`(?:^|\s)#.*$`,
   conf: String.raw`(?:^|\s)#.*$`,
 };
