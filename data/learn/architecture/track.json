@@ -392,7 +392,10 @@
         {
           "id": "serverless",
           "title": "Serverless & Cold Starts",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Functions-as-a-service, the execution-environment lifecycle, cold starts and how to shrink them, concurrency vs. databases, queues, limits and cost.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "observability",
