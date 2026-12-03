@@ -35,8 +35,10 @@
         {
           "id": "tls",
           "title": "How HTTPS Works",
-          "summary": "The TLS 1.3 handshake, certificates and what encryption protects.",
-          "status": "soon"
+          "summary": "Symmetric vs asymmetric keys, the TLS 1.3 handshake, certificates and HSTS.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "http-versions",
