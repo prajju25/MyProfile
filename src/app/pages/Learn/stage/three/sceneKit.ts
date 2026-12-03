@@ -8,8 +8,8 @@ import { disposeObject } from "./dispose";
 // Renderer, camera, lights, floor and orbit controls for the 3D stage.
 
 const VIEW_HEIGHT = 11;
-// Mostly from the front (so the left→right request path stays readable), tilted for depth.
-const CAMERA_HOME = new THREE.Vector3(4.5, 12, 14);
+// Straight from the front, slightly raised: the left→right request path reads like a diagram.
+const CAMERA_HOME = new THREE.Vector3(0, 6, 16);
 const TARGET = new THREE.Vector3(0, 0, 0.3);
 
 export type SceneKit = {
