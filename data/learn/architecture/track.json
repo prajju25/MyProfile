@@ -322,7 +322,10 @@
         {
           "id": "rate-limiting",
           "title": "Rate Limiting: 5 Algorithms",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Fixed window, sliding log, sliding counter, token bucket and leaky bucket — with Redis, headers and failure modes.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "bloom-filter",
