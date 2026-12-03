@@ -1,0 +1,897 @@
+{
+  "id": "stride",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "STRIDE Threat Modelling",
+  "subtitle": "A penetration test three weeks before launch finds an admin refund endpoint any user can call, and an internal service that trusts any caller. Find threats like these on the whiteboard instead: draw the data flows, mark trust boundaries and ask six questions of each element.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Data-flow diagrams and trust boundaries",
+      "step": 2
+    },
+    {
+      "text": "The six STRIDE questions",
+      "step": 3
+    },
+    {
+      "text": "Spoofing and tampering",
+      "step": 5
+    },
+    {
+      "text": "Repudiation and information disclosure",
+      "step": 6
+    },
+    {
+      "text": "Denial of service and elevation of privilege",
+      "step": 7
+    },
+    {
+      "text": "Prioritising and tracking threats",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "found",
+      "label": "Threats found"
+    },
+    {
+      "id": "open",
+      "label": "High-risk open"
+    },
+    {
+      "id": "when",
+      "label": "Found at"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "Customer browser",
+      "sub": "untrusted",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "attacker",
+      "label": "Attacker",
+      "icon": "user",
+      "x": 330,
+      "y": 90,
+      "tone": "red"
+    },
+    {
+      "id": "gw",
+      "label": "API gateway",
+      "sub": "auth · rate limits",
+      "icon": "shield",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "pay",
+      "label": "Payment service",
+      "icon": "server",
+      "x": 570,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Payments DB",
+      "icon": "database",
+      "x": 620,
+      "y": 460,
+      "tone": "amber"
+    },
+    {
+      "id": "bank",
+      "label": "Bank API",
+      "sub": "external",
+      "icon": "globe",
+      "x": 850,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "audit",
+      "label": "Audit log",
+      "sub": "append-only",
+      "icon": "book",
+      "x": 860,
+      "y": 460,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "gw"
+    },
+    {
+      "from": "gw",
+      "to": "pay"
+    },
+    {
+      "from": "pay",
+      "to": "db"
+    },
+    {
+      "from": "pay",
+      "to": "bank"
+    },
+    {
+      "from": "pay",
+      "to": "audit"
+    },
+    {
+      "from": "attacker",
+      "to": "gw",
+      "optional": true
+    },
+    {
+      "from": "attacker",
+      "to": "pay",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Found three weeks before launch",
+      "body": [
+        "A new payments service is feature-complete. The external penetration test finds: the `/admin/refunds` endpoint only checks that the caller is *logged in*; the payment service accepts any request from inside the network without authentication; and error pages print SQL and stack traces.",
+        "Each fix touches the design, not just a line of code. Launch slips by six weeks."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "db",
+        "bank"
+      ],
+      "warn": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "trusts any internal caller"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "miss",
+          "label": "any user → refunds"
+        },
+        {
+          "from": "attacker",
+          "to": "pay",
+          "kind": "miss",
+          "label": "bypasses gateway"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "3 critical findings",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "found": "3 (by pen test)",
+        "open": "3",
+        "when": "3 weeks to launch"
+      },
+      "quiz": {
+        "question": "How could these have been found much earlier?",
+        "options": [
+          {
+            "text": "Systematically review the design for threats before building it — map where data flows and ask what could go wrong at each step",
+            "correct": true,
+            "why": "Yes — threat modelling: cheap on a whiteboard, expensive after the code exists."
+          },
+          {
+            "text": "Run the penetration test earlier",
+            "why": "Helps, but a pen test needs a running system and samples; it doesn't replace design review."
+          },
+          {
+            "text": "Add a web application firewall",
+            "why": "A WAF can't know that refunds need a special role."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Draw the data flows and trust boundaries",
+      "body": [
+        "Start with a **data-flow diagram**: **external entities** (browser, bank), **processes** (gateway, payment service), **data stores** (database, audit log) and the **flows** between them, labelled with what they carry.",
+        "Then draw **trust boundaries** — wherever data crosses from a less-trusted zone to a more-trusted one: internet → gateway, gateway → internal services, service → third-party API. Most threats cluster at those crossings. An hour with the people who build and run the system is enough to start."
+      ],
+      "show": [
+        "user",
+        "gw",
+        "pay",
+        "db",
+        "bank",
+        "audit"
+      ],
+      "focus": [
+        "gw",
+        "bank"
+      ],
+      "nodeSub": {
+        "gw": "boundary: internet → internal",
+        "bank": "boundary: us → third party"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request",
+          "label": "card token, amount"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request",
+          "label": "user id, order"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request",
+          "label": "authorisation"
+        },
+        {
+          "from": "pay",
+          "to": "db",
+          "kind": "request",
+          "label": "payment rows"
+        },
+        {
+          "from": "pay",
+          "to": "audit",
+          "kind": "request",
+          "label": "who did what"
+        }
+      ],
+      "metrics": {
+        "found": "—",
+        "open": "—",
+        "when": "design"
+      },
+      "code": {
+        "title": "The model as a reviewable file",
+        "note": "Tools like OWASP Threat Dragon or pytm work too; what matters is that the model lives with the code and changes with it.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# docs/security/threat-model.yaml",
+              "system: payments",
+              "elements:",
+              "  - { id: browser,  type: external_entity, trust: untrusted }",
+              "  - { id: gateway,  type: process,  trust: dmz }",
+              "  - { id: payments, type: process,  trust: internal }",
+              "  - { id: db,       type: data_store, trust: internal, data: [payment, pii] }",
+              "  - { id: bank,     type: external_entity, trust: partner }",
+              "  - { id: audit,    type: data_store, trust: internal, properties: [append_only] }",
+              "flows:",
+              "  - { from: browser,  to: gateway,  carries: \"card token, cart id\",  crosses: internet->dmz }",
+              "  - { from: gateway,  to: payments, carries: \"user id, cart id\",     crosses: dmz->internal }",
+              "  - { from: payments, to: bank,     carries: \"authorisation request\", crosses: internal->partner }",
+              "  - { from: bank,     to: payments, carries: \"webhook: payment result\", crosses: partner->internal }",
+              "  - { from: payments, to: db,       carries: \"payment records\" }",
+              "  - { from: payments, to: audit,    carries: \"actor, action, subject\" }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Six questions for every element",
+      "body": [
+        "**STRIDE** names six threat types, each breaking one security property. **S**poofing — pretending to be someone else (authentication). **T**ampering — changing data in transit or at rest (integrity). **R**epudiation — denying an action, with no proof either way (non-repudiation).",
+        "**I**nformation disclosure — exposing data to the wrong party (confidentiality). **D**enial of service — making it unavailable (availability). **E**levation of privilege — doing more than you're allowed (authorisation). Walk each element and flow, especially those crossing boundaries, and ask all six."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "db",
+        "bank",
+        "audit"
+      ],
+      "focus": [
+        "attacker"
+      ],
+      "nodeSub": {
+        "attacker": "S · T · R · I · D · E"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "request",
+          "label": "spoof? tamper? flood?"
+        },
+        {
+          "from": "attacker",
+          "to": "pay",
+          "kind": "request",
+          "label": "bypass the gateway?"
+        }
+      ],
+      "metrics": {
+        "found": "—",
+        "open": "—",
+        "when": "design"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Walk a flow: browser → gateway",
+      "body": [
+        "The checkout page sends `POST /payments {cartId, amount: 10000, currency: \"INR\"}`. The service charges whatever `amount` says.",
+        "Using the browser's developer tools, an attacker changes `amount` to `1` and pays ₹1 for a ₹10,000 cart."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "bank"
+      ],
+      "warn": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "trusts client amount"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "miss",
+          "label": "amount: 1"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request",
+          "label": "charge ₹1"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "₹9,999 lost per order",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "found": "1",
+        "open": "1",
+        "when": "design review"
+      },
+      "quiz": {
+        "question": "Which STRIDE category is this, and what's the fix?",
+        "options": [
+          {
+            "text": "Tampering — the server must compute the amount itself from the cart and prices it trusts, never take it from the client",
+            "correct": true,
+            "why": "Yes — anything that crosses a trust boundary from the client is attacker-controlled."
+          },
+          {
+            "text": "Spoofing — require MFA at checkout",
+            "why": "The attacker is the real customer; identity isn't the problem."
+          },
+          {
+            "text": "Denial of service — add rate limiting",
+            "why": "One request is enough to exploit it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Spoofing and tampering",
+      "body": [
+        "**Spoofing**: authenticate every caller at every boundary — users with OIDC and MFA for sensitive actions, short-lived tokens; **services with mTLS** or signed workload tokens, so the payment service rejects anything that didn't come through the gateway. Verify **webhook signatures** from the bank.",
+        "**Tampering**: TLS for data in transit; **server-side** computation of anything that matters (prices, amounts, roles); signed or MACed messages across untrusted hops; integrity constraints and restricted write access for data at rest."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "bank"
+      ],
+      "focus": [
+        "gw",
+        "pay"
+      ],
+      "nodeSub": {
+        "gw": "OIDC · mTLS to services",
+        "pay": "amount from cart · verifies webhooks"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request",
+          "label": "cartId only"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request",
+          "label": "mTLS"
+        },
+        {
+          "from": "attacker",
+          "to": "pay",
+          "kind": "miss",
+          "label": "no client cert → rejected"
+        },
+        {
+          "from": "bank",
+          "to": "pay",
+          "kind": "response",
+          "label": "signed webhook"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "S, T mitigated",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "found": "6",
+        "open": "4",
+        "when": "design review"
+      },
+      "code": {
+        "title": "Never trust the client's amount; verify the bank's signature",
+        "note": "Use a constant-time comparison for signatures, and reject old timestamps so a captured webhook can't be replayed.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import crypto from \"node:crypto\";",
+              "import express from \"express\";",
+              "",
+              "// Tampering: the client sends only the cart id; the server prices it",
+              "app.post(\"/payments\", authenticate, async (req, res) => {",
+              "  const cart = await carts.findOwned(req.body.cartId, req.user.sub);   // must belong to the caller",
+              "  if (!cart) return res.status(404).end();",
+              "  const amount = pricing.total(cart);                                 // server-side prices and discounts",
+              "  res.status(201).json(await payments.create({ cartId: cart.id, amount, currency: cart.currency }));",
+              "});",
+              "",
+              "// Spoofing + tampering: only accept webhooks signed by the bank",
+              "app.post(\"/webhooks/bank\", express.raw({ type: \"application/json\" }), (req, res) => {",
+              "  const ts = Number(req.get(\"X-Timestamp\"));",
+              "  const sig = Buffer.from(req.get(\"X-Signature\") ?? \"\", \"hex\");",
+              "  const expected = crypto.createHmac(\"sha256\", process.env.BANK_WEBHOOK_SECRET)",
+              "    .update(`${ts}.${req.body}`).digest();",
+              "",
+              "  const fresh = Math.abs(Date.now() / 1000 - ts) < 300;              // 5-minute replay window",
+              "  if (!fresh || sig.length !== expected.length || !crypto.timingSafeEqual(sig, expected)) {",
+              "    return res.status(401).end();",
+              "  }",
+              "  handleBankEvent(JSON.parse(req.body));",
+              "  res.status(204).end();",
+              "});"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Spoofing between services: only the gateway's identity may call payments (Istio)",
+              "apiVersion: security.istio.io/v1",
+              "kind: PeerAuthentication",
+              "metadata: { name: payments-mtls, namespace: payments }",
+              "spec:",
+              "  mtls: { mode: STRICT }                    # plain-text callers are rejected",
+              "---",
+              "apiVersion: security.istio.io/v1",
+              "kind: AuthorizationPolicy",
+              "metadata: { name: payments-callers, namespace: payments }",
+              "spec:",
+              "  selector: { matchLabels: { app: payments } }",
+              "  action: ALLOW",
+              "  rules:",
+              "    - from:",
+              "        - source: { principals: [\"cluster.local/ns/edge/sa/api-gateway\"] }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Repudiation and information disclosure",
+      "body": [
+        "**Repudiation**: when a merchant says *“I never issued that refund”*, you need evidence. Write an **append-only audit log** of security-relevant actions — actor, action, subject, time, source IP, trace ID — that the application can insert into but not change; hash-chain entries or ship them to write-once storage.",
+        "**Information disclosure**: generic error responses (details go to logs with a correlation ID), encryption in transit and at rest, least-privilege data access, and redaction of tokens, card data and personal data in logs. Return 404 rather than 403 for other users' objects so IDs can't be probed."
+      ],
+      "show": [
+        "user",
+        "gw",
+        "pay",
+        "db",
+        "audit"
+      ],
+      "focus": [
+        "audit",
+        "pay"
+      ],
+      "nodeSub": {
+        "audit": "insert-only · hash-chained",
+        "pay": "generic errors · redacted logs"
+      },
+      "flows": [
+        {
+          "from": "pay",
+          "to": "audit",
+          "kind": "request",
+          "label": "refund issued by m_42"
+        },
+        {
+          "from": "pay",
+          "to": "gw",
+          "kind": "response",
+          "label": "500 · ref 7f3a"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "audit",
+          "text": "R, I mitigated",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "found": "9",
+        "open": "2",
+        "when": "design review"
+      },
+      "code": {
+        "title": "An audit log the app can't rewrite, and errors that don't leak",
+        "note": "Separate database roles make the guarantee structural: even a compromised app can only append.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Last error handler: full detail to logs, nothing internal to the client",
+              "app.use((err, req, res, _next) => {",
+              "  const ref = req.traceId ?? crypto.randomUUID();",
+              "  log.error({ err, ref, route: req.route?.path }, \"unhandled error\");   // stack + SQL stay server-side",
+              "  res.status(err.status ?? 500).json({",
+              "    error: err.expose ? err.message : \"Something went wrong\",",
+              "    reference: ref,                                                     // support can find the log line",
+              "  });",
+              "});"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE audit_log (",
+              "  id          bigserial PRIMARY KEY,",
+              "  at          timestamptz NOT NULL DEFAULT now(),",
+              "  actor       text NOT NULL,            -- user or service identity",
+              "  action      text NOT NULL,            -- e.g. 'refund.issue'",
+              "  subject     text NOT NULL,            -- e.g. 'payment:pay_81F2'",
+              "  source_ip   inet,",
+              "  trace_id    text,",
+              "  details     jsonb NOT NULL DEFAULT '{}',",
+              "  prev_hash   bytea,",
+              "  hash        bytea NOT NULL            -- sha256(prev_hash || row) computed on insert",
+              ");",
+              "",
+              "-- The application role may append and read, never change history",
+              "REVOKE ALL ON audit_log FROM payments_app;",
+              "GRANT INSERT, SELECT ON audit_log TO payments_app;",
+              "GRANT USAGE ON SEQUENCE audit_log_id_seq TO payments_app;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Denial of service and elevation of privilege",
+      "body": [
+        "**Denial of service**: rate limits per user and IP at the edge, request-size limits, timeouts and circuit breakers on the bank call so a slow partner can't exhaust threads, and autoscaling with hard caps. Expensive operations (exports, reports) go to queues.",
+        "**Elevation of privilege**: **deny by default**; check authorisation on *every* endpoint and on *every object* (does this payment belong to this merchant?); separate admin roles with fine-grained permissions like `payments:refund`; and write tests that assert **403** for the wrong role."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "bank"
+      ],
+      "focus": [
+        "gw",
+        "pay"
+      ],
+      "nodeSub": {
+        "gw": "10 req/s per user · 64 KB bodies",
+        "pay": "deny by default · object checks"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "miss",
+          "label": "429 Too Many Requests"
+        },
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "miss",
+          "label": "403 refunds need payments:refund"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request",
+          "label": "2 s timeout + breaker"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "D, E mitigated",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "found": "12",
+        "open": "0",
+        "when": "design review"
+      },
+      "code": {
+        "title": "Limits at the edge, permissions in the service",
+        "note": "Object-level checks (BOLA) are the most common API vulnerability: authorise the specific record, not just the route.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const requirePermission = (perm) => (req, res, next) =>",
+              "  req.user.permissions.includes(perm) ? next() : res.status(403).json({ error: \"forbidden\" });",
+              "",
+              "// Route-level: only refund operators",
+              "app.post(\"/admin/refunds\", authenticate, requirePermission(\"payments:refund\"), issueRefund);",
+              "",
+              "// Object-level: the payment must belong to the caller's merchant account",
+              "app.get(\"/payments/:id\", authenticate, async (req, res) => {",
+              "  const payment = await payments.find(req.params.id);",
+              "  if (!payment || payment.merchantId !== req.user.merchantId) return res.status(404).end();",
+              "  res.json(payment);",
+              "});",
+              "",
+              "// The test that would have caught the pen-test finding",
+              "test(\"a regular merchant user cannot issue refunds\", async () => {",
+              "  await request(app).post(\"/admin/refunds\").set(authAs(\"merchant-user\"))",
+              "    .send({ paymentId: \"pay_1\", amount: 100 }).expect(403);",
+              "});"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "limit_req_zone $binary_remote_addr zone=payments_ip:10m rate=10r/s;",
+              "",
+              "server {",
+              "    location /api/payments {",
+              "        limit_req zone=payments_ip burst=20 nodelay;   # default rejection is 503 …",
+              "        limit_req_status 429;                         # … so return 429 instead",
+              "        client_max_body_size 64k;                     # no huge payloads",
+              "        proxy_read_timeout 10s;",
+              "        proxy_pass http://payments;",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Prioritise, decide, keep it alive",
+      "body": [
+        "Score each threat by **likelihood × impact** (or a scheme like DREAD or CVSS) and decide: **mitigate** (most), **accept** (documented, with an owner), **transfer** (e.g. card data to a PCI-compliant provider) or **avoid** (drop the feature). High risks block launch; the rest become tracked tickets.",
+        "Re-run the model when the design changes — a new integration, a new data store, a new trust boundary — and make *“threat model updated”* part of the definition of done for such changes."
+      ],
+      "show": [
+        "user",
+        "gw",
+        "pay",
+        "db",
+        "bank",
+        "audit"
+      ],
+      "focus": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "12 threats: 9 mitigated · 2 accepted · 1 transferred"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "audit",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "found": "12",
+        "open": "0 high",
+        "when": "design review"
+      },
+      "code": {
+        "title": "A threat register entry",
+        "note": "Each threat links to its mitigation ticket and to the test or control that proves it.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "threats:",
+              "  - id: T-04",
+              "    element: browser->gateway",
+              "    stride: Tampering",
+              "    description: \"Client can change the payment amount\"",
+              "    likelihood: high",
+              "    impact: high",
+              "    decision: mitigate",
+              "    mitigation: \"Server computes amount from cart (PAY-212)\"",
+              "    verified_by: \"test: payments.amount-is-server-side\"",
+              "  - id: T-09",
+              "    element: payments->bank",
+              "    stride: DenialOfService",
+              "    description: \"Slow bank API exhausts worker threads\"",
+              "    likelihood: medium",
+              "    impact: high",
+              "    decision: mitigate",
+              "    mitigation: \"2 s timeout + circuit breaker + bulkhead (PAY-219)\"",
+              "  - id: T-11",
+              "    element: db",
+              "    stride: InformationDisclosure",
+              "    description: \"Card numbers stored in our database\"",
+              "    decision: transfer",
+              "    mitigation: \"Tokenise with PCI-compliant provider; we store tokens only\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Threat-model at **design time**: draw the **data-flow diagram**, mark **trust boundaries**, and ask the six **STRIDE** questions of each element and flow — Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege.",
+        "Typical mitigations: authentication and mTLS; server-side computation, TLS and signatures; append-only audit logs; generic errors, encryption and redaction; rate and size limits, timeouts and breakers; deny-by-default and object-level authorisation with 403 tests.  **Prioritise**, decide, track, and revisit when the design changes."
+      ],
+      "show": [
+        "user",
+        "gw",
+        "pay",
+        "db",
+        "bank",
+        "audit"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "audit",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "found": "12",
+        "open": "0 high",
+        "when": "design review"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you make security part of the design?”",
+      "body": [
+        "Describe a repeatable process, give concrete threats and mitigations, and show how it stays current."
+      ],
+      "show": [
+        "user",
+        "attacker",
+        "gw",
+        "pay",
+        "db",
+        "bank",
+        "audit"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "pay",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "attacker",
+          "to": "gw",
+          "kind": "miss"
+        }
+      ],
+      "answer": [
+        "I run a threat-modelling session early, with the engineers who'll build and run the system. We draw a data-flow diagram — external entities, processes, data stores, flows — and mark trust boundaries such as internet to gateway, gateway to internal services, and our services to third parties.",
+        "Then we walk each element and flow with STRIDE. For a payment service, that finds things like: service-to-service spoofing, fixed with mTLS and an authorisation policy so only the gateway can call payments; the client tampering with the amount, fixed by pricing on the server; refunds that can't be attributed, fixed with an append-only audit log; stack traces leaking, fixed with generic errors; a slow bank API exhausting threads, fixed with timeouts and a circuit breaker; and any user calling admin refunds, fixed with deny-by-default permissions, object-level checks and tests asserting 403.",
+        "We score threats by likelihood and impact and decide to mitigate, accept, transfer or avoid each one. High risks block launch; everything else becomes a ticket with an owner, and accepted risks are documented.",
+        "The model lives in the repo next to the code, and updating it is part of the definition of done for changes that add data stores, integrations or trust boundaries. Pen tests then verify the design rather than discover it."
+      ]
+    }
+  ]
+}

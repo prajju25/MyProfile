@@ -446,7 +446,10 @@
         {
           "id": "stride",
           "title": "STRIDE Threat Modelling",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Data-flow diagrams and trust boundaries, the six STRIDE categories and their mitigations, prioritising threats, and keeping the model alive.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "event-sourcing",
