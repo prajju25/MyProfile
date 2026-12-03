@@ -145,7 +145,10 @@
         {
           "id": "frontend-perf",
           "title": "Frontend Performance",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Code splitting, debouncing, virtualisation, memoisation, transitions and Web Workers.",
+          "minutes": 14,
+          "level": "Intermediate"
         }
       ]
     },
