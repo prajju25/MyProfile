@@ -128,7 +128,11 @@
         {
           "id": "cdn-headers",
           "title": "CDN Cache Headers",
-          "status": "soon"
+          "status": "ready",
+          "summary": "max-age vs s-maxage, immutable assets, revalidation, stale-while-revalidate and never caching private data.",
+          "minutes": 12,
+          "level": "Intermediate",
+          "caseId": "flipkart-sale"
         },
         {
           "id": "rendering",
