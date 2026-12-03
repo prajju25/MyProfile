@@ -338,7 +338,10 @@
         {
           "id": "load-balancing",
           "title": "Load-Balancing Algorithms",
-          "status": "soon"
+          "status": "ready",
+          "summary": "L4 vs L7, round robin to least connections and power-of-two choices, health checks, stickiness and draining.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "websockets-scale",
