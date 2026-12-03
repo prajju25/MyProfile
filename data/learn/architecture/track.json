@@ -7,120 +7,372 @@
       "id": "foundations",
       "title": "Foundations: Networking & the Web",
       "lessons": [
-        { "id": "request-journey", "title": "The Request Journey", "summary": "Follow one request from the browser to the database and back — and make it almost 100× faster.", "minutes": 12, "level": "Beginner", "status": "ready", "caseId": "swiggy-dinner-rush" },
-        { "id": "dns", "title": "DNS Resolution", "summary": "Root, TLD and authoritative servers — and why caching makes it vanish.", "status": "soon" },
-        { "id": "tcp-udp", "title": "TCP vs UDP & the Network Layers", "summary": "OSI vs TCP/IP, and when to pick each transport.", "status": "soon" },
-        { "id": "tls", "title": "How HTTPS Works", "summary": "The TLS 1.3 handshake, certificates and what encryption protects.", "status": "soon" },
-        { "id": "http-versions", "title": "HTTP/1.1 → HTTP/2 → HTTP/3", "summary": "Head-of-line blocking and how each version fixed it.", "status": "soon" },
-        { "id": "packets", "title": "How a Packet Finds Its Way", "summary": "IP, MAC, NAT and routers vs switches.", "status": "soon" },
-        { "id": "vpc", "title": "VPC, Subnets & Firewalls", "summary": "CIDR, public vs private subnets, security groups vs NACLs.", "status": "soon" }
+        {
+          "id": "request-journey",
+          "title": "The Request Journey",
+          "summary": "Follow one request from the browser to the database and back — and make it almost 100× faster.",
+          "minutes": 12,
+          "level": "Beginner",
+          "status": "ready",
+          "caseId": "swiggy-dinner-rush"
+        },
+        {
+          "id": "dns",
+          "title": "DNS Resolution",
+          "summary": "Root, TLD and authoritative servers — and why caching makes it vanish.",
+          "status": "ready",
+          "minutes": 10,
+          "level": "Beginner"
+        },
+        {
+          "id": "tcp-udp",
+          "title": "TCP vs UDP & the Network Layers",
+          "summary": "OSI vs TCP/IP, and when to pick each transport.",
+          "status": "soon"
+        },
+        {
+          "id": "tls",
+          "title": "How HTTPS Works",
+          "summary": "The TLS 1.3 handshake, certificates and what encryption protects.",
+          "status": "soon"
+        },
+        {
+          "id": "http-versions",
+          "title": "HTTP/1.1 → HTTP/2 → HTTP/3",
+          "summary": "Head-of-line blocking and how each version fixed it.",
+          "status": "soon"
+        },
+        {
+          "id": "packets",
+          "title": "How a Packet Finds Its Way",
+          "summary": "IP, MAC, NAT and routers vs switches.",
+          "status": "soon"
+        },
+        {
+          "id": "vpc",
+          "title": "VPC, Subnets & Firewalls",
+          "summary": "CIDR, public vs private subnets, security groups vs NACLs.",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "apis",
       "title": "APIs & Communication",
       "lessons": [
-        { "id": "api-styles", "title": "REST vs GraphQL vs gRPC vs WebSocket", "status": "soon" },
-        { "id": "bff-gateway", "title": "BFF & API Gateway", "status": "soon" },
-        { "id": "pagination", "title": "Cursor vs Offset Pagination", "status": "soon" },
-        { "id": "webhooks", "title": "Reliable Webhooks", "status": "soon" }
+        {
+          "id": "api-styles",
+          "title": "REST vs GraphQL vs gRPC vs WebSocket",
+          "status": "soon"
+        },
+        {
+          "id": "bff-gateway",
+          "title": "BFF & API Gateway",
+          "status": "soon"
+        },
+        {
+          "id": "pagination",
+          "title": "Cursor vs Offset Pagination",
+          "status": "soon"
+        },
+        {
+          "id": "webhooks",
+          "title": "Reliable Webhooks",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "caching",
       "title": "Caching & Performance",
       "lessons": [
-        { "id": "cache-aside", "title": "Cache-Aside & Invalidation", "status": "soon" },
-        { "id": "eviction", "title": "Eviction: LRU vs LFU", "status": "soon" },
-        { "id": "cdn-headers", "title": "CDN Cache Headers", "status": "soon" },
-        { "id": "rendering", "title": "SSR, SSG, ISR & CSR", "status": "soon" },
-        { "id": "frontend-perf", "title": "Frontend Performance", "status": "soon" }
+        {
+          "id": "cache-aside",
+          "title": "Cache-Aside & Invalidation",
+          "status": "soon"
+        },
+        {
+          "id": "eviction",
+          "title": "Eviction: LRU vs LFU",
+          "status": "soon"
+        },
+        {
+          "id": "cdn-headers",
+          "title": "CDN Cache Headers",
+          "status": "soon"
+        },
+        {
+          "id": "rendering",
+          "title": "SSR, SSG, ISR & CSR",
+          "status": "soon"
+        },
+        {
+          "id": "frontend-perf",
+          "title": "Frontend Performance",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "data",
       "title": "Data & Databases",
       "lessons": [
-        { "id": "indexing", "title": "Indexing", "status": "soon" },
-        { "id": "isolation", "title": "Isolation Levels", "status": "soon" },
-        { "id": "deadlocks", "title": "Deadlocks", "status": "soon" },
-        { "id": "migrations", "title": "Zero-Downtime Migrations", "status": "soon" },
-        { "id": "db-scaling", "title": "Read Replicas vs Partitioning vs Sharding", "status": "soon" },
-        { "id": "consistent-hashing", "title": "Consistent Hashing", "status": "soon" },
-        { "id": "nosql", "title": "Choosing NoSQL", "status": "soon" }
+        {
+          "id": "indexing",
+          "title": "Indexing",
+          "status": "soon"
+        },
+        {
+          "id": "isolation",
+          "title": "Isolation Levels",
+          "status": "soon"
+        },
+        {
+          "id": "deadlocks",
+          "title": "Deadlocks",
+          "status": "soon"
+        },
+        {
+          "id": "migrations",
+          "title": "Zero-Downtime Migrations",
+          "status": "soon"
+        },
+        {
+          "id": "db-scaling",
+          "title": "Read Replicas vs Partitioning vs Sharding",
+          "status": "soon"
+        },
+        {
+          "id": "consistent-hashing",
+          "title": "Consistent Hashing",
+          "status": "soon"
+        },
+        {
+          "id": "nosql",
+          "title": "Choosing NoSQL",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "security",
       "title": "Security",
       "lessons": [
-        { "id": "jwt", "title": "JWT Invalidation & Token Versioning", "status": "soon" },
-        { "id": "refresh-rotation", "title": "Refresh-Token Rotation", "status": "soon" },
-        { "id": "oauth2", "title": "OAuth2 Flows", "status": "soon" },
-        { "id": "cors", "title": "CORS Preflight", "status": "soon" },
-        { "id": "mtls", "title": "mTLS & Zero Trust", "status": "soon" },
-        { "id": "defence-in-depth", "title": "Defence in Depth & DDoS", "status": "soon" }
+        {
+          "id": "jwt",
+          "title": "JWT Invalidation & Token Versioning",
+          "status": "soon"
+        },
+        {
+          "id": "refresh-rotation",
+          "title": "Refresh-Token Rotation",
+          "status": "soon"
+        },
+        {
+          "id": "oauth2",
+          "title": "OAuth2 Flows",
+          "status": "soon"
+        },
+        {
+          "id": "cors",
+          "title": "CORS Preflight",
+          "status": "soon"
+        },
+        {
+          "id": "mtls",
+          "title": "mTLS & Zero Trust",
+          "status": "soon"
+        },
+        {
+          "id": "defence-in-depth",
+          "title": "Defence in Depth & DDoS",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "distributed",
       "title": "Distributed Systems",
       "lessons": [
-        { "id": "saga", "title": "Saga: Choreography vs Orchestration", "status": "soon" },
-        { "id": "outbox", "title": "The Outbox Pattern", "status": "soon" },
-        { "id": "circuit-breaker", "title": "Circuit Breaker & Retry", "status": "soon" },
-        { "id": "idempotency", "title": "Payment Idempotency", "status": "soon" },
-        { "id": "race-conditions", "title": "Add-to-Cart Race Conditions", "status": "soon" }
+        {
+          "id": "saga",
+          "title": "Saga: Choreography vs Orchestration",
+          "status": "soon"
+        },
+        {
+          "id": "outbox",
+          "title": "The Outbox Pattern",
+          "status": "soon"
+        },
+        {
+          "id": "circuit-breaker",
+          "title": "Circuit Breaker & Retry",
+          "status": "soon"
+        },
+        {
+          "id": "idempotency",
+          "title": "Payment Idempotency",
+          "status": "soon"
+        },
+        {
+          "id": "race-conditions",
+          "title": "Add-to-Cart Race Conditions",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "scalability",
       "title": "Scalability & Reliability",
       "lessons": [
-        { "id": "rate-limiting", "title": "Rate Limiting: 5 Algorithms", "status": "soon" },
-        { "id": "bloom-filter", "title": "Bloom Filters", "status": "soon" },
-        { "id": "load-balancing", "title": "Load-Balancing Algorithms", "status": "soon" },
-        { "id": "websockets-scale", "title": "WebSockets at Scale", "status": "soon" },
-        { "id": "availability", "title": "Availability Math: the 9s", "status": "soon" }
+        {
+          "id": "rate-limiting",
+          "title": "Rate Limiting: 5 Algorithms",
+          "status": "soon"
+        },
+        {
+          "id": "bloom-filter",
+          "title": "Bloom Filters",
+          "status": "soon"
+        },
+        {
+          "id": "load-balancing",
+          "title": "Load-Balancing Algorithms",
+          "status": "soon"
+        },
+        {
+          "id": "websockets-scale",
+          "title": "WebSockets at Scale",
+          "status": "soon"
+        },
+        {
+          "id": "availability",
+          "title": "Availability Math: the 9s",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "infra",
       "title": "Infrastructure & Ops",
       "lessons": [
-        { "id": "cicd", "title": "CI/CD", "status": "soon" },
-        { "id": "kubernetes", "title": "Docker → Kubernetes & Autoscaling", "status": "soon" },
-        { "id": "event-loop", "title": "Event Loop vs Thread-per-Request", "status": "soon" },
-        { "id": "serverless", "title": "Serverless & Cold Starts", "status": "soon" },
-        { "id": "observability", "title": "Observability", "status": "soon" }
+        {
+          "id": "cicd",
+          "title": "CI/CD",
+          "status": "soon"
+        },
+        {
+          "id": "kubernetes",
+          "title": "Docker → Kubernetes & Autoscaling",
+          "status": "soon"
+        },
+        {
+          "id": "event-loop",
+          "title": "Event Loop vs Thread-per-Request",
+          "status": "soon"
+        },
+        {
+          "id": "serverless",
+          "title": "Serverless & Cold Starts",
+          "status": "soon"
+        },
+        {
+          "id": "observability",
+          "title": "Observability",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "thinking",
       "title": "Architecture Thinking",
       "lessons": [
-        { "id": "ddd", "title": "DDD & Bounded Contexts", "status": "soon" },
-        { "id": "clean-hexagonal", "title": "Clean & Hexagonal Architecture", "status": "soon" },
-        { "id": "c4", "title": "The C4 Model", "status": "soon" },
-        { "id": "adr-nfr", "title": "ADRs & NFRs", "status": "soon" },
-        { "id": "stride", "title": "STRIDE Threat Modelling", "status": "soon" },
-        { "id": "event-sourcing", "title": "Event Sourcing", "status": "soon" },
-        { "id": "strangler-fig", "title": "Strangler Fig", "status": "soon" },
-        { "id": "multi-tenancy", "title": "Multi-Tenancy", "status": "soon" },
-        { "id": "iam", "title": "IAM: RBAC vs ABAC vs ReBAC", "status": "soon" },
-        { "id": "data-architecture", "title": "Data Mesh, Lambda & Kappa", "status": "soon" },
-        { "id": "finops", "title": "FinOps", "status": "soon" }
+        {
+          "id": "ddd",
+          "title": "DDD & Bounded Contexts",
+          "status": "soon"
+        },
+        {
+          "id": "clean-hexagonal",
+          "title": "Clean & Hexagonal Architecture",
+          "status": "soon"
+        },
+        {
+          "id": "c4",
+          "title": "The C4 Model",
+          "status": "soon"
+        },
+        {
+          "id": "adr-nfr",
+          "title": "ADRs & NFRs",
+          "status": "soon"
+        },
+        {
+          "id": "stride",
+          "title": "STRIDE Threat Modelling",
+          "status": "soon"
+        },
+        {
+          "id": "event-sourcing",
+          "title": "Event Sourcing",
+          "status": "soon"
+        },
+        {
+          "id": "strangler-fig",
+          "title": "Strangler Fig",
+          "status": "soon"
+        },
+        {
+          "id": "multi-tenancy",
+          "title": "Multi-Tenancy",
+          "status": "soon"
+        },
+        {
+          "id": "iam",
+          "title": "IAM: RBAC vs ABAC vs ReBAC",
+          "status": "soon"
+        },
+        {
+          "id": "data-architecture",
+          "title": "Data Mesh, Lambda & Kappa",
+          "status": "soon"
+        },
+        {
+          "id": "finops",
+          "title": "FinOps",
+          "status": "soon"
+        }
       ]
     },
     {
       "id": "case-studies",
       "title": "Design Case Studies",
       "lessons": [
-        { "id": "url-shortener", "title": "URL Shortener", "status": "soon" },
-        { "id": "chat", "title": "Chat (WhatsApp-style)", "status": "soon" },
-        { "id": "ride-hailing", "title": "Ride-Hailing Location Tracking", "status": "soon" },
-        { "id": "notifications", "title": "Notification System", "status": "soon" },
-        { "id": "mobile-money", "title": "Mobile Money & Payments", "status": "soon" }
+        {
+          "id": "url-shortener",
+          "title": "URL Shortener",
+          "status": "soon"
+        },
+        {
+          "id": "chat",
+          "title": "Chat (WhatsApp-style)",
+          "status": "soon"
+        },
+        {
+          "id": "ride-hailing",
+          "title": "Ride-Hailing Location Tracking",
+          "status": "soon"
+        },
+        {
+          "id": "notifications",
+          "title": "Notification System",
+          "status": "soon"
+        },
+        {
+          "id": "mobile-money",
+          "title": "Mobile Money & Payments",
+          "status": "soon"
+        }
       ]
     }
   ],
@@ -128,10 +380,41 @@
     "title": "Real-World Problems",
     "intro": "Interview-style problem statements from real products. Each case links back to the lessons it builds on.",
     "cases": [
-      { "id": "swiggy-dinner-rush", "title": "Swiggy at Dinner Rush", "summary": "50,000 requests a minute, a location-based list and a 200 ms target. Make it fast without serving stale menus.", "minutes": 10, "level": "Intermediate", "status": "ready", "lessonIds": ["request-journey"] },
-      { "id": "flipkart-sale", "title": "Flipkart Big Billion Day Product Page", "status": "soon", "lessonIds": ["cache-aside"] },
-      { "id": "razorpay-double-charge", "title": "Razorpay: Never Charge Twice", "status": "soon", "lessonIds": ["idempotency"] },
-      { "id": "uber-location", "title": "Uber: Live Driver Locations", "status": "soon", "lessonIds": ["ride-hailing"] }
+      {
+        "id": "swiggy-dinner-rush",
+        "title": "Swiggy at Dinner Rush",
+        "summary": "50,000 requests a minute, a location-based list and a 200 ms target. Make it fast without serving stale menus.",
+        "minutes": 10,
+        "level": "Intermediate",
+        "status": "ready",
+        "lessonIds": [
+          "request-journey"
+        ]
+      },
+      {
+        "id": "flipkart-sale",
+        "title": "Flipkart Big Billion Day Product Page",
+        "status": "soon",
+        "lessonIds": [
+          "cache-aside"
+        ]
+      },
+      {
+        "id": "razorpay-double-charge",
+        "title": "Razorpay: Never Charge Twice",
+        "status": "soon",
+        "lessonIds": [
+          "idempotency"
+        ]
+      },
+      {
+        "id": "uber-location",
+        "title": "Uber: Live Driver Locations",
+        "status": "soon",
+        "lessonIds": [
+          "ride-hailing"
+        ]
+      }
     ]
   }
 }
