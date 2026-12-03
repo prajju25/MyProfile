@@ -1,0 +1,821 @@
+{
+  "id": "multi-tenancy",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "Multi-Tenancy",
+  "subtitle": "One B2B invoicing product serves 400 companies from shared infrastructure — until a report query without a tenant filter shows one customer another's invoices, and a single bulk import slows everyone down. Isolate tenants by design, share what's safe, and operate tenants from a control plane.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Silo, bridge and pool models",
+      "step": 2
+    },
+    {
+      "text": "Tenant context end to end",
+      "step": 3
+    },
+    {
+      "text": "Row-level security",
+      "step": 4
+    },
+    {
+      "text": "Noisy neighbours, quotas and tiered placement",
+      "step": 6
+    },
+    {
+      "text": "The control plane",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "leak",
+      "label": "Cross-tenant leaks"
+    },
+    {
+      "id": "p99",
+      "label": "p99 (all tenants)"
+    },
+    {
+      "id": "cost",
+      "label": "Infra cost per tenant"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "tenants",
+      "label": "Tenants",
+      "sub": "400 companies",
+      "icon": "user",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "edge",
+      "label": "Gateway",
+      "sub": "resolve tenant",
+      "icon": "shield",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "App",
+      "sub": "shared, stateless",
+      "icon": "server",
+      "x": 570,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "control",
+      "label": "Control plane",
+      "sub": "registry · plans · config",
+      "icon": "grid",
+      "x": 570,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "shared",
+      "label": "Shared DB",
+      "sub": "tenant_id + RLS",
+      "icon": "database",
+      "x": 830,
+      "y": 170,
+      "tone": "green"
+    },
+    {
+      "id": "silo",
+      "label": "Dedicated DB",
+      "sub": "enterprise tenant",
+      "icon": "database",
+      "x": 850,
+      "y": 420,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "tenants",
+      "to": "edge"
+    },
+    {
+      "from": "edge",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "shared"
+    },
+    {
+      "from": "app",
+      "to": "silo"
+    },
+    {
+      "from": "app",
+      "to": "control"
+    },
+    {
+      "from": "edge",
+      "to": "control",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "One missing WHERE clause",
+      "body": [
+        "An invoicing SaaS keeps all 400 customers' data in shared tables with a `tenant_id` column. Every query is supposed to filter on it.",
+        "A new “overdue invoices” report is written in a hurry: `SELECT * FROM invoices WHERE due_date < now() AND status = 'open'`. Globex's finance team opens it and sees Acme's invoices. It's a reportable data breach."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "shared"
+      ],
+      "warn": [
+        "shared"
+      ],
+      "nodeSub": {
+        "app": "query forgot tenant_id",
+        "shared": "returns all tenants' rows"
+      },
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request",
+          "label": "Globex opens report"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "miss",
+          "label": "no tenant filter"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "shared",
+          "text": "cross-tenant leak",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "leak": "1 (breach)",
+        "p99": "180 ms",
+        "cost": "$9"
+      },
+      "quiz": {
+        "question": "What prevents this whole class of bug, not just this query?",
+        "options": [
+          {
+            "text": "Carry a verified tenant context through every request and enforce isolation in the database itself, so a query without a filter returns nothing from other tenants",
+            "correct": true,
+            "why": "Yes — defence in depth: tenant from the token, applied automatically, with row-level security as a safety net."
+          },
+          {
+            "text": "Code review checklists for tenant filters",
+            "why": "Helps, but one miss is a breach; isolation shouldn't depend on memory."
+          },
+          {
+            "text": "Give every tenant its own servers",
+            "why": "Isolates fully, but at 400 tenants the cost and operations are huge."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Silo, bridge and pool",
+      "body": [
+        "**Silo** — a database (or whole stack) per tenant: strongest isolation, per-tenant backup and data residency, but highest cost and N things to migrate and monitor. **Bridge** — a schema per tenant in a shared database: good separation, one server to run, but thousands of schemas strain migrations and catalogues.",
+        "**Pool** — shared tables with a `tenant_id` on every row: cheapest and simplest to operate, but isolation depends on enforcement. Most products **mix** them by tier: small tenants pooled, regulated or very large tenants siloed — behind the same application code."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "focus": [
+        "shared",
+        "silo"
+      ],
+      "nodeSub": {
+        "shared": "pool: 398 tenants",
+        "silo": "silo: 2 enterprise tenants"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "request",
+          "label": "most tenants"
+        },
+        {
+          "from": "app",
+          "to": "silo",
+          "kind": "request",
+          "label": "regulated / large"
+        }
+      ],
+      "metrics": {
+        "leak": "—",
+        "p99": "—",
+        "cost": "pool $9 · silo $600"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Tenant context, end to end",
+      "body": [
+        "Resolve the tenant **once, at the edge**, from something verified — a claim in the signed access token — and cross-check any subdomain or header against it. Then carry it implicitly through the request (async context), never as an optional parameter developers can forget.",
+        "Every tenant-scoped thing uses it: database session, **cache keys**, **queue messages** and background jobs, object-storage prefixes, logs, traces and metrics. A missing tenant context should **fail closed**."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared"
+      ],
+      "focus": [
+        "edge",
+        "app"
+      ],
+      "nodeSub": {
+        "edge": "tenant = token claim",
+        "app": "context on every call"
+      },
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request",
+          "label": "acme.invoices.app + JWT"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request",
+          "label": "tenant=acme (verified)"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "request",
+          "label": "scoped to acme"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "180 ms",
+        "cost": "$9"
+      },
+      "code": {
+        "title": "Resolve once, carry everywhere",
+        "note": "AsyncLocalStorage follows the request through awaits, so deep code reads the tenant without threading a parameter through every function.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { AsyncLocalStorage } from \"node:async_hooks\";",
+              "",
+              "const tenantStore = new AsyncLocalStorage();",
+              "",
+              "export function tenantContext(req, res, next) {",
+              "  const { tenantId, tenantSlug, plan } = req.user;          // from the verified JWT (set by authenticate)",
+              "  const subdomain = req.hostname.split(\".\")[0];",
+              "  if (subdomain !== tenantSlug) return res.status(403).json({ error: \"tenant mismatch\" });",
+              "  tenantStore.run({ tenantId, plan }, next);",
+              "}",
+              "",
+              "export function currentTenant() {",
+              "  const ctx = tenantStore.getStore();",
+              "  if (!ctx) throw new Error(\"no tenant context\");          // fail closed",
+              "  return ctx;",
+              "}",
+              "",
+              "// Everything tenant-scoped derives its keys from the context",
+              "export const cacheKey = (...parts) => [\"t\", currentTenant().tenantId, ...parts].join(\":\");",
+              "export const enqueue = (job) => queue.add(job.name, { ...job.data, tenantId: currentTenant().tenantId });",
+              "export const objectKey = (name) => `tenants/${currentTenant().tenantId}/${name}`;",
+              "",
+              "app.use(authenticate, tenantContext);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Hibernate 6: a discriminator column filled and filtered automatically",
+              "@Entity",
+              "class Invoice {",
+              "    @Id UUID id;",
+              "    @TenantId String tenantId;          // set on insert, added to every query's WHERE clause",
+              "    BigDecimal amount;",
+              "    LocalDate dueDate;",
+              "}",
+              "",
+              "@Component",
+              "class TenantResolver implements CurrentTenantIdentifierResolver<String> {",
+              "    @Override",
+              "    public String resolveCurrentTenantIdentifier() {",
+              "        Jwt jwt = (Jwt) SecurityContextHolder.getContext().getAuthentication().getPrincipal();",
+              "        return Objects.requireNonNull(jwt.getClaimAsString(\"tenant_id\"), \"no tenant\");  // fail closed",
+              "    }",
+              "",
+              "    @Override",
+              "    public boolean validateExistingCurrentSessions() { return true; }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Row-level security as the safety net",
+      "body": [
+        "Postgres **row-level security** attaches a policy to each shared table: rows are visible and writable only when `tenant_id` matches the session's tenant setting. Now the forgotten `WHERE` returns only the caller's rows — the database enforces isolation even when the code doesn't.",
+        "Set the tenant **per transaction** (so pooled connections can't leak it), connect as a role that doesn't own the tables and can't bypass RLS, `FORCE` the policy, and index on `(tenant_id, …)` so filtered queries stay fast."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "shared"
+      ],
+      "focus": [
+        "shared"
+      ],
+      "nodeSub": {
+        "shared": "RLS: tenant_id = app.tenant_id"
+      },
+      "flows": [
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request",
+          "label": "tenant=globex"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "hit",
+          "label": "same buggy query → Globex rows only"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "shared",
+          "text": "fails closed",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "185 ms",
+        "cost": "$9"
+      },
+      "code": {
+        "title": "Policies in the database, context per transaction",
+        "note": "With the setting unset, current_setting() raises an error, so a query without tenant context fails instead of returning everything.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Every tenant-scoped query runs inside this helper",
+              "export async function withTenantDb(fn) {",
+              "  const { tenantId } = currentTenant();",
+              "  const client = await pool.connect();",
+              "  try {",
+              "    await client.query(\"BEGIN\");",
+              "    // Parameterised, and local to this transaction: released connections carry no tenant",
+              "    await client.query(\"SELECT set_config('app.tenant_id', $1, true)\", [tenantId]);",
+              "    const result = await fn(client);",
+              "    await client.query(\"COMMIT\");",
+              "    return result;",
+              "  } catch (err) {",
+              "    await client.query(\"ROLLBACK\");",
+              "    throw err;",
+              "  } finally {",
+              "    client.release();",
+              "  }",
+              "}",
+              "",
+              "// The buggy report is now safe: RLS adds the tenant filter",
+              "const overdue = await withTenantDb((db) =>",
+              "  db.query(\"SELECT * FROM invoices WHERE due_date < now() AND status = 'open'\"));"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;",
+              "ALTER TABLE invoices FORCE ROW LEVEL SECURITY;              -- applies even to the table owner",
+              "",
+              "CREATE POLICY tenant_isolation ON invoices",
+              "  USING      (tenant_id = current_setting('app.tenant_id')::uuid)   -- what you can read",
+              "  WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid);  -- what you can write",
+              "",
+              "CREATE INDEX invoices_tenant_due ON invoices (tenant_id, due_date);",
+              "",
+              "-- The application's role: not the owner, no BYPASSRLS",
+              "CREATE ROLE invoicing_app LOGIN NOBYPASSRLS;",
+              "GRANT SELECT, INSERT, UPDATE, DELETE ON invoices TO invoicing_app;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The noisy neighbour",
+      "body": [
+        "On month-end, one large tenant uploads 2 million invoices through the bulk API. Its import jobs grab every worker and most database connections.",
+        "The other 399 tenants share those resources: their dashboards time out and p99 jumps from 180 ms to 4 s. Isolation of data isn't isolation of performance."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "warn": [
+        "app",
+        "shared"
+      ],
+      "nodeSub": {
+        "app": "workers 100% on one tenant",
+        "shared": "CPU 95%"
+      },
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request",
+          "label": "2M-row import"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "miss",
+          "label": "everyone slows down"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "shared",
+          "text": "p99 4 s for all",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "4 s",
+        "cost": "$9"
+      },
+      "quiz": {
+        "question": "How do you stop one tenant from degrading the others?",
+        "options": [
+          {
+            "text": "Per-tenant limits — rate limits, concurrency caps and fair job queues sized by plan — and move tenants that outgrow the pool to dedicated resources",
+            "correct": true,
+            "why": "Yes — fairness by design, plus tiered placement for the biggest tenants."
+          },
+          {
+            "text": "Scale the shared database up",
+            "why": "Raises the ceiling; the next big import fills it again."
+          },
+          {
+            "text": "Block bulk imports",
+            "why": "Removes a feature customers pay for."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Quotas, fair queues and tiered placement",
+      "body": [
+        "Rate-limit **per tenant** (keyed by tenant, sized by plan) at the edge; cap **concurrent jobs per tenant** and schedule queues fairly (round-robin across tenants) so one backlog can't starve others. Throttled imports simply take longer.",
+        "For tenants that are big, regulated or need data residency, the control plane routes them to a **dedicated database** or cell — same code, different placement. The app looks up *where* a tenant lives from the registry."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "focus": [
+        "control",
+        "silo"
+      ],
+      "nodeSub": {
+        "edge": "per-tenant limits",
+        "control": "acme → dedicated",
+        "silo": "acme (enterprise)"
+      },
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request",
+          "label": "within quota"
+        },
+        {
+          "from": "app",
+          "to": "control",
+          "kind": "request",
+          "label": "where is acme?"
+        },
+        {
+          "from": "app",
+          "to": "silo",
+          "kind": "request",
+          "label": "acme's import"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "hit",
+          "label": "others unaffected"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "shared",
+          "text": "p99 190 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "190 ms",
+        "cost": "$9 pooled · $600 dedicated"
+      },
+      "code": {
+        "title": "Limits by plan, placement from the registry",
+        "note": "Cache the registry lookup; placement changes rarely and must not add a round trip per query.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { RateLimiterRedis } from \"rate-limiter-flexible\";",
+              "",
+              "const limits = { starter: 20, growth: 100, enterprise: 500 };     // requests per second",
+              "const limiters = Object.fromEntries(Object.entries(limits).map(([plan, points]) =>",
+              "  [plan, new RateLimiterRedis({ storeClient: redis, keyPrefix: `rl:${plan}`, points, duration: 1 })]));",
+              "",
+              "export async function tenantRateLimit(req, res, next) {",
+              "  const { tenantId, plan } = currentTenant();",
+              "  try {",
+              "    await limiters[plan].consume(tenantId);                      // bucket per tenant, not per IP",
+              "    next();",
+              "  } catch (rej) {",
+              "    res.set(\"Retry-After\", Math.ceil(rej.msBeforeNext / 1000)).status(429).json({ error: \"tenant rate limit\" });",
+              "  }",
+              "}",
+              "",
+              "// Placement: which database holds this tenant? (cached registry lookup)",
+              "const pools = new Map();",
+              "export async function poolFor(tenantId) {",
+              "  const { placement, dbUrl } = await registry.get(tenantId);     // 'pooled' | 'dedicated'",
+              "  const url = placement === \"dedicated\" ? dbUrl : process.env.SHARED_DB_URL;",
+              "  if (!pools.has(url)) pools.set(url, new pg.Pool({ connectionString: url, max: 10 }));",
+              "  return pools.get(url);",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Plans are configuration, not code branches",
+              "plans:",
+              "  starter:",
+              "    api_rps: 20",
+              "    max_concurrent_jobs: 1",
+              "    bulk_import_rows_per_min: 10000",
+              "    placement: pooled",
+              "  growth:",
+              "    api_rps: 100",
+              "    max_concurrent_jobs: 4",
+              "    bulk_import_rows_per_min: 100000",
+              "    placement: pooled",
+              "  enterprise:",
+              "    api_rps: 500",
+              "    max_concurrent_jobs: 16",
+              "    bulk_import_rows_per_min: 1000000",
+              "    placement: dedicated          # own database, own backups, chosen region"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The control plane",
+      "body": [
+        "A **control plane** manages tenants as data: a **registry** (id, plan, region, placement, status), automated **onboarding** (create tenant, provision schema or database, seed config, create admin user), per-tenant **feature flags and settings** instead of customer-specific forks, and **offboarding** (export, then delete).",
+        "It also runs fleet operations: **migrations** across every schema or dedicated database with progress tracking, **data residency** (EU tenants placed in EU regions), and per-tenant cost and usage reports. The application data plane just asks it *who, where and what's enabled*."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "focus": [
+        "control"
+      ],
+      "nodeSub": {
+        "control": "onboard · configure · migrate · offboard"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "control",
+          "kind": "request",
+          "label": "features for globex?"
+        },
+        {
+          "from": "edge",
+          "to": "control",
+          "kind": "request",
+          "label": "resolve tenant"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "190 ms",
+        "cost": "tracked per tenant"
+      },
+      "code": {
+        "title": "Fleet migrations and tenant settings",
+        "note": "Migrations must be backward-compatible (expand → migrate → contract), because tenants are upgraded one at a time.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Control-plane registry (its own database, never shared with tenant data)",
+              "CREATE TABLE tenants (",
+              "  id          uuid PRIMARY KEY,",
+              "  slug        text UNIQUE NOT NULL,          -- acme → acme.invoices.app",
+              "  plan        text NOT NULL,                 -- starter | growth | enterprise",
+              "  region      text NOT NULL,                 -- data residency: 'ap-south-1', 'eu-central-1'",
+              "  placement   text NOT NULL DEFAULT 'pooled',",
+              "  db_url      text,                          -- only for dedicated placement (secret reference)",
+              "  status      text NOT NULL DEFAULT 'active',",
+              "  created_at  timestamptz NOT NULL DEFAULT now()",
+              ");",
+              "",
+              "CREATE TABLE tenant_settings (",
+              "  tenant_id   uuid REFERENCES tenants(id),",
+              "  key         text,                          -- e.g. 'invoices.e_invoicing'",
+              "  value       jsonb NOT NULL,",
+              "  PRIMARY KEY (tenant_id, key)",
+              ");"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Migrate every dedicated tenant database, recording failures instead of stopping the fleet",
+              "psql \"$CONTROL_DB_URL\" -Atc \\",
+              "  \"SELECT id, db_url FROM tenants WHERE placement = 'dedicated' AND status = 'active'\" |",
+              "while IFS='|' read -r tenant url; do",
+              "  if flyway -url=\"$url\" -locations=filesystem:db/migrations migrate -q; then",
+              "    psql \"$CONTROL_DB_URL\" -c \"UPDATE tenants SET schema_version = now() WHERE id = '$tenant'\"",
+              "  else",
+              "    echo \"$tenant\" >> failed-tenants.txt          # retry or investigate; others carry on",
+              "  fi",
+              "done"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Pick **silo**, **bridge** or **pool** per tier — most products mix them.  Resolve the tenant at the edge from a **verified token**, carry it implicitly everywhere (DB, caches, queues, storage, logs), and **fail closed** without it.  Back it with **row-level security** set per transaction.",
+        "Guard performance with **per-tenant rate limits, concurrency caps and fair queues**, and move big or regulated tenants to **dedicated placement**.  Run tenants as data from a **control plane**: registry, onboarding, settings instead of forks, fleet migrations, residency and cost per tenant."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "silo",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "control",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "leak": "0",
+        "p99": "190 ms",
+        "cost": "per tier"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the data layer for a multi-tenant SaaS.”",
+      "body": [
+        "Cover isolation models, enforcement, noisy neighbours and operations."
+      ],
+      "show": [
+        "tenants",
+        "edge",
+        "app",
+        "control",
+        "shared",
+        "silo"
+      ],
+      "flows": [
+        {
+          "from": "tenants",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "shared",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "silo",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd choose the tenancy model per tier. Most tenants go in a pooled model — shared tables with a tenant_id on every row — because it's cheapest and simplest to operate. Tenants with regulatory, residency or scale needs get a dedicated database, behind the same application code. Schema-per-tenant is a middle ground, but it gets painful with thousands of schemas.",
+        "Isolation is enforced in layers. The tenant comes from a claim in the verified access token at the edge — never from an unverified header — and is carried in request context through the app, cache keys, queue messages, storage prefixes and logs. In Postgres I'd add row-level security with a transaction-local tenant setting, an app role that can't bypass it, and composite indexes starting with tenant_id. Tests try to read across tenants and must fail.",
+        "For noisy neighbours I'd rate-limit and cap concurrency per tenant by plan, use fair scheduling for background jobs, and move tenants that outgrow the pool to dedicated resources.",
+        "Finally, a control plane manages the tenant registry, automated onboarding and offboarding, per-tenant settings and feature flags instead of forks, fleet-wide backward-compatible migrations, data residency and per-tenant cost reporting."
+      ]
+    }
+  ]
+}

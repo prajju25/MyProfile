@@ -470,7 +470,10 @@
         {
           "id": "multi-tenancy",
           "title": "Multi-Tenancy",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Silo, bridge and pool models, tenant context end to end, Postgres row-level security, noisy neighbours and fairness, tiered placement, and a control plane for onboarding, config and migrations.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "iam",
