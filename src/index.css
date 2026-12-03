@@ -1,25 +1,104 @@
 /* ==========================================================================
    Neon Command Deck — design tokens
    ========================================================================== */
-:root {
+/* ---------- Theme tokens ----------
+   Colours are variables so one block can switch the whole site. *-rgb tokens are
+   "r g b" triples for translucent use: rgb(var(--cyan-rgb) / 0.3). */
+:root,
+.theme-dark-island,
+:root[data-theme="light"] .ll-stage,
+:root[data-theme="light"] .cv-pre {
   --void: #06070d;
   --panel: #0d1020;
   --panel-2: #0a0c18;
+  --panel-3: #0b0e1c;
+  --panel-4: #1a1f38;
   --text: #e8ecf8;
   --text-2: #c9d2ee;
   --muted: #aab3d1;
   --dim: #8f98b8;
+  --faint: #4a5380;
   --line: rgba(120, 180, 255, 0.14);
   --cyan: #39e6ff;
   --cyan-soft: #9ff3ff;
   --violet: #a77bff;
+  --violet-soft: #c9b4ff;
   --live: #4bffb0;
   --beta: #ffb547;
+  --red: #ff5c7a;
+  --red-soft: #ff8fa3;
+  --pink: #ff6fb5;
+  --void-rgb: 6 7 13;
+  --panel-rgb: 13 16 32;
+  --panel-2-rgb: 10 12 24;
+  --panel-hi-rgb: 18 22 44;
+  --line-rgb: 120 180 255;
+  --cyan-rgb: 57 230 255;
+  --violet-rgb: 167 123 255;
+  --live-rgb: 75 255 176;
+  --beta-rgb: 255 181 71;
+  --red-rgb: 255 92 122;
+  --shadow-rgb: 0 0 0;
+  color-scheme: dark;
+}
+:root {
   --font-display: "Unbounded", sans-serif;
   --font-body: "Space Grotesk", sans-serif;
   --font-mono: "JetBrains Mono", monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --radius: 20px;
+}
+/* Light theme: same roles, deeper accents so they read on white. */
+:root[data-theme="light"] {
+  --void: #f3f5fb;
+  --panel: #ffffff;
+  --panel-2: #eef1f8;
+  --panel-3: #ffffff;
+  --panel-4: #e2e7f3;
+  --text: #0f1530;
+  --text-2: #26304f;
+  --muted: #4a5475;
+  --dim: #646d8c;
+  --faint: #b5bdd6;
+  --line: rgba(30, 60, 130, 0.14);
+  --cyan: #0284c7;
+  --cyan-soft: #0369a1;
+  --violet: #7c3aed;
+  --violet-soft: #6d28d9;
+  --live: #059669;
+  --beta: #c2410c;
+  --red: #e11d48;
+  --red-soft: #be123c;
+  --pink: #db2777;
+  --void-rgb: 243 245 251;
+  --panel-rgb: 255 255 255;
+  --panel-2-rgb: 238 241 248;
+  --panel-hi-rgb: 255 255 255;
+  --line-rgb: 30 60 130;
+  --cyan-rgb: 2 132 199;
+  --violet-rgb: 124 58 237;
+  --live-rgb: 5 150 105;
+  --beta-rgb: 194 65 12;
+  --red-rgb: 225 29 72;
+  --shadow-rgb: 40 50 90;
+  color-scheme: light;
+}
+/* Dark "screen" areas (diagram stage, code) keep dark tokens in both themes. */
+.theme-dark-island,
+:root[data-theme="light"] .ll-stage,
+:root[data-theme="light"] .cv-pre {
+  color: var(--text);
+}
+/* Soft shadows in light mode (the dark theme uses near-black ones). */
+:root[data-theme="light"] .panel {
+  box-shadow: 0 18px 40px -24px rgb(40 50 90 / 0.35);
+}
+/* Theme switch fades colours instead of snapping. */
+:root.theme-anim,
+:root.theme-anim *,
+:root.theme-anim *::before,
+:root.theme-anim *::after {
+  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease !important;
 }
 
 *,
@@ -145,8 +224,8 @@ p {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(57, 230, 255, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(57, 230, 255, 0.06) 1px, transparent 1px);
+  background-image: linear-gradient(rgb(var(--cyan-rgb) / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--cyan-rgb) / 0.06) 1px, transparent 1px);
   background-size: 56px 56px;
   -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 40%, transparent 100%);
   mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000 40%, transparent 100%);
@@ -158,7 +237,7 @@ p {
   height: 120px;
   top: -120px;
   pointer-events: none;
-  background: linear-gradient(180deg, transparent, rgba(57, 230, 255, 0.06), transparent);
+  background: linear-gradient(180deg, transparent, rgb(var(--cyan-rgb) / 0.06), transparent);
   animation: scan 7s linear infinite;
 }
 
@@ -166,8 +245,8 @@ p {
   position: sticky;
   top: 0;
   z-index: 20;
-  border-bottom: 1px solid rgba(120, 180, 255, 0.12);
-  background: rgba(6, 7, 13, 0.75);
+  border-bottom: 1px solid rgb(var(--line-rgb) / 0.12);
+  background: rgb(var(--void-rgb) / 0.75);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
@@ -233,13 +312,61 @@ p {
   display: flex;
   gap: 8px;
 }
+/* Light / dark switch: two-segment pill */
+.theme-toggle {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border: 1px solid rgb(var(--line-rgb) / 0.18);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.theme-toggle::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--cyan);
+  transition: transform 0.3s var(--ease);
+}
+:root[data-theme="light"] .theme-toggle::before {
+  transform: translateX(36px);
+}
+.theme-toggle button {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.theme-toggle button:hover {
+  color: var(--text);
+}
+.theme-toggle button[aria-pressed="true"] {
+  color: var(--void);
+}
+.theme-toggle button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
 .icon-btn {
   width: 44px;
   height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(120, 180, 255, 0.18);
+  border: 1px solid rgb(var(--line-rgb) / 0.18);
   border-radius: 10px;
   color: var(--text-2);
   transition: all 0.2s;
@@ -285,20 +412,20 @@ p {
 .btn.primary {
   background: var(--cyan);
   color: var(--void);
-  box-shadow: 0 0 0 1px var(--cyan), 0 0 32px rgba(57, 230, 255, 0.35);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 32px rgb(var(--cyan-rgb) / 0.35);
 }
 .btn.primary:hover {
   color: var(--void);
   transform: translateY(-2px);
-  box-shadow: 0 0 0 1px var(--cyan), 0 0 48px rgba(57, 230, 255, 0.6);
+  box-shadow: 0 0 0 1px var(--cyan), 0 0 48px rgb(var(--cyan-rgb) / 0.6);
 }
 .btn.ghost {
   color: var(--text);
-  border: 1px solid rgba(167, 123, 255, 0.6);
+  border: 1px solid rgb(var(--violet-rgb) / 0.6);
 }
 .btn.ghost:hover {
   color: var(--text);
-  background: rgba(167, 123, 255, 0.14);
+  background: rgb(var(--violet-rgb) / 0.14);
   transform: translateY(-2px);
 }
 .actions {
@@ -317,12 +444,12 @@ p {
   letter-spacing: 0.06em;
   padding: 5px 9px;
   border-radius: 6px;
-  border: 1px solid rgba(120, 180, 255, 0.22);
+  border: 1px solid rgb(var(--line-rgb) / 0.22);
   color: var(--muted);
 }
 .tag.violet {
-  border-color: rgba(167, 123, 255, 0.4);
-  color: #c9b4ff;
+  border-color: rgb(var(--violet-rgb) / 0.4);
+  color: var(--violet-soft);
 }
 
 .status {
@@ -362,7 +489,7 @@ p {
   min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 1px solid rgba(120, 180, 255, 0.22);
+  border: 1px solid rgb(var(--line-rgb) / 0.22);
   font-size: 13px;
   color: var(--text-2);
 }
@@ -373,7 +500,7 @@ a.pill:hover {
 }
 
 .panel {
-  background: linear-gradient(180deg, rgba(18, 22, 44, 0.85), rgba(10, 12, 24, 0.85));
+  background: linear-gradient(180deg, rgb(var(--panel-hi-rgb) / 0.85), rgb(var(--panel-2-rgb) / 0.85));
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -453,10 +580,10 @@ a.pill:hover {
 @keyframes node-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 6px rgba(57, 230, 255, 0.12), 0 0 18px var(--cyan);
+    box-shadow: 0 0 0 6px rgb(var(--cyan-rgb) / 0.12), 0 0 18px var(--cyan);
   }
   50% {
-    box-shadow: 0 0 0 12px rgba(57, 230, 255, 0), 0 0 28px var(--cyan);
+    box-shadow: 0 0 0 12px rgb(var(--cyan-rgb) / 0), 0 0 28px var(--cyan);
   }
 }
 @keyframes sweep {
@@ -500,7 +627,7 @@ a.pill:hover {
    ========================================================================== */
 .glow {
   color: var(--cyan);
-  text-shadow: 0 0 40px rgba(57, 230, 255, 0.55);
+  text-shadow: 0 0 40px rgb(var(--cyan-rgb) / 0.55);
 }
 .caret {
   display: inline-block;
@@ -514,7 +641,7 @@ a.pill:hover {
 .ring {
   position: absolute;
   border-radius: 50%;
-  border: 1px dashed rgba(57, 230, 255, 0.45);
+  border: 1px dashed rgb(var(--cyan-rgb) / 0.45);
 }
 .r1 {
   inset: -28px;
@@ -522,13 +649,13 @@ a.pill:hover {
 }
 .r2 {
   inset: -58px;
-  border: 1px solid rgba(167, 123, 255, 0.35);
+  border: 1px solid rgb(var(--violet-rgb) / 0.35);
   border-top-color: var(--violet);
   animation: spin 14s linear infinite reverse;
 }
 .r3 {
   inset: -92px;
-  border-color: rgba(57, 230, 255, 0.18);
+  border-color: rgb(var(--cyan-rgb) / 0.18);
   animation: spin 40s linear infinite;
 }
 .node {
@@ -551,7 +678,7 @@ a.pill:hover {
   border-radius: 50%;
   padding: 4px;
   background: conic-gradient(from 200deg, var(--cyan), var(--violet), var(--cyan));
-  box-shadow: 0 0 80px rgba(57, 230, 255, 0.35);
+  box-shadow: 0 0 80px rgb(var(--cyan-rgb) / 0.35);
 }
 .portrait img {
   width: 100%;
@@ -621,7 +748,7 @@ a.pill:hover {
   gap: 18px;
   padding: 30px;
   border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(18, 22, 44, 0.9), rgba(10, 12, 24, 0.9));
+  background: linear-gradient(180deg, rgb(var(--panel-hi-rgb) / 0.9), rgb(var(--panel-2-rgb) / 0.9));
   border: 1px solid var(--line);
   color: var(--text);
   min-height: 280px;
@@ -631,12 +758,12 @@ a.pill:hover {
 .portal:hover {
   color: var(--text);
   transform: translateY(-6px);
-  border-color: rgba(57, 230, 255, 0.6);
-  box-shadow: 0 20px 60px -20px rgba(57, 230, 255, 0.45);
+  border-color: rgb(var(--cyan-rgb) / 0.6);
+  box-shadow: 0 20px 60px -20px rgb(var(--cyan-rgb) / 0.45);
 }
 .portal.violet:hover {
-  border-color: rgba(167, 123, 255, 0.7);
-  box-shadow: 0 20px 60px -20px rgba(167, 123, 255, 0.45);
+  border-color: rgb(var(--violet-rgb) / 0.7);
+  box-shadow: 0 20px 60px -20px rgb(var(--violet-rgb) / 0.45);
 }
 .portal-code {
   display: flex;
@@ -699,7 +826,7 @@ a.pill:hover {
   justify-content: center;
   font-size: 13px;
   color: var(--violet);
-  background: repeating-linear-gradient(45deg, #0d1020 0 12px, #111528 12px 24px);
+  background: repeating-linear-gradient(45deg, var(--panel) 0 12px, var(--panel-3) 12px 24px);
 }
 .app-card-head {
   display: flex;
@@ -709,11 +836,11 @@ a.pill:hover {
 }
 
 .ticker {
-  border-top: 1px solid rgba(120, 180, 255, 0.12);
-  border-bottom: 1px solid rgba(120, 180, 255, 0.12);
+  border-top: 1px solid rgb(var(--line-rgb) / 0.12);
+  border-bottom: 1px solid rgb(var(--line-rgb) / 0.12);
   padding: 26px 0;
   overflow: hidden;
-  background: rgba(13, 16, 32, 0.6);
+  background: rgb(var(--panel-rgb) / 0.6);
 }
 .marquee {
   display: flex;
@@ -724,7 +851,7 @@ a.pill:hover {
 .marquee > span {
   font-family: var(--font-display);
   font-size: 22px;
-  color: #4a5380;
+  color: var(--faint);
   white-space: nowrap;
 }
 
@@ -777,7 +904,7 @@ a.pill:hover {
   padding: 24px;
 }
 .status-panel.error .mono {
-  color: #ff7a8a;
+  color: var(--red-soft);
 }
 .loader {
   width: 56px;
@@ -844,7 +971,7 @@ a.pill:hover {
   font-size: 11px;
   padding: 6px 10px;
   border-radius: 6px;
-  background: rgba(6, 7, 13, 0.8);
+  background: rgb(var(--void-rgb) / 0.8);
   color: var(--live);
 }
 .id-body {
@@ -900,7 +1027,7 @@ a.pill:hover {
   flex: 1;
   height: 8px;
   border-radius: 2px;
-  background: #1a1f38;
+  background: var(--panel-4);
 }
 .seg.lit {
   background: var(--seg-color);
@@ -937,7 +1064,7 @@ a.pill:hover {
   transition: border-color 0.3s, opacity 0.9s var(--ease), transform 0.9s var(--ease);
 }
 .role:hover {
-  border-color: rgba(57, 230, 255, 0.5);
+  border-color: rgb(var(--cyan-rgb) / 0.5);
 }
 .t-node {
   position: absolute;
@@ -948,7 +1075,7 @@ a.pill:hover {
   border-radius: 50%;
   background: var(--void);
   border: 2px solid var(--cyan);
-  box-shadow: 0 0 0 6px rgba(57, 230, 255, 0.12), 0 0 18px var(--cyan);
+  box-shadow: 0 0 0 6px rgb(var(--cyan-rgb) / 0.12), 0 0 18px var(--cyan);
 }
 .t-node.live {
   animation: node-pulse 1.8s ease-in-out infinite;
@@ -972,7 +1099,7 @@ a.pill:hover {
   font-size: 13px;
   color: var(--cyan);
   padding: 8px 12px;
-  border: 1px solid rgba(57, 230, 255, 0.35);
+  border: 1px solid rgb(var(--cyan-rgb) / 0.35);
   border-radius: 8px;
   white-space: nowrap;
 }
@@ -1041,7 +1168,7 @@ a.pill:hover {
   transition: border-color 0.3s;
 }
 .badge:hover {
-  border-color: rgba(167, 123, 255, 0.6);
+  border-color: rgb(var(--violet-rgb) / 0.6);
 }
 .badge-title {
   font-weight: 600;
@@ -1079,7 +1206,7 @@ a.pill:hover {
   min-height: 44px;
   padding: 0 18px;
   border-radius: 999px;
-  border: 1px solid rgba(120, 180, 255, 0.22);
+  border: 1px solid rgb(var(--line-rgb) / 0.22);
   background: transparent;
   color: var(--text-2);
   font-size: 13px;
@@ -1157,8 +1284,8 @@ a.pill:hover {
   will-change: transform;
 }
 .c-card.is-active {
-  border-color: rgba(57, 230, 255, 0.55);
-  box-shadow: 0 30px 80px -30px rgba(57, 230, 255, 0.45);
+  border-color: rgb(var(--cyan-rgb) / 0.55);
+  box-shadow: 0 30px 80px -30px rgb(var(--cyan-rgb) / 0.45);
 }
 a.c-card:hover {
   color: var(--text);
@@ -1172,7 +1299,7 @@ a.c-card:hover .app-img {
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #111528;
+  background: var(--panel-3);
 }
 .c-status {
   position: absolute;
@@ -1180,7 +1307,7 @@ a.c-card:hover .app-img {
   left: 14px;
   padding: 6px 10px;
   border-radius: 8px;
-  background: rgba(6, 7, 13, 0.85);
+  background: rgb(var(--void-rgb) / 0.85);
 }
 .c-body {
   padding: 18px 22px 22px;
@@ -1219,11 +1346,11 @@ a.c-card:hover .app-img {
   font-weight: 600;
   background: var(--cyan);
   color: var(--void);
-  box-shadow: 0 0 24px rgba(57, 230, 255, 0.3);
+  box-shadow: 0 0 24px rgb(var(--cyan-rgb) / 0.3);
 }
 .c-cta.private {
   background: transparent;
-  border: 1px dashed rgba(167, 123, 255, 0.6);
+  border: 1px dashed rgb(var(--violet-rgb) / 0.6);
   color: var(--violet);
   font-weight: 400;
   box-shadow: none;
@@ -1236,7 +1363,7 @@ a.c-card:hover .app-img {
   height: 52px;
   border-radius: 50%;
   border: 1px solid var(--line);
-  background: rgba(13, 16, 32, 0.92);
+  background: rgb(var(--panel-rgb) / 0.92);
   color: var(--text);
   font-size: 20px;
   cursor: pointer;
@@ -1286,7 +1413,7 @@ a.c-card:hover .app-img {
   width: 10px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(120, 180, 255, 0.3);
+  background: rgb(var(--line-rgb) / 0.3);
   transition: width 0.3s var(--ease), background 0.3s;
 }
 .c-dots button.on::before {
@@ -1314,9 +1441,9 @@ a.c-card:hover .app-img {
 }
 .tile {
   border-radius: 14px;
-  background: linear-gradient(110deg, #0d1020 30%, #161b34 50%, #0d1020 70%);
+  background: linear-gradient(110deg, var(--panel) 30%, var(--panel-4) 50%, var(--panel) 70%);
   background-size: 300% 100%;
-  border: 1px solid rgba(120, 180, 255, 0.1);
+  border: 1px solid rgb(var(--line-rgb) / 0.1);
   animation: shimmer 2.4s linear infinite;
 }
 .photo-card {
@@ -1326,8 +1453,8 @@ a.c-card:hover .app-img {
   max-width: 620px;
   padding: 48px;
   border-radius: 24px;
-  background: rgba(6, 7, 13, 0.88);
-  border: 1px solid rgba(57, 230, 255, 0.3);
+  background: rgb(var(--void-rgb) / 0.88);
+  border: 1px solid rgb(var(--cyan-rgb) / 0.3);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   display: flex;
@@ -1353,19 +1480,19 @@ a.c-card:hover .app-img {
 }
 .iris {
   inset: 0;
-  border: 2px dashed rgba(57, 230, 255, 0.5);
+  border: 2px dashed rgb(var(--cyan-rgb) / 0.5);
   animation: spin 18s linear infinite;
 }
 .iris2 {
   inset: 26px;
-  border: 2px solid rgba(167, 123, 255, 0.6);
+  border: 2px solid rgb(var(--violet-rgb) / 0.6);
   border-top-color: transparent !important;
   animation: spin 6s linear infinite reverse;
 }
 .core {
   inset: 62px;
-  background: radial-gradient(circle at 40% 40%, #9ff3ff, #39e6ff 30%, #0a3a55 70%);
-  box-shadow: 0 0 60px rgba(57, 230, 255, 0.6);
+  background: radial-gradient(circle at 40% 40%, var(--cyan-soft), var(--cyan) 30%, #0a3a55 70%);
+  box-shadow: 0 0 60px rgb(var(--cyan-rgb) / 0.6);
   animation: focus 3s ease-in-out infinite;
 }
 
@@ -1404,7 +1531,7 @@ a.c-card:hover .app-img {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(10, 12, 24, 0.95);
+  background: rgb(var(--panel-2-rgb) / 0.95);
 }
 .source-note {
   flex: 1 1 200px;
@@ -1438,7 +1565,7 @@ a.c-card:hover .app-img {
   min-height: 40px;
   padding: 0 14px;
   border-radius: 10px;
-  border: 1px solid rgba(120, 180, 255, 0.25);
+  border: 1px solid rgb(var(--line-rgb) / 0.25);
   background: transparent;
   color: var(--text-2);
   font-family: var(--font-mono);
@@ -1460,12 +1587,12 @@ a.c-card:hover .app-img {
   font-size: 15px;
 }
 .mini-btn.danger:hover:not(:disabled) {
-  border-color: #ff7a8a;
-  color: #ff9aa6;
+  border-color: var(--red-soft);
+  color: var(--red-soft);
 }
 .mini-btn.add {
   border-style: dashed;
-  border-color: rgba(167, 123, 255, 0.5);
+  border-color: rgb(var(--violet-rgb) / 0.5);
   color: var(--violet);
   min-height: 44px;
 }
@@ -1541,7 +1668,7 @@ a.c-card:hover .app-img {
 }
 .field-error {
   font-size: 14px;
-  color: #ff9aa6;
+  color: var(--red-soft);
   margin: 0;
 }
 .input {
@@ -1549,7 +1676,7 @@ a.c-card:hover .app-img {
   min-height: 44px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(120, 180, 255, 0.2);
+  border: 1px solid rgb(var(--line-rgb) / 0.2);
   background: var(--void);
   color: var(--text);
   font: inherit;
@@ -1559,7 +1686,7 @@ a.c-card:hover .app-img {
 .input:focus {
   outline: none;
   border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(57, 230, 255, 0.18);
+  box-shadow: 0 0 0 3px rgb(var(--cyan-rgb) / 0.18);
 }
 textarea.input {
   resize: vertical;
@@ -1603,7 +1730,7 @@ input[type="date"].input {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--line);
-  background: repeating-linear-gradient(45deg, #0d1020 0 12px, #111528 12px 24px);
+  background: repeating-linear-gradient(45deg, var(--panel) 0 12px, var(--panel-3) 12px 24px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1687,11 +1814,11 @@ input[type="date"].input {
   cursor: pointer;
 }
 .apps-list-item:hover {
-  background: rgba(57, 230, 255, 0.06);
+  background: rgb(var(--cyan-rgb) / 0.06);
 }
 .apps-list-item.on {
   border-color: var(--cyan);
-  background: rgba(57, 230, 255, 0.08);
+  background: rgb(var(--cyan-rgb) / 0.08);
 }
 .apps-list-name {
   flex: 1;
@@ -1748,11 +1875,11 @@ input[type="date"].input {
   border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--live);
-  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 20px 50px -20px rgb(var(--shadow-rgb) / 0.8);
   animation: rise 0.3s var(--ease) both;
 }
 .toast.error {
-  border-color: #ff7a8a;
+  border-color: var(--red-soft);
 }
 @media (max-width: 768px) {
   .admin-toolbar {
@@ -1789,7 +1916,7 @@ input[type="date"].input {
     bottom: 0;
     z-index: 30;
     border-top: 1px solid var(--line);
-    background: rgba(10, 12, 24, 0.96);
+    background: rgb(var(--panel-2-rgb) / 0.96);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     padding: 6px 8px calc(10px + env(safe-area-inset-bottom));

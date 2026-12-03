@@ -4,6 +4,7 @@ import { menus } from "../Constants/Constants";
 import { SOCIAL_LINKS } from "../Constants/ApiConstant";
 import Icon from "./Icons";
 import NavDropdown from "./NavDropdown";
+import ThemeToggle from "./ThemeToggle";
 
 const Header = () => {
   return (
@@ -43,6 +44,7 @@ const Header = () => {
             </a>
           ))}
         </div>
+        <ThemeToggle />
       </nav>
     </header>
   );
