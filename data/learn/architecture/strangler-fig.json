@@ -1,0 +1,892 @@
+{
+  "id": "strangler-fig",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "Strangler Fig",
+  "subtitle": "A two-year rewrite of a 15-year-old monolith is 18 months in and still not at parity, while the business waits for features. Replace it slice by slice instead: a routing facade, one capability at a time, data moved safely, and the old code deleted as you go.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why big-bang rewrites fail",
+      "step": 1
+    },
+    {
+      "text": "The routing facade",
+      "step": 2
+    },
+    {
+      "text": "Choosing the first slice",
+      "step": 3
+    },
+    {
+      "text": "Canary routing to the new service",
+      "step": 4
+    },
+    {
+      "text": "Moving data with change data capture",
+      "step": 6
+    },
+    {
+      "text": "Shadow traffic and parallel runs",
+      "step": 7
+    },
+    {
+      "text": "Branch by abstraction",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "legacy",
+      "label": "Traffic on monolith"
+    },
+    {
+      "id": "risk",
+      "label": "Release risk"
+    },
+    {
+      "id": "value",
+      "label": "Value delivered"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Clients",
+      "sub": "web · mobile · partners",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "facade",
+      "label": "Routing facade",
+      "sub": "gateway / nginx",
+      "icon": "split",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "svc",
+      "label": "Accounts service",
+      "sub": "new",
+      "icon": "server",
+      "x": 580,
+      "y": 130,
+      "tone": "green"
+    },
+    {
+      "id": "mono",
+      "label": "Monolith",
+      "sub": "15 years old",
+      "icon": "server",
+      "x": 580,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "newdb",
+      "label": "Accounts DB",
+      "sub": "new",
+      "icon": "database",
+      "x": 850,
+      "y": 130,
+      "tone": "green"
+    },
+    {
+      "id": "legacydb",
+      "label": "Legacy DB",
+      "sub": "shared schema",
+      "icon": "database",
+      "x": 850,
+      "y": 420,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "facade"
+    },
+    {
+      "from": "facade",
+      "to": "mono"
+    },
+    {
+      "from": "facade",
+      "to": "svc"
+    },
+    {
+      "from": "mono",
+      "to": "legacydb"
+    },
+    {
+      "from": "svc",
+      "to": "newdb"
+    },
+    {
+      "from": "legacydb",
+      "to": "newdb",
+      "optional": true
+    },
+    {
+      "from": "svc",
+      "to": "mono",
+      "optional": true
+    },
+    {
+      "from": "users",
+      "to": "mono",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The rewrite that never lands",
+      "body": [
+        "A bank's 15-year-old monolith is slow to change, so a new team starts a **full rewrite**, planned for two years. The business can't wait: features keep shipping on the old system, so the target keeps moving.",
+        "Eighteen months in, the new system covers 60% of the behaviour — much of it undocumented rules discovered only in production. Nothing has reached a customer yet, and the cut-over is planned as one weekend with no way back."
+      ],
+      "show": [
+        "users",
+        "mono",
+        "legacydb",
+        "svc",
+        "newdb"
+      ],
+      "warn": [
+        "svc"
+      ],
+      "nodeSub": {
+        "svc": "rewrite · 60% parity · 0 users",
+        "mono": "still changing"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "mono",
+          "kind": "request",
+          "label": "100% of traffic"
+        },
+        {
+          "from": "mono",
+          "to": "legacydb",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "svc",
+          "text": "18 months, no value",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "legacy": "100%",
+        "risk": "one huge cut-over",
+        "value": "none yet"
+      },
+      "quiz": {
+        "question": "What's the safer way to replace the monolith?",
+        "options": [
+          {
+            "text": "Replace it incrementally: put a routing layer in front, move one capability at a time to new code, and shrink the old system until it can be switched off",
+            "correct": true,
+            "why": "Yes — the strangler fig pattern: each step is small, reversible and delivers value."
+          },
+          {
+            "text": "Freeze all features until the rewrite is done",
+            "why": "The business rarely accepts that — and the rewrite still lands in one risky cut-over."
+          },
+          {
+            "text": "Lift-and-shift the monolith to Kubernetes",
+            "why": "Changes where it runs, not how hard it is to change."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Step 0: a facade in front",
+      "body": [
+        "Put a **routing facade** — an API gateway or reverse proxy — between all clients and the monolith. At first it forwards **everything** unchanged: no client changes, no behaviour changes.",
+        "That one hop gives you the control point for everything that follows: per-route traffic metrics, the ability to send one path to new code, and an instant rollback by changing a route back."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "mono",
+        "legacydb"
+      ],
+      "focus": [
+        "facade"
+      ],
+      "nodeSub": {
+        "facade": "all routes → monolith"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request",
+          "label": "unchanged"
+        },
+        {
+          "from": "mono",
+          "to": "legacydb",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "legacy": "100%",
+        "risk": "low",
+        "value": "visibility"
+      },
+      "code": {
+        "title": "A facade that changes nothing — yet",
+        "note": "Log the upstream and route on every request so you can see exactly what traffic each capability gets.",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "log_format routed '$remote_addr \"$request\" $status $request_time upstream=$upstream_addr route=$uri';",
+              "",
+              "upstream monolith { server legacy-app:8080; keepalive 64; }",
+              "",
+              "server {",
+              "    listen 443 ssl;",
+              "    server_name api.bank.example;",
+              "    access_log /var/log/nginx/routed.log routed;",
+              "",
+              "    location / {",
+              "        proxy_pass http://monolith;            # Phase 0: everything still goes to the monolith",
+              "        proxy_set_header X-Request-Id $request_id;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Which routes carry the traffic? (top 15 by request count)",
+              "awk '{print $3}' /var/log/nginx/routed.log | sed -E 's#/[0-9]+#/:id#g' \\",
+              "  | sort | uniq -c | sort -rn | head -15"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing the first slice",
+      "body": [
+        "Pick a capability with a clear **seam** — few dependencies on the rest of the monolith, its own data, routable by URL or message type. Good first slices are valuable but not the riskiest: *account profile and statements*, not the core ledger.",
+        "Rank candidates by **change frequency** (where slow delivery hurts most), **business value**, **coupling** and **risk**. Use DDD bounded contexts to draw the slices, and inventory the hidden behaviour — batch jobs, reports, triggers — that touches the slice's data."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "mono",
+        "legacydb"
+      ],
+      "focus": [
+        "mono"
+      ],
+      "nodeSub": {
+        "mono": "accounts: high change, low coupling"
+      },
+      "flows": [
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request",
+          "label": "/api/accounts/* = 22%"
+        }
+      ],
+      "metrics": {
+        "legacy": "100%",
+        "risk": "low",
+        "value": "a plan"
+      },
+      "code": {
+        "title": "Find slices worth moving first",
+        "note": "Areas that change often and are called often are where a modern, independently deployable service pays back fastest.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import collections",
+              "import subprocess",
+              "",
+              "# How often each module changed in the last 12 months (from git history)",
+              "log = subprocess.run(",
+              "    [\"git\", \"log\", \"--since=12 months ago\", \"--name-only\", \"--pretty=format:\"],",
+              "    capture_output=True, text=True, check=True).stdout",
+              "changes = collections.Counter(",
+              "    path.split(\"/\")[5] for path in log.splitlines()          # src/main/java/com/bank/<module>/…",
+              "    if path.startswith(\"src/main/java/com/bank/\") and path.count(\"/\") > 5)",
+              "",
+              "# Share of traffic per capability (from the facade's routed.log)",
+              "traffic = collections.Counter()",
+              "with open(\"routed.log\") as f:",
+              "    for line in f:",
+              "        route = line.split('\"')[1].split()[1]          # GET /api/accounts/42 HTTP/1.1",
+              "        traffic[route.split(\"/\")[2]] += 1",
+              "",
+              "total = sum(traffic.values())",
+              "for module in sorted(changes, key=changes.get, reverse=True)[:8]:",
+              "    print(f\"{module:<14} changes={changes[module]:>4}  traffic={traffic[module] / total:6.1%}\")"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Extract, then route — a little at a time",
+      "body": [
+        "Build the new **Accounts service** with its own deployment pipeline. Where it still needs things only the monolith knows, it calls the monolith through an **anti-corruption layer** rather than reading its tables.",
+        "Then change one route in the facade: start with internal users or **5% of customers**, watch errors and latency, and ramp up. If something's wrong, the route goes back to the monolith in seconds — no redeploy."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "svc",
+        "mono",
+        "legacydb",
+        "newdb"
+      ],
+      "focus": [
+        "facade",
+        "svc"
+      ],
+      "nodeSub": {
+        "facade": "/api/accounts → 5% new",
+        "svc": "canary"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "svc",
+          "kind": "request",
+          "label": "5% of /api/accounts"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request",
+          "label": "everything else"
+        },
+        {
+          "from": "svc",
+          "to": "mono",
+          "kind": "request",
+          "label": "ACL for legacy data"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "facade",
+          "text": "rollback = one route",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "legacy": "99%",
+        "risk": "small, reversible",
+        "value": "first slice live"
+      },
+      "code": {
+        "title": "Percentage routing in the facade",
+        "note": "Split on a stable customer key, not per request, so each customer consistently sees one implementation.",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "upstream monolith         { server legacy-app:8080; }",
+              "upstream accounts_service { server accounts-svc:3001; }",
+              "",
+              "# 5% of customers (stable per customer id) go to the new service",
+              "split_clients \"${http_x_customer_id}\" $accounts_backend {",
+              "    5%      accounts_service;",
+              "    *       monolith;",
+              "}",
+              "",
+              "server {",
+              "    location /api/accounts/ {",
+              "        proxy_pass http://$accounts_backend;",
+              "        add_header X-Served-By $accounts_backend always;   # visible in debugging and logs",
+              "    }",
+              "    location / {",
+              "        proxy_pass http://monolith;",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The data still lives in the monolith",
+      "body": [
+        "The new service is ready to own accounts, but the data is in the legacy schema — and 30 monolith reports and batch jobs read `ACCOUNTS` directly. If the new service writes its own database, the monolith goes stale.",
+        "The quick fix, writing to both databases from the new service, fails in practice: one write succeeds, the other times out, and the two copies silently drift."
+      ],
+      "show": [
+        "facade",
+        "svc",
+        "mono",
+        "legacydb",
+        "newdb"
+      ],
+      "warn": [
+        "legacydb",
+        "newdb"
+      ],
+      "nodeSub": {
+        "legacydb": "30 jobs read ACCOUNTS",
+        "newdb": "drifting copy"
+      },
+      "flows": [
+        {
+          "from": "svc",
+          "to": "newdb",
+          "kind": "request",
+          "label": "write 1 ✓"
+        },
+        {
+          "from": "svc",
+          "to": "mono",
+          "kind": "miss",
+          "label": "write 2 timed out"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "newdb",
+          "text": "two truths",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "legacy": "95%",
+        "risk": "data drift",
+        "value": "blocked"
+      },
+      "quiz": {
+        "question": "How should the data move?",
+        "options": [
+          {
+            "text": "Keep a single writer at each stage and replicate changes from it with change data capture, then switch which side is the writer once the copy is verified",
+            "correct": true,
+            "why": "Yes — one source of truth at a time; CDC keeps the other side in sync without dual-write races."
+          },
+          {
+            "text": "Write to both databases in the request path",
+            "why": "That's the drift you just saw — no shared transaction across the two."
+          },
+          {
+            "text": "Copy the table once over a weekend and switch",
+            "why": "Back to a big-bang cut-over, with no way back."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Move the data with change data capture",
+      "body": [
+        "**Stage 1** — the monolith is still the writer; **CDC** (e.g. Debezium reading the database log) streams every change into the new Accounts DB, so reads can move to the new service first. **Stage 2** — verify: row counts and checksums match, and so do responses.",
+        "**Stage 3** — flip ownership: the new service becomes the writer, and CDC runs the other way to keep the legacy table updated for the remaining reports. **Stage 4** — migrate those readers, then stop the sync and drop the legacy table."
+      ],
+      "show": [
+        "facade",
+        "svc",
+        "mono",
+        "legacydb",
+        "newdb"
+      ],
+      "focus": [
+        "legacydb",
+        "newdb"
+      ],
+      "nodeSub": {
+        "legacydb": "writer (stage 1)",
+        "newdb": "CDC replica → verified"
+      },
+      "flows": [
+        {
+          "from": "mono",
+          "to": "legacydb",
+          "kind": "request",
+          "label": "writes"
+        },
+        {
+          "from": "legacydb",
+          "to": "newdb",
+          "kind": "handshake",
+          "label": "CDC change stream"
+        },
+        {
+          "from": "svc",
+          "to": "newdb",
+          "kind": "request",
+          "label": "reads"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "newdb",
+          "text": "one writer at a time",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "legacy": "60%",
+        "risk": "verified, reversible",
+        "value": "data moving"
+      },
+      "code": {
+        "title": "Stream the legacy table, then prove the copies match",
+        "note": "CDC reads the database's own log, so it catches every write — including the batch jobs nobody remembered.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Run on both databases and compare: counts and an order-independent checksum",
+              "SELECT count(*) AS rows,",
+              "       sum(hashtext(id::text || '|' || status || '|' || coalesce(email, '') || '|' || updated_at::text)) AS checksum",
+              "FROM accounts",
+              "WHERE updated_at < now() - interval '5 minutes';   -- skip rows still in flight"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Debezium connector (Strimzi): stream legacy ACCOUNTS changes to Kafka",
+              "apiVersion: kafka.strimzi.io/v1beta2",
+              "kind: KafkaConnector",
+              "metadata:",
+              "  name: legacy-accounts-cdc",
+              "  labels: { strimzi.io/cluster: connect }",
+              "spec:",
+              "  class: io.debezium.connector.postgresql.PostgresConnector",
+              "  tasksMax: 1",
+              "  config:",
+              "    database.hostname: legacy-db",
+              "    database.port: \"5432\"",
+              "    database.user: debezium",
+              "    database.password: ${secrets:cdc/legacy-db:password}",
+              "    database.dbname: core",
+              "    plugin.name: pgoutput",
+              "    topic.prefix: legacy",
+              "    table.include.list: public.accounts,public.account_addresses",
+              "    snapshot.mode: initial            # copy existing rows first, then stream changes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Shadow traffic and parallel runs",
+      "body": [
+        "Before customers depend on the new code, compare it with the old on **real traffic**. **Shadowing**: the facade mirrors read requests to the new service and discards its responses. **Parallel run**: call both, return the legacy answer, and log every difference.",
+        "Mismatches reveal the undocumented rules — rounding, time zones, legacy status codes — while customers are unaffected. Ramp traffic only when the mismatch rate is near zero and each remaining difference is understood. Never shadow non-idempotent writes."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "svc",
+        "mono",
+        "newdb",
+        "legacydb"
+      ],
+      "focus": [
+        "svc"
+      ],
+      "nodeSub": {
+        "svc": "shadow: 0.02% mismatches"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request",
+          "label": "GET statement"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request",
+          "label": "answer returned"
+        },
+        {
+          "from": "facade",
+          "to": "svc",
+          "kind": "handshake",
+          "label": "mirrored, response discarded"
+        }
+      ],
+      "metrics": {
+        "legacy": "60%",
+        "risk": "measured",
+        "value": "hidden rules found"
+      },
+      "code": {
+        "title": "Mirror reads; compare in a parallel run",
+        "note": "Normalise before comparing (field order, timestamps, float formatting) so you only count real differences.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Parallel run inside the facade service: legacy answers, the new one is checked",
+              "export async function getStatement(accountId, month) {",
+              "  const legacy = await legacyClient.statement(accountId, month);",
+              "",
+              "  accountsService.statement(accountId, month)",
+              "    .then((fresh) => {",
+              "      const same = isDeepStrictEqual(normalise(legacy), normalise(fresh));",
+              "      metrics.comparisons.inc({ result: same ? \"match\" : \"mismatch\" });",
+              "      if (!same) log.warn({ accountId, month, diff: diff(legacy, fresh) }, \"statement mismatch\");",
+              "    })",
+              "    .catch((err) => metrics.comparisons.inc({ result: \"error\", reason: err.code }));",
+              "",
+              "  return legacy;   // the comparison never affects the customer",
+              "}"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "location ~ ^/api/accounts/[0-9]+/statement$ {      # read-only endpoint: safe to mirror",
+              "    mirror /shadow;",
+              "    mirror_request_body off;",
+              "    proxy_pass http://monolith;                   # the customer gets the legacy response",
+              "}",
+              "",
+              "location = /shadow {",
+              "    internal;",
+              "    proxy_pass http://accounts_service$request_uri;   # response is ignored by nginx",
+              "    proxy_read_timeout 2s;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Branch by abstraction for code you can't route",
+      "body": [
+        "Some logic isn't behind a URL — the interest calculation called from 40 places inside the monolith. Use **branch by abstraction**: put an interface in front of the old code, switch every caller to the interface, build the new implementation behind it, and choose per account with a **feature flag**.",
+        "It works on the main branch with no long-lived rewrite branch, rolls out gradually and rolls back with a flag. When the new path is at 100% and stable, delete the old implementation — and the flag."
+      ],
+      "show": [
+        "mono",
+        "legacydb"
+      ],
+      "focus": [
+        "mono"
+      ],
+      "nodeSub": {
+        "mono": "InterestCalculator: legacy | new (flag)"
+      },
+      "metrics": {
+        "legacy": "40%",
+        "risk": "flagged, reversible",
+        "value": "core logic modernised"
+      },
+      "code": {
+        "title": "Abstraction + flag inside the monolith",
+        "note": "The flag is evaluated per account, so a bad result affects only accounts in the rollout cohort.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "public interface InterestCalculator {",
+              "    Money monthlyInterest(Account account, YearMonth month);",
+              "}",
+              "",
+              "final class LegacyInterestCalculator implements InterestCalculator {",
+              "    public Money monthlyInterest(Account account, YearMonth month) {",
+              "        return InterestUtils.calcIntr(account.legacyRow(), month.toString());   // the 15-year-old code, untouched",
+              "    }",
+              "}",
+              "",
+              "final class TieredInterestCalculator implements InterestCalculator {",
+              "    public Money monthlyInterest(Account account, YearMonth month) { /* new, tested implementation */ }",
+              "}",
+              "",
+              "@Configuration",
+              "class InterestWiring {",
+              "    @Bean",
+              "    InterestCalculator interestCalculator(FeatureFlags flags,",
+              "                                          LegacyInterestCalculator legacy,",
+              "                                          TieredInterestCalculator tiered) {",
+              "        // all 40 call sites now depend on the interface; the flag picks the implementation per account",
+              "        return (account, month) -> flags.isEnabled(\"tiered-interest\", account.id())",
+              "            ? tiered.monthlyInterest(account, month)",
+              "            : legacy.monthlyInterest(account, month);",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Finish the job",
+      "body": [
+        "The pattern only pays off if the old parts actually **die**. For each slice: remove the facade route, delete the monolith code and its tests, stop the CDC sync, drop the legacy tables. Track *% of traffic on the monolith* and *lines of legacy code* as visible goals.",
+        "The common failure is a permanent hybrid — two systems to run, sync jobs nobody owns, and the facade as a new bottleneck. Budget decommissioning into every slice, and keep the facade simple: routing, not business logic."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "svc",
+        "newdb",
+        "mono"
+      ],
+      "focus": [
+        "mono"
+      ],
+      "nodeSub": {
+        "mono": "3 routes left → switch-off Q3",
+        "facade": "routing only"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "svc",
+          "kind": "request",
+          "label": "accounts 100%"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request",
+          "label": "3 legacy routes"
+        }
+      ],
+      "metrics": {
+        "legacy": "8%",
+        "risk": "low",
+        "value": "continuous"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Avoid big-bang rewrites. Put a **routing facade** in front, choose slices along clear **seams**, build each as new code and **route** traffic gradually by a stable key — rollback is a route change.",
+        "Move data with **one writer at a time** and **CDC**, verify with counts, checksums, **shadow traffic** and **parallel runs**; use **branch by abstraction** and flags for logic you can't route.  Then **delete** the old code, routes, syncs and tables — the job isn't done until the monolith is gone."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "svc",
+        "mono",
+        "newdb",
+        "legacydb"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "newdb",
+          "kind": "request"
+        },
+        {
+          "from": "legacydb",
+          "to": "newdb",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "legacy": "→ 0%",
+        "risk": "small steps",
+        "value": "continuous"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you modernise a legacy monolith?”",
+      "body": [
+        "Show an incremental plan that keeps the business running, handles data, and actually finishes."
+      ],
+      "show": [
+        "users",
+        "facade",
+        "svc",
+        "mono",
+        "newdb",
+        "legacydb"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "facade",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "facade",
+          "to": "mono",
+          "kind": "request"
+        },
+        {
+          "from": "legacydb",
+          "to": "newdb",
+          "kind": "handshake"
+        }
+      ],
+      "answer": [
+        "I'd avoid a big-bang rewrite — it delays value for years, chases a moving target and ends in a risky cut-over. Instead I'd use the strangler fig pattern: first put a routing facade, like an API gateway, in front of the monolith that forwards everything unchanged, so we gain a control point and per-route metrics.",
+        "Then I'd pick slices along clear seams — bounded contexts with their own data, high change frequency and manageable risk — build each as a new service, and move traffic gradually: internal users, then a small percentage of customers by a stable key, ramping up as errors and latency stay healthy. Rollback is just a route change.",
+        "Data is the hard part. I'd keep one writer at a time and use change data capture to replicate — legacy to new first so reads can move, then flip ownership and sync back for any remaining legacy readers. Before switching I'd verify with checksums, shadow traffic on read endpoints and parallel runs that log every mismatch. For logic deep inside the monolith I'd use branch by abstraction behind a feature flag.",
+        "Finally, I'd make decommissioning part of every slice — delete routes, code, sync jobs and tables — and track the share of traffic still on the monolith, so we don't end up running a permanent hybrid."
+      ]
+    }
+  ]
+}

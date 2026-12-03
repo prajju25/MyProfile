@@ -462,7 +462,10 @@
         {
           "id": "strangler-fig",
           "title": "Strangler Fig",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Why big-bang rewrites fail, routing facades, choosing slices, canary routing, migrating data with CDC, shadow traffic and parallel runs, branch by abstraction, and finishing the migration.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "multi-tenancy",
