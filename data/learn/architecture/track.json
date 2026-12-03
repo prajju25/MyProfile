@@ -376,7 +376,10 @@
         {
           "id": "kubernetes",
           "title": "Docker → Kubernetes & Autoscaling",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Containers, desired state, Deployments and Services, requests and limits, HPA, cluster autoscaling and spreading across zones.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "event-loop",

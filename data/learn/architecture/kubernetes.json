@@ -1,0 +1,746 @@
+{
+  "id": "kubernetes",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Infrastructure & Ops",
+  "title": "Docker → Kubernetes & Autoscaling",
+  "subtitle": "Containers running by hand on a few VMs: one dies at 3 am and stays dead, and lunch-hour traffic needs someone to start more. Let a cluster keep the desired state — and grow and shrink it automatically.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Containers and the desired-state loop",
+      "step": 2
+    },
+    {
+      "text": "Deployments, Services and Ingress",
+      "step": 3
+    },
+    {
+      "text": "Requests and limits",
+      "step": 4
+    },
+    {
+      "text": "Horizontal Pod Autoscaler",
+      "step": 6
+    },
+    {
+      "text": "Cluster autoscaling, disruption budgets and zone spreading",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "pods",
+      "label": "Pods"
+    },
+    {
+      "id": "nodes",
+      "label": "Nodes"
+    },
+    {
+      "id": "p95",
+      "label": "p95 latency"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Users",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "ingress",
+      "label": "Ingress",
+      "sub": "HTTP routing",
+      "icon": "split",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "svc",
+      "label": "Service",
+      "sub": "stable virtual IP",
+      "icon": "flow",
+      "x": 560,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "pods",
+      "label": "api pods",
+      "icon": "server",
+      "x": 820,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "hpa",
+      "label": "Autoscalers",
+      "sub": "HPA · cluster",
+      "icon": "bolt",
+      "x": 560,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "cp",
+      "label": "Control plane",
+      "sub": "scheduler · controllers",
+      "icon": "grid",
+      "x": 560,
+      "y": 470,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "ingress"
+    },
+    {
+      "from": "ingress",
+      "to": "svc"
+    },
+    {
+      "from": "svc",
+      "to": "pods"
+    },
+    {
+      "from": "hpa",
+      "to": "pods",
+      "optional": true
+    },
+    {
+      "from": "cp",
+      "to": "pods",
+      "optional": true
+    },
+    {
+      "from": "ingress",
+      "to": "pods",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Containers, managed by humans",
+      "body": [
+        "The API runs as Docker containers started by hand on three VMs. At 3 am one container runs out of memory and exits — it stays down until someone wakes up.",
+        "At lunch, traffic triples. Someone has to SSH in, find a VM with spare capacity, start more containers and add them to the load balancer — by which time lunch is over."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "pods"
+      ],
+      "warn": [
+        "pods"
+      ],
+      "nodeSub": {
+        "pods": "2 of 3 running"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "ingress",
+          "kind": "request"
+        },
+        {
+          "from": "ingress",
+          "to": "pods",
+          "kind": "miss",
+          "label": "one container dead"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pods",
+          "text": "nobody restarts it",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "pods": "2 / 3",
+        "nodes": "3 VMs",
+        "p95": "1.8 s"
+      },
+      "quiz": {
+        "question": "What should be managing these containers?",
+        "options": [
+          {
+            "text": "A system that's told the desired state (“3 healthy copies”) and keeps reconciling reality towards it",
+            "correct": true,
+            "why": "Yes — an orchestrator like Kubernetes: you declare what you want; controllers make it so, continuously."
+          },
+          {
+            "text": "A cron job that restarts containers",
+            "why": "Handles one failure mode, not placement, scaling or rollouts."
+          },
+          {
+            "text": "Bigger VMs",
+            "why": "Containers still die and still need placing."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Containers and the reconciliation loop",
+      "body": [
+        "A **container image** packages the app with its exact runtime and libraries; it runs the same on a laptop, CI and production. Containers share the host kernel, so they start in seconds and pack densely.",
+        "**Kubernetes** stores your *desired state* (YAML) and runs **controllers** that compare it with reality in a loop: a pod missing → create one; a node dead → reschedule its pods elsewhere. The **scheduler** places pods on nodes with enough free resources."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "focus": [
+        "cp"
+      ],
+      "flows": [
+        {
+          "from": "cp",
+          "to": "pods",
+          "kind": "request",
+          "label": "want 3, see 2 → create 1"
+        }
+      ],
+      "metrics": {
+        "pods": "3 / 3",
+        "nodes": "3",
+        "p95": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Deployment, Service, Ingress",
+      "body": [
+        "A **Deployment** says “run 3 replicas of image X”; it restarts crashed pods, replaces pods on failed nodes, and does **rolling updates**. A **Service** gives the changing set of pods one stable name and virtual IP, routing only to **ready** pods. An **Ingress** maps external HTTP hosts and paths to Services.",
+        "The 3 am crash now heals itself in seconds."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "cp"
+      ],
+      "focus": [
+        "svc",
+        "pods"
+      ],
+      "nodeSub": {
+        "pods": "3 replicas"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "ingress",
+          "kind": "request",
+          "label": "api.shop.in"
+        },
+        {
+          "from": "ingress",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "pods",
+          "kind": "request",
+          "label": "ready pods only"
+        },
+        {
+          "from": "cp",
+          "to": "pods",
+          "kind": "hit",
+          "label": "crashed → restarted"
+        }
+      ],
+      "metrics": {
+        "pods": "3 / 3",
+        "nodes": "3",
+        "p95": "120 ms"
+      },
+      "code": {
+        "title": "Deployment + Service",
+        "note": "maxUnavailable: 0 means a rollout never drops below full capacity.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "apiVersion: apps/v1",
+              "kind: Deployment",
+              "metadata:",
+              "  name: api",
+              "spec:",
+              "  replicas: 3",
+              "  selector: { matchLabels: { app: api } }",
+              "  strategy:",
+              "    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # add one new pod before removing an old one",
+              "  template:",
+              "    metadata: { labels: { app: api } }",
+              "    spec:",
+              "      containers:",
+              "        - name: api",
+              "          image: ghcr.io/shop/api:sha-4f9c2e1",
+              "          ports: [{ containerPort: 8080 }]",
+              "          readinessProbe:                                # gate traffic until ready",
+              "            httpGet: { path: /health/ready, port: 8080 }",
+              "          livenessProbe:                                 # restart if stuck",
+              "            httpGet: { path: /health/live, port: 8080 }",
+              "            periodSeconds: 10",
+              "          envFrom: [{ secretRef: { name: api-secrets } }]",
+              "---",
+              "apiVersion: v1",
+              "kind: Service",
+              "metadata:",
+              "  name: api",
+              "spec:",
+              "  selector: { app: api }            # all pods with this label, ready ones only",
+              "  ports: [{ port: 80, targetPort: 8080 }]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Requests and limits",
+      "body": [
+        "**Requests** are what a pod is *guaranteed*; the scheduler uses them to place pods. **Limits** are the ceiling: over its **CPU** limit a container is *throttled* (slower); over its **memory** limit it's **killed** (OOMKilled) and restarted.",
+        "Set requests from real usage (p90 or so) so nodes aren't over-packed; set a memory limit to contain leaks. Many teams skip CPU limits for latency-sensitive services to avoid throttling, relying on requests for fair sharing."
+      ],
+      "show": [
+        "svc",
+        "pods",
+        "cp"
+      ],
+      "focus": [
+        "pods"
+      ],
+      "nodeSub": {
+        "pods": "req 250m / 512Mi · limit 1Gi"
+      },
+      "metrics": {
+        "pods": "3 / 3",
+        "nodes": "3",
+        "p95": "120 ms"
+      },
+      "code": {
+        "title": "Sizing a container",
+        "note": "CPU is in millicores: 250m = a quarter of one core.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "          resources:",
+              "            requests:",
+              "              cpu: 250m          # scheduler reserves this; also the HPA's 100% baseline",
+              "              memory: 512Mi",
+              "            limits:",
+              "              memory: 1Gi        # exceeded → container killed and restarted (OOMKilled)",
+              "              # no CPU limit: avoid throttling; requests still give fair shares under contention"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# What are pods actually using vs. requesting?",
+              "kubectl top pods -l app=api",
+              "kubectl describe pod api-7d9f8-x2k4q | grep -A3 -E \"Limits|Requests|Last State\"",
+              "",
+              "# Recent OOM kills show up as restarts with reason OOMKilled",
+              "kubectl get pods -l app=api -o jsonpath='{range .items[*]}{.metadata.name}{\" \"}{.status.containerStatuses[0].lastState.terminated.reason}{\"\\n\"}{end}'"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Lunch rush: 3 pods aren't enough",
+      "body": [
+        "At 12:30 traffic triples. All three pods hit 95% CPU, requests queue, and p95 latency climbs from 120 ms to 2.4 s.",
+        "Someone could edit `replicas: 9` — but traffic falls again at 14:00 and nobody will remember to scale back down."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods"
+      ],
+      "warn": [
+        "pods"
+      ],
+      "nodeSub": {
+        "pods": "3 × 95% CPU"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "ingress",
+          "kind": "request",
+          "label": "3× traffic"
+        },
+        {
+          "from": "ingress",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "pods",
+          "kind": "miss",
+          "label": "queueing"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pods",
+          "text": "p95 2.4 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "pods": "3",
+        "nodes": "3",
+        "p95": "2.4 s"
+      },
+      "quiz": {
+        "question": "What should adjust the replica count?",
+        "options": [
+          {
+            "text": "An autoscaler that watches load (CPU, requests per second, queue length) and changes replicas to hit a target",
+            "correct": true,
+            "why": "Yes — the Horizontal Pod Autoscaler."
+          },
+          {
+            "text": "A fixed high replica count",
+            "why": "Pays for peak capacity 24 hours a day."
+          },
+          {
+            "text": "Bigger pods",
+            "why": "Vertical scaling has a ceiling and needs restarts."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Horizontal Pod Autoscaler",
+      "body": [
+        "The **HPA** checks metrics every 15 s and sets `replicas = ceil(current × actual / target)`. With a 60% CPU target, 3 pods at 95% become 5, then more as needed.",
+        "CPU works for CPU-bound APIs; for others scale on **requests per second** or **queue depth** (KEDA makes this easy). Scale up fast; scale **down slowly** (a stabilisation window) to avoid flapping."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "focus": [
+        "hpa"
+      ],
+      "nodeSub": {
+        "pods": "3 → 9",
+        "hpa": "target CPU 60%"
+      },
+      "flows": [
+        {
+          "from": "hpa",
+          "to": "pods",
+          "kind": "request",
+          "label": "scale 3 → 9"
+        },
+        {
+          "from": "svc",
+          "to": "pods",
+          "kind": "request",
+          "label": "load spread"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pods",
+          "text": "p95 140 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "pods": "9",
+        "nodes": "3",
+        "p95": "140 ms"
+      },
+      "code": {
+        "title": "An HPA with sensible behaviour",
+        "note": "Utilisation is measured against the pod's CPU request — requests must be set for this to work.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "apiVersion: autoscaling/v2",
+              "kind: HorizontalPodAutoscaler",
+              "metadata:",
+              "  name: api",
+              "spec:",
+              "  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }",
+              "  minReplicas: 3                    # never fewer (one per zone)",
+              "  maxReplicas: 40",
+              "  metrics:",
+              "    - type: Resource",
+              "      resource:",
+              "        name: cpu",
+              "        target: { type: Utilization, averageUtilization: 60 }",
+              "  behavior:",
+              "    scaleUp:",
+              "      policies: [{ type: Percent, value: 100, periodSeconds: 30 }]   # can double every 30 s",
+              "    scaleDown:",
+              "      stabilizationWindowSeconds: 300                                # wait 5 min before shrinking",
+              "      policies: [{ type: Percent, value: 20, periodSeconds: 60 }]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Pods with nowhere to run",
+      "body": [
+        "At the evening peak the HPA asks for 30 pods. The three nodes fit only 18 — the other 12 sit **Pending**: no node has enough free CPU for their requests.",
+        "The HPA did its job; the cluster itself is full."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "warn": [
+        "cp"
+      ],
+      "nodeSub": {
+        "pods": "18 running · 12 Pending",
+        "cp": "Insufficient cpu"
+      },
+      "flows": [
+        {
+          "from": "hpa",
+          "to": "pods",
+          "kind": "request",
+          "label": "want 30"
+        },
+        {
+          "from": "cp",
+          "to": "pods",
+          "kind": "miss",
+          "label": "12 unschedulable"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "cp",
+          "text": "nodes full",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "pods": "18 / 30",
+        "nodes": "3 (full)",
+        "p95": "1.1 s"
+      },
+      "quiz": {
+        "question": "What adds capacity to the cluster itself?",
+        "options": [
+          {
+            "text": "A cluster autoscaler (or Karpenter) that adds nodes when pods are pending and removes empty ones later",
+            "correct": true,
+            "why": "Yes — pod autoscaling and node autoscaling work as a pair."
+          },
+          {
+            "text": "Lower the pods' requests",
+            "why": "They'd fit on paper and then fight over CPU."
+          },
+          {
+            "text": "Raise maxReplicas",
+            "why": "The extra pods would also be Pending."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Node autoscaling, spread and disruption budgets",
+      "body": [
+        "The **cluster autoscaler** (or Karpenter) sees Pending pods and adds VMs — in **1–3 minutes**, so keep some headroom or pre-scale before known peaks. It also removes underused nodes at night.",
+        "Spread replicas across **zones** with topology spread constraints so losing a zone loses a third, not all. A **PodDisruptionBudget** stops node maintenance and scale-down from evicting too many replicas at once."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "focus": [
+        "hpa"
+      ],
+      "nodeSub": {
+        "pods": "30 running, 3 zones",
+        "cp": "+3 nodes"
+      },
+      "flows": [
+        {
+          "from": "hpa",
+          "to": "pods",
+          "kind": "request",
+          "label": "30 replicas"
+        },
+        {
+          "from": "cp",
+          "to": "pods",
+          "kind": "hit",
+          "label": "scheduled on new nodes"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pods",
+          "text": "p95 130 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "pods": "30 / 30",
+        "nodes": "6",
+        "p95": "130 ms"
+      },
+      "code": {
+        "title": "Spread across zones, protect during disruptions",
+        "note": "With `minAvailable: 80%`, a node drain waits rather than taking the service below 80% capacity.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# In the Deployment's pod spec: balance replicas across availability zones",
+              "      topologySpreadConstraints:",
+              "        - maxSkew: 1",
+              "          topologyKey: topology.kubernetes.io/zone",
+              "          whenUnsatisfiable: ScheduleAnyway",
+              "          labelSelector: { matchLabels: { app: api } }",
+              "---",
+              "apiVersion: policy/v1",
+              "kind: PodDisruptionBudget",
+              "metadata:",
+              "  name: api",
+              "spec:",
+              "  minAvailable: 80%                 # voluntary evictions (drains, scale-down) must keep 80% up",
+              "  selector: { matchLabels: { app: api } }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Containers make the artifact identical everywhere; **Kubernetes** keeps the declared state true through controllers.  **Deployment** = replicas + self-healing + rolling updates; **Service** = stable address over ready pods; **Ingress** = external HTTP routing.",
+        "Set **requests** (scheduling, HPA baseline) and memory **limits**.  **HPA** scales pods on CPU or custom metrics, slowly downwards; the **cluster autoscaler** adds nodes for Pending pods.  Spread across zones and protect with **PodDisruptionBudgets**."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "ingress",
+          "kind": "request"
+        },
+        {
+          "from": "ingress",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "pods",
+          "kind": "request"
+        },
+        {
+          "from": "hpa",
+          "to": "pods",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "pods": "auto",
+        "nodes": "auto",
+        "p95": "130 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How does autoscaling work in Kubernetes?”",
+      "body": [
+        "Separate the layers: pods, nodes, and what makes them scale safely."
+      ],
+      "show": [
+        "users",
+        "ingress",
+        "svc",
+        "pods",
+        "hpa",
+        "cp"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "ingress",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "pods",
+          "kind": "request"
+        },
+        {
+          "from": "hpa",
+          "to": "pods",
+          "kind": "request"
+        },
+        {
+          "from": "cp",
+          "to": "pods",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "There are two layers. The Horizontal Pod Autoscaler adjusts a Deployment's replica count to keep a metric near a target — CPU utilisation relative to the pods' requests, or custom metrics like requests per second or queue depth via KEDA. It scales up quickly and down slowly with a stabilisation window to avoid flapping.",
+        "When new pods don't fit on existing nodes they go Pending, and the cluster autoscaler or Karpenter adds nodes — which takes a minute or more — and removes underused ones later. For known peaks I'd pre-scale on a schedule rather than wait for metrics.",
+        "It only works with good foundations: accurate resource requests, readiness probes so new pods get traffic only when ready, and graceful shutdown.",
+        "For resilience I'd spread replicas across zones with topology spread constraints, keep a minimum of one replica per zone, and use PodDisruptionBudgets so scale-down and node upgrades never evict too many at once."
+      ]
+    }
+  ]
+}
