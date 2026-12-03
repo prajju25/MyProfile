@@ -51,8 +51,10 @@
         {
           "id": "packets",
           "title": "How a Packet Finds Its Way",
-          "summary": "IP, MAC, NAT and routers vs switches.",
-          "status": "soon"
+          "summary": "IP, ports, MAC/ARP, DHCP, NAT, routers vs switches, MTU — the plumbing under every request.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Beginner"
         },
         {
           "id": "vpc",
