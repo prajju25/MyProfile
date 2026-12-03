@@ -2,8 +2,8 @@ import React from "react";
 import { Link } from "react-router-dom";
 import Icon from "../../Components/Icons";
 import { ErrorState, Loading } from "../../Components/StatusPanel";
-import { TrackSummary } from "./learnTypes";
-import { learnUrl, useLearnJson } from "./learnData";
+import { TrackSummary } from "./model/learnTypes";
+import { learnUrl, useLearnJson } from "./model/learnData";
 
 const LearnHome = () => {
   const { data, loading, error } = useLearnJson<Array<TrackSummary>>(learnUrl.tracks());

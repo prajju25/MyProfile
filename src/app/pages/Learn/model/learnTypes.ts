@@ -1,4 +1,4 @@
-import type { IconName } from "../../Components/Icons";
+import type { IconName } from "../../../Components/Icons";
 
 export type Tone = "cyan" | "violet" | "green" | "amber" | "pink" | "red";
 

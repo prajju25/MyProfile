@@ -1,67 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
-import { MenuItem, menus } from "../Constants/Constants";
+import React from "react";
+import { Link, NavLink } from "react-router-dom";
+import { menus } from "../Constants/Constants";
 import { SOCIAL_LINKS } from "../Constants/ApiConstant";
 import Icon from "./Icons";
-
-const NavDropdown = ({ item }: { item: MenuItem }) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const { pathname } = useLocation();
-  const active = pathname.startsWith(item.to);
-
-  useEffect(() => setOpen(false), [pathname]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-
-  return (
-    <div className="nav-drop" ref={ref}>
-      <button
-        type="button"
-        className={`nav-link${active ? " on" : ""}`}
-        aria-expanded={open}
-        aria-haspopup="true"
-        onClick={() => setOpen((o) => !o)}
-      >
-        {item.code} {item.menuItem.toUpperCase()}
-        <Icon name="chevronDown" size={14} className={`nav-caret${open ? " up" : ""}`} />
-      </button>
-      {open && (
-        <div className="nav-menu" role="menu">
-          <Link role="menuitem" className="nav-menu-item" to={item.to}>
-            <span>Overview</span>
-            <span className="mono small muted">ALL TRACKS</span>
-          </Link>
-          {item.children?.map((c) =>
-            c.soon ? (
-              <span key={c.label} role="menuitem" aria-disabled="true" className="nav-menu-item soon">
-                <span>{c.label}</span>
-                <span className="mono small beta-text">SOON</span>
-              </span>
-            ) : (
-              <Link key={c.label} role="menuitem" className="nav-menu-item" to={c.to}>
-                <span>{c.label}</span>
-                <span className="mono small accent">LIVE</span>
-              </Link>
-            )
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
+import NavDropdown from "./NavDropdown";
 
 const Header = () => {
   return (

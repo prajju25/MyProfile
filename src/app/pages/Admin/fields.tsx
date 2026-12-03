@@ -236,8 +236,8 @@ export const ImageField = ({
       const { contentType, dataBase64 } = await compressImage(file);
       const { url } = await upload(contentType, dataBase64);
       onChange(url);
-    } catch (e: any) {
-      setError(e?.message || "Upload failed");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";

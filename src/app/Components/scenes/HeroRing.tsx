@@ -27,7 +27,7 @@ const HeroRing = ({ tiles }: { tiles: Array<RingTile> }) => {
               {tiles.map((t, i) => (
                 <div
                   key={i}
-                  className={`ring-card${t.kind === "text" ? ` text ${t.tone}` : ""}`}
+                  className={t.kind === "text" ? `ring-card text ${t.tone}` : "ring-card"}
                   style={{ "--a": `${-ARC / 2 + i * step}deg` } as React.CSSProperties}
                 >
                   {t.kind === "image" ? (

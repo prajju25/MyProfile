@@ -8,7 +8,7 @@ const headers = {
 };
 
 export const HttpGet = (url: string) => {
-  let fullURL = process.env.PROFILE_SERVICE + url;
+  const fullURL = process.env.PROFILE_SERVICE + url;
   return axios.get(fullURL, headers);
 };
 

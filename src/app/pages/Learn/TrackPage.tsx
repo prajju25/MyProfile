@@ -1,12 +1,17 @@
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { ErrorState, Loading } from "../../Components/StatusPanel";
-import { Track, TrackLesson } from "./learnTypes";
-import { learnUrl, readProgress, useLearnJson } from "./learnData";
+import { Track, TrackLesson } from "./model/learnTypes";
+import { learnUrl, readProgress, useLearnJson } from "./model/learnData";
+
+const lessonHref = (track: string, id: string, progress: number) => {
+  const base = `/learn/${track}/${id}`;
+  return progress ? `${base}/${progress}` : base; // resume where the reader left off
+};
 
 const LessonRow = ({ track, lesson, n, progress }: { track: string; lesson: TrackLesson; n: string; progress: number }) =>
   lesson.status === "ready" ? (
-    <Link className="tl-lesson ready" to={`/learn/${track}/${lesson.id}${progress ? `/${progress}` : ""}`}>
+    <Link className="tl-lesson ready" to={lessonHref(track, lesson.id, progress)}>
       <span className="tl-n mono">{n}</span>
       <span className="tl-text">
         <strong>{lesson.title}</strong>
