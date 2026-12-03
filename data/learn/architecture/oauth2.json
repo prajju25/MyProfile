@@ -1,0 +1,744 @@
+{
+  "id": "oauth2",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "OAuth2 Flows",
+  "subtitle": "A photo-printing app wants to read your photo library. It should never see your password, should get only what it needs, and you should be able to cut it off. That's what OAuth2 is for.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "The four roles and scopes",
+      "step": 2
+    },
+    {
+      "text": "Authorization code flow, step by step",
+      "step": 3
+    },
+    {
+      "text": "PKCE for apps that can't keep a secret",
+      "step": 5
+    },
+    {
+      "text": "state, redirect URIs and the security checklist",
+      "step": 6
+    },
+    {
+      "text": "Client credentials and OpenID Connect",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "flow",
+      "label": "Flow"
+    },
+    {
+      "id": "secret",
+      "label": "Password shared"
+    },
+    {
+      "id": "scope",
+      "label": "Access granted"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "User's browser",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "client",
+      "label": "PrintShop server",
+      "sub": "OAuth client",
+      "icon": "server",
+      "x": 430,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "authz",
+      "label": "Authorization server",
+      "sub": "login + consent",
+      "icon": "idcard",
+      "x": 430,
+      "y": 450,
+      "tone": "green"
+    },
+    {
+      "id": "api",
+      "label": "Photos API",
+      "sub": "resource server",
+      "icon": "cloud",
+      "x": 790,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "job",
+      "label": "Nightly sync job",
+      "sub": "no user present",
+      "icon": "flow",
+      "x": 790,
+      "y": 450,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "client"
+    },
+    {
+      "from": "browser",
+      "to": "authz"
+    },
+    {
+      "from": "client",
+      "to": "authz"
+    },
+    {
+      "from": "client",
+      "to": "api"
+    },
+    {
+      "from": "job",
+      "to": "authz",
+      "optional": true
+    },
+    {
+      "from": "job",
+      "to": "api",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“Enter your Photos password”",
+      "body": [
+        "PrintShop asks for your photo-account email and password so it can fetch your pictures.",
+        "Now PrintShop can do **anything** you can — delete albums, read email, change your password. It keeps working until you change your password (which breaks every other app too), and if PrintShop is breached, attackers get your real credentials."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "api"
+      ],
+      "warn": [
+        "client"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "client",
+          "kind": "request",
+          "label": "email + password"
+        },
+        {
+          "from": "client",
+          "to": "api",
+          "kind": "miss",
+          "label": "logs in as you"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "client",
+          "text": "full account access",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "flow": "password sharing",
+        "secret": "yes",
+        "scope": "everything"
+      },
+      "quiz": {
+        "question": "What should PrintShop get instead?",
+        "options": [
+          {
+            "text": "A token, issued with your consent, limited to reading photos, that you can revoke",
+            "correct": true,
+            "why": "Yes — delegated, scoped, revocable access. That's OAuth2."
+          },
+          {
+            "text": "Your password, but encrypted",
+            "why": "Encryption doesn't limit what it can do with it."
+          },
+          {
+            "text": "An API key you copy from settings",
+            "why": "Better than a password, but usually not scoped per app and easy to leak."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Four roles, and scopes",
+      "body": [
+        "**Resource owner** — you.  **Client** — PrintShop.  **Authorization server** — the photo provider's login and consent service; it issues tokens.  **Resource server** — the Photos API; it accepts tokens.",
+        "The client asks for **scopes** such as `photos.read`. You see a consent screen — *“PrintShop wants to view your photos”* — and approve. The access token carries only those scopes, and you can revoke this one app from your account settings."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api"
+      ],
+      "focus": [
+        "authz"
+      ],
+      "nodeSub": {
+        "authz": "scope: photos.read"
+      },
+      "metrics": {
+        "flow": "—",
+        "secret": "no",
+        "scope": "photos.read"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Authorization code flow",
+      "body": [
+        "**1.** PrintShop redirects your browser to the authorization server with `client_id`, `redirect_uri`, `scope` and a random `state`.  **2.** You log in *there* and consent.  **3.** You're redirected back with a short-lived, single-use **code**.",
+        "**4.** PrintShop's server exchanges the code — plus its **client secret** — for tokens over a direct back-channel call. Tokens never pass through the browser's address bar. **5.** It calls the Photos API with `Authorization: Bearer <access token>`."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api"
+      ],
+      "focus": [
+        "client"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "authz",
+          "kind": "request",
+          "label": "1. /authorize?scope=photos.read"
+        },
+        {
+          "from": "authz",
+          "to": "browser",
+          "kind": "response",
+          "label": "3. ?code=…&state=…"
+        },
+        {
+          "from": "browser",
+          "to": "client",
+          "kind": "request",
+          "label": "code"
+        },
+        {
+          "from": "client",
+          "to": "authz",
+          "kind": "handshake",
+          "label": "4. code + secret → tokens"
+        },
+        {
+          "from": "client",
+          "to": "api",
+          "kind": "request",
+          "label": "5. Bearer token"
+        }
+      ],
+      "metrics": {
+        "flow": "authorization code",
+        "secret": "no",
+        "scope": "photos.read"
+      },
+      "code": {
+        "title": "Authorization code flow on the server",
+        "note": "In production use a certified library (openid-client, Spring Security OAuth2 Client, Authlib) — this shows what they do.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { randomBytes } from \"node:crypto\";",
+              "",
+              "// Step 1: send the user to the authorization server",
+              "app.get(\"/connect/photos\", (req, res) => {",
+              "  const state = randomBytes(16).toString(\"base64url\");",
+              "  req.session.oauthState = state;                         // remember it to check on return",
+              "  const url = new URL(\"https://auth.photos.example/authorize\");",
+              "  url.search = new URLSearchParams({",
+              "    response_type: \"code\",",
+              "    client_id: process.env.PHOTOS_CLIENT_ID,",
+              "    redirect_uri: \"https://printshop.example/callback\",   // must exactly match the registered URI",
+              "    scope: \"photos.read\",",
+              "    state,",
+              "  });",
+              "  res.redirect(url.toString());",
+              "});",
+              "",
+              "// Step 3–4: the user comes back with a code; exchange it server-to-server",
+              "app.get(\"/callback\", async (req, res) => {",
+              "  if (req.query.state !== req.session.oauthState) return res.status(400).send(\"Bad state\");  // CSRF check",
+              "  delete req.session.oauthState;",
+              "",
+              "  const tokenRes = await fetch(\"https://auth.photos.example/token\", {",
+              "    method: \"POST\",",
+              "    headers: {",
+              "      \"Content-Type\": \"application/x-www-form-urlencoded\",",
+              "      // Client authenticates with its secret (HTTP Basic: base64 of id:secret)",
+              "      Authorization: \"Basic \" + Buffer.from(`${process.env.PHOTOS_CLIENT_ID}:${process.env.PHOTOS_CLIENT_SECRET}`).toString(\"base64\"),",
+              "    },",
+              "    body: new URLSearchParams({",
+              "      grant_type: \"authorization_code\",",
+              "      code: req.query.code,",
+              "      redirect_uri: \"https://printshop.example/callback\",",
+              "    }),",
+              "  });",
+              "  const { access_token, refresh_token, expires_in } = await tokenRes.json();",
+              "  await tokens.save(req.user.id, { access_token, refresh_token, expires_in });   // store encrypted",
+              "  res.redirect(\"/albums\");",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Boot: call the API with the user's token injected automatically:",
+              "@GetMapping(\"/albums\")",
+              "List<Album> albums(@RegisteredOAuth2AuthorizedClient(\"photos\") OAuth2AuthorizedClient client) {",
+              "    return restClient.get().uri(\"https://api.photos.example/v1/albums\")",
+              "        .headers(h -> h.setBearerAuth(client.getAccessToken().getTokenValue()))",
+              "        .retrieve().body(new ParameterizedTypeReference<>() {});",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "label": "Spring config",
+            "lines": [
+              "# Spring Boot application.yml: spring-boot-starter-oauth2-client does the whole dance from config",
+              "spring:",
+              "  security:",
+              "    oauth2:",
+              "      client:",
+              "        registration:",
+              "          photos:",
+              "            client-id: ${PHOTOS_CLIENT_ID}",
+              "            client-secret: ${PHOTOS_CLIENT_SECRET}",
+              "            authorization-grant-type: authorization_code",
+              "            redirect-uri: \"{baseUrl}/login/oauth2/code/{registrationId}\"",
+              "            scope: photos.read",
+              "        provider:",
+              "          photos:",
+              "            authorization-uri: https://auth.photos.example/authorize",
+              "            token-uri: https://auth.photos.example/token"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Mobile apps and SPAs can't keep a secret",
+      "body": [
+        "PrintShop ships a mobile app and a single-page web app. Any “client secret” inside them can be extracted from the app bundle in minutes.",
+        "On mobile, the redirect back to `printshop://callback` can be **intercepted by a malicious app** registered for the same URL scheme — which then exchanges the stolen code for tokens."
+      ],
+      "show": [
+        "browser",
+        "authz",
+        "api"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "nodeSub": {
+        "browser": "mobile app · SPA"
+      },
+      "flows": [
+        {
+          "from": "authz",
+          "to": "browser",
+          "kind": "miss",
+          "label": "code intercepted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "secret in the bundle",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "flow": "auth code (public client)",
+        "secret": "no",
+        "scope": "photos.read"
+      },
+      "quiz": {
+        "question": "How can the token endpoint be sure the code is redeemed by the app that started the flow?",
+        "options": [
+          {
+            "text": "The app creates a one-time random secret per login, sends its hash first, and reveals the original when redeeming",
+            "correct": true,
+            "why": "Yes — that's PKCE. An interceptor has the code but not the original random value."
+          },
+          {
+            "text": "Hide the client secret better",
+            "why": "Anything shipped to a device can be extracted."
+          },
+          {
+            "text": "Use the implicit flow and get the token directly",
+            "why": "Deprecated: tokens in URLs leak via history, logs and referrers."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "PKCE: proof of who started the flow",
+      "body": [
+        "**PKCE** (“pixy”): the app generates a random `code_verifier`, sends `code_challenge = SHA-256(verifier)` in the authorize request, and later sends the plain `code_verifier` when exchanging the code. The server hashes it and compares.",
+        "An attacker who intercepts the code doesn't have the verifier, so the code is useless to them. OAuth 2.1 requires PKCE for **every** client — including confidential server apps."
+      ],
+      "show": [
+        "browser",
+        "authz",
+        "api"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "nodeSub": {
+        "browser": "mobile app · SPA"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "authz",
+          "kind": "request",
+          "label": "code_challenge (hash)"
+        },
+        {
+          "from": "authz",
+          "to": "browser",
+          "kind": "response",
+          "label": "code"
+        },
+        {
+          "from": "browser",
+          "to": "authz",
+          "kind": "handshake",
+          "label": "code + code_verifier"
+        },
+        {
+          "from": "authz",
+          "to": "browser",
+          "kind": "response",
+          "label": "tokens"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "authz",
+          "text": "SHA-256(verifier) matches ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "flow": "auth code + PKCE",
+        "secret": "no",
+        "scope": "photos.read"
+      },
+      "code": {
+        "title": "Generating a PKCE pair in the browser",
+        "note": "Keep the verifier in memory or sessionStorage just for the duration of the login.",
+        "snippets": [
+          {
+            "lang": "browser",
+            "lines": [
+              "// Random, URL-safe verifier (43–128 chars)",
+              "function randomVerifier() {",
+              "  const bytes = crypto.getRandomValues(new Uint8Array(32));",
+              "  return base64url(bytes);",
+              "}",
+              "",
+              "// challenge = BASE64URL(SHA-256(verifier))",
+              "async function challengeFor(verifier) {",
+              "  const digest = await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(verifier));",
+              "  return base64url(new Uint8Array(digest));",
+              "}",
+              "",
+              "const base64url = (bytes) =>",
+              "  btoa(String.fromCharCode(...bytes)).replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\");",
+              "",
+              "export async function startLogin() {",
+              "  const verifier = randomVerifier();",
+              "  sessionStorage.setItem(\"pkce_verifier\", verifier);",
+              "  const url = new URL(\"https://auth.photos.example/authorize\");",
+              "  url.search = new URLSearchParams({",
+              "    response_type: \"code\",",
+              "    client_id: \"printshop-spa\",                 // public client: no secret",
+              "    redirect_uri: location.origin + \"/callback\",",
+              "    scope: \"openid photos.read\",",
+              "    state: crypto.randomUUID(),",
+              "    code_challenge: await challengeFor(verifier),",
+              "    code_challenge_method: \"S256\",",
+              "  });",
+              "  location.assign(url);",
+              "}",
+              "",
+              "// On /callback: POST code + sessionStorage \"pkce_verifier\" to the token endpoint"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The checklist that prevents real breaches",
+      "body": [
+        "**`state`** — random per login, checked on return; stops an attacker from completing *their* login in *your* session (CSRF).  **Exact `redirect_uri` matching** — no wildcards, or codes get sent to attacker-controlled pages.  **PKCE everywhere**; **no implicit flow**; codes **single-use** and short-lived (~1 min).",
+        "**Least-privilege scopes**, short access tokens, refresh tokens stored server-side and encrypted. For browser apps, a **BFF** that holds tokens server-side and gives the browser only an HttpOnly session cookie is the safest pattern."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api"
+      ],
+      "focus": [
+        "authz"
+      ],
+      "metrics": {
+        "flow": "auth code + PKCE",
+        "secret": "no",
+        "scope": "least privilege"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Machine-to-machine: client credentials",
+      "body": [
+        "PrintShop's **nightly sync job** calls a partner's order API with no user involved. There's nobody to consent, so it authenticates **as itself**: `grant_type=client_credentials` with its own id and secret (or a signed JWT / mTLS certificate), and receives a token with the scopes granted to that service.",
+        "Cache the token until shortly before it expires — don't fetch a new one per request."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api",
+        "job"
+      ],
+      "focus": [
+        "job"
+      ],
+      "flows": [
+        {
+          "from": "job",
+          "to": "authz",
+          "kind": "handshake",
+          "label": "client_credentials"
+        },
+        {
+          "from": "authz",
+          "to": "job",
+          "kind": "response",
+          "label": "access token (1 h)"
+        },
+        {
+          "from": "job",
+          "to": "api",
+          "kind": "request",
+          "label": "Bearer token"
+        }
+      ],
+      "metrics": {
+        "flow": "client credentials",
+        "secret": "service secret",
+        "scope": "orders.write"
+      },
+      "code": {
+        "title": "Client credentials with token caching",
+        "note": "Refresh a little early so a token never expires mid-request.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "let cached = { token: null, expiresAt: 0 };",
+              "",
+              "async function serviceToken() {",
+              "  if (cached.token && Date.now() < cached.expiresAt - 60_000) return cached.token;   // 1 min margin",
+              "",
+              "  const res = await fetch(\"https://auth.partner.example/token\", {",
+              "    method: \"POST\",",
+              "    headers: { \"Content-Type\": \"application/x-www-form-urlencoded\" },",
+              "    body: new URLSearchParams({",
+              "      grant_type: \"client_credentials\",",
+              "      client_id: process.env.SYNC_CLIENT_ID,",
+              "      client_secret: process.env.SYNC_CLIENT_SECRET,",
+              "      scope: \"orders.write\",",
+              "    }),",
+              "  });",
+              "  const { access_token, expires_in } = await res.json();",
+              "  cached = { token: access_token, expiresAt: Date.now() + expires_in * 1000 };",
+              "  return access_token;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# Authlib: fetches and auto-refreshes the client-credentials token",
+              "from authlib.integrations.httpx_client import OAuth2Client",
+              "",
+              "client = OAuth2Client(",
+              "    client_id=os.environ[\"SYNC_CLIENT_ID\"],",
+              "    client_secret=os.environ[\"SYNC_CLIENT_SECRET\"],",
+              "    scope=\"orders.write\",",
+              "    token_endpoint=\"https://auth.partner.example/token\",",
+              ")",
+              "client.fetch_token(grant_type=\"client_credentials\")",
+              "resp = client.post(\"https://api.partner.example/v1/orders\", json=batch)   # Bearer header added"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "OAuth2 vs OpenID Connect",
+      "body": [
+        "**OAuth2 is about authorization** — “this app may read photos”. It doesn't define who the user is. Using an access token as proof of login is a classic mistake: a token issued to *another* app would also “log you in”.",
+        "**OpenID Connect** adds authentication on top: request scope `openid`, and you also get an **ID token** — a signed JWT saying who the user is, for *your* `client_id` (`aud`), with a `nonce` you sent. “Sign in with …” buttons are OIDC. Other flows to know: **device code** (TVs, CLIs) and **token exchange** (service acting on a user's behalf)."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz"
+      ],
+      "focus": [
+        "client"
+      ],
+      "flows": [
+        {
+          "from": "authz",
+          "to": "client",
+          "kind": "response",
+          "label": "id_token + access_token"
+        }
+      ],
+      "metrics": {
+        "flow": "OIDC",
+        "secret": "no",
+        "scope": "openid photos.read"
+      },
+      "code": {
+        "title": "Validating an ID token",
+        "note": "jose fetches and caches the provider's public keys (JWKS) and checks the signature.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createRemoteJWKSet, jwtVerify } from \"jose\";",
+              "",
+              "const JWKS = createRemoteJWKSet(new URL(\"https://auth.photos.example/.well-known/jwks.json\"));",
+              "",
+              "export async function verifyIdToken(idToken, expectedNonce) {",
+              "  const { payload } = await jwtVerify(idToken, JWKS, {",
+              "    issuer: \"https://auth.photos.example\",   // iss: who issued it",
+              "    audience: process.env.PHOTOS_CLIENT_ID,  // aud: issued for *this* app, not another",
+              "  });",
+              "  if (payload.nonce !== expectedNonce) throw new Error(\"nonce mismatch\");   // replay protection",
+              "  return { userId: payload.sub, email: payload.email };",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "OAuth2 gives an app **delegated, scoped, revocable** access without your password.  **Authorization code + PKCE** for any app acting for a user; the code is exchanged on a back channel.  **Client credentials** for services with no user.",
+        "Always use `state`, exact redirect URIs, least-privilege scopes and short-lived codes and tokens; never the implicit flow.  For login, use **OpenID Connect** and validate the ID token's `iss`, `aud` and `nonce`."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api",
+        "job"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "authz",
+          "kind": "request"
+        },
+        {
+          "from": "client",
+          "to": "authz",
+          "kind": "handshake"
+        },
+        {
+          "from": "client",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "job",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "flow": "code + PKCE / client creds",
+        "secret": "no",
+        "scope": "least privilege"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Walk me through OAuth2 for a mobile app”",
+      "body": [
+        "Name the flow, explain PKCE's purpose, and show you know OAuth vs OIDC."
+      ],
+      "show": [
+        "browser",
+        "client",
+        "authz",
+        "api",
+        "job"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "authz",
+          "kind": "request"
+        },
+        {
+          "from": "authz",
+          "to": "browser",
+          "kind": "response"
+        },
+        {
+          "from": "client",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "A mobile app is a public client — it can't keep a secret — so I'd use the authorization code flow with PKCE, opened in the system browser rather than a web view.",
+        "The app generates a random code verifier and sends its SHA-256 hash as the code challenge, along with `state` and the scopes it needs. The user logs in and consents at the authorization server, which redirects back with a single-use code. The app exchanges the code plus the original verifier for tokens; an app that intercepted the redirect has the code but not the verifier, so it gets nothing.",
+        "I'd request least-privilege scopes, keep access tokens short-lived, store the refresh token in the platform keystore, and rotate it.",
+        "If the goal is signing the user in, that's OpenID Connect: add the `openid` scope and validate the ID token's issuer, audience and nonce — never treat an access token as proof of identity. For server-to-server calls with no user, I'd use client credentials instead."
+      ]
+    }
+  ]
+}

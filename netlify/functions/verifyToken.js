@@ -1,7 +1,4 @@
-const { OAuth2Client } = require("google-auth-library");
-// const client = new OAuth2Client(process.env.REACT_APP_GPHOTOS_CLIENT_ID);
-
-exports.handler = async (event, context) => {
+exports.handler = async (event) => {
   const { idToken } = JSON.parse(event.body);
   console.log("Verify Token Request:", idToken);
 

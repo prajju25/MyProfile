@@ -1,0 +1,787 @@
+{
+  "id": "vpc",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "VPC, Subnets & Firewalls",
+  "subtitle": "A startup ships its first app with every server on a public IP — and the database gets found by a bot in 11 minutes. Redesign the network the way production teams do.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Reading CIDR blocks like 10.0.0.0/16",
+      "step": 2
+    },
+    {
+      "text": "Public, private and isolated subnets — and their route tables",
+      "step": 3
+    },
+    {
+      "text": "NAT gateways: outbound internet without inbound exposure",
+      "step": 6
+    },
+    {
+      "text": "Security groups vs NACLs",
+      "step": 7
+    },
+    {
+      "text": "A production-ready 3-tier network in Terraform",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "exposed",
+      "label": "Exposed ports"
+    },
+    {
+      "id": "subnets",
+      "label": "Subnets"
+    },
+    {
+      "id": "risk",
+      "label": "Risk"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Users",
+      "sub": "internet",
+      "icon": "laptop",
+      "x": 100,
+      "y": 290,
+      "tone": "cyan"
+    },
+    {
+      "id": "igw",
+      "label": "Internet gateway",
+      "sub": "VPC door",
+      "icon": "globe",
+      "x": 270,
+      "y": 290,
+      "tone": "violet"
+    },
+    {
+      "id": "alb",
+      "label": "Load balancer",
+      "sub": "public subnet",
+      "icon": "split",
+      "x": 450,
+      "y": 290,
+      "tone": "amber"
+    },
+    {
+      "id": "app",
+      "label": "App servers",
+      "sub": "private subnet",
+      "icon": "server",
+      "x": 640,
+      "y": 290,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Postgres",
+      "sub": "isolated subnet",
+      "icon": "database",
+      "x": 850,
+      "y": 290,
+      "tone": "green"
+    },
+    {
+      "id": "nat",
+      "label": "NAT gateway",
+      "sub": "public subnet",
+      "icon": "cloud",
+      "x": 450,
+      "y": 105,
+      "tone": "violet"
+    },
+    {
+      "id": "ext",
+      "label": "External APIs",
+      "sub": "npm · Razorpay",
+      "icon": "globe",
+      "x": 270,
+      "y": 105,
+      "tone": "cyan"
+    },
+    {
+      "id": "bot",
+      "label": "Scanner bot",
+      "sub": "0.0.0.0/0",
+      "icon": "user",
+      "x": 640,
+      "y": 460,
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "igw"
+    },
+    {
+      "from": "igw",
+      "to": "alb"
+    },
+    {
+      "from": "alb",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "app",
+      "to": "nat",
+      "optional": true
+    },
+    {
+      "from": "nat",
+      "to": "ext",
+      "optional": true
+    },
+    {
+      "from": "bot",
+      "to": "db",
+      "optional": true
+    },
+    {
+      "from": "bot",
+      "to": "app",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Everything has a public IP",
+      "body": [
+        "Version 1 of the app: one server for Node, one for Postgres, both with public IPs. The firewall allows `5432` from `0.0.0.0/0` (*anywhere*) “so the team can connect from home”.",
+        "Bots scan the entire IPv4 internet in under an hour. Eleven minutes after launch, the database log fills with password-guessing attempts."
+      ],
+      "show": [
+        "users",
+        "app",
+        "db",
+        "bot"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "app": "public IP",
+        "db": "public IP · :5432 open"
+      },
+      "flows": [
+        {
+          "from": "bot",
+          "to": "db",
+          "kind": "miss",
+          "label": "login attempts"
+        },
+        {
+          "from": "bot",
+          "to": "app",
+          "kind": "miss",
+          "label": "port scan"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "4,000 login attempts / min",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "exposed": "22, 3000, 5432",
+        "subnets": "1 (public)",
+        "risk": "critical"
+      },
+      "quiz": {
+        "question": "What's the real mistake?",
+        "options": [
+          {
+            "text": "The DB password was too short",
+            "why": "A strong password helps, but the database should never be reachable from the internet at all."
+          },
+          {
+            "text": "The database is on the internet in the first place",
+            "correct": true,
+            "why": "Yes. Only the load balancer should be public. Everything else lives in private networks."
+          },
+          {
+            "text": "Postgres should run on a different port",
+            "why": "Scanners check every port. Obscurity isn't protection."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Your own private network: the VPC",
+      "body": [
+        "A **VPC** (Virtual Private Cloud) is your isolated network in the cloud, defined by a private IP range written in **CIDR**: `10.0.0.0/16`.",
+        "The `/16` means the first 16 bits are fixed (`10.0`) and the remaining 16 are yours: **65,536** addresses. `/24` = 256 (the usual subnet), `/32` = exactly one host, `/0` = the entire internet.",
+        "You carve the VPC into **subnets** — smaller ranges, each living in one availability zone."
+      ],
+      "show": [
+        "igw",
+        "alb",
+        "app",
+        "db"
+      ],
+      "focus": [
+        "app"
+      ],
+      "nodeSub": {
+        "alb": "10.0.0.0/24",
+        "app": "10.0.10.0/24",
+        "db": "10.0.20.0/24"
+      },
+      "metrics": {
+        "exposed": "—",
+        "subnets": "VPC 10.0.0.0/16",
+        "risk": "—"
+      },
+      "code": {
+        "title": "Working with CIDR ranges",
+        "note": "Is this IP inside that range? How many addresses does a block have? The standard libraries answer it for you.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// npm install ip-cidr   (or use the built-in net.BlockList for checks)",
+              "const { BlockList } = require(\"net\");",
+              "",
+              "// BlockList is Node's built-in \"is this IP in these ranges?\" helper.",
+              "const privateRanges = new BlockList();",
+              "privateRanges.addSubnet(\"10.0.0.0\", 8);",
+              "privateRanges.addSubnet(\"172.16.0.0\", 12);",
+              "privateRanges.addSubnet(\"192.168.0.0\", 16);",
+              "",
+              "console.log(privateRanges.check(\"10.0.10.45\"));   // true  — private",
+              "console.log(privateRanges.check(\"142.250.80.46\")); // false — public internet"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Security ships a CIDR matcher (works for IPv4 and IPv6).",
+              "import org.springframework.security.web.util.matcher.IpAddressMatcher;",
+              "",
+              "IpAddressMatcher appSubnet = new IpAddressMatcher(\"10.0.10.0/24\");",
+              "",
+              "appSubnet.matches(\"10.0.10.45\");   // true",
+              "appSubnet.matches(\"10.0.11.45\");   // false — different /24",
+              "",
+              "// Typical use: allow an admin endpoint only from the office or VPN range."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import ipaddress",
+              "",
+              "vpc = ipaddress.ip_network(\"10.0.0.0/16\")",
+              "print(vpc.num_addresses)                    # 65536",
+              "",
+              "app_subnet = ipaddress.ip_network(\"10.0.10.0/24\")",
+              "print(app_subnet.subnet_of(vpc))            # True — fits inside the VPC",
+              "print(ipaddress.ip_address(\"10.0.10.45\") in app_subnet)   # True",
+              "print(ipaddress.ip_address(\"10.1.10.45\") in vpc)          # False",
+              "",
+              "# Carve a /16 into /24 subnets (AWS reserves 5 IPs in each one)",
+              "for s in list(vpc.subnets(new_prefix=24))[:3]:",
+              "    print(s)   # 10.0.0.0/24, 10.0.1.0/24, 10.0.2.0/24"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Three tiers of subnets",
+      "body": [
+        "**Public subnet** — only the load balancer (and NAT gateway). Its route table sends `0.0.0.0/0` → **Internet Gateway**.",
+        "**Private subnet** — app servers. No public IPs; reachable only from inside the VPC.  **Isolated subnet** — databases. *No* route to the internet at all.",
+        "Repeat each tier in 2–3 availability zones (`10.0.10.0/24`, `10.0.11.0/24`, …) so losing one data centre doesn't take you down."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db"
+      ],
+      "focus": [
+        "alb",
+        "app",
+        "db"
+      ],
+      "nodeSub": {
+        "alb": "public · 10.0.0.0/24",
+        "app": "private · 10.0.10.0/24",
+        "db": "isolated · 10.0.20.0/24"
+      },
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers × 3 AZs",
+        "risk": "low"
+      },
+      "keyIdea": "A subnet is “public” only because its route table points at an internet gateway. Remove that route and nothing can reach it from outside."
+    },
+    {
+      "kind": "concept",
+      "title": "The inbound path",
+      "body": [
+        "A user's request enters through the **internet gateway**, hits the **load balancer** on 443 in the public subnet, which forwards to an app server's *private* IP, which queries Postgres in the isolated subnet.",
+        "Only one thing in the whole design accepts traffic from the internet: the load balancer, on one port."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "igw",
+          "kind": "request",
+          "label": "HTTPS :443"
+        },
+        {
+          "from": "igw",
+          "to": "alb",
+          "kind": "request"
+        },
+        {
+          "from": "alb",
+          "to": "app",
+          "kind": "request",
+          "label": "10.0.10.45:3000"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "10.0.20.9:5432"
+        },
+        {
+          "from": "db",
+          "to": "app",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "alb",
+          "kind": "response"
+        },
+        {
+          "from": "alb",
+          "to": "igw",
+          "kind": "response"
+        },
+        {
+          "from": "igw",
+          "to": "users",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers",
+        "risk": "low"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The app can't reach the outside world",
+      "body": [
+        "Deploy fails: `npm install` times out. In production, calls to the Razorpay API time out too.",
+        "The app servers have no public IP and their subnet has no route to the internet — so *outbound* traffic has nowhere to go either."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "ext"
+      ],
+      "warn": [
+        "app"
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "ETIMEDOUT api.razorpay.com",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers",
+        "risk": "outage"
+      },
+      "quiz": {
+        "question": "How do you give private servers outbound access without exposing them?",
+        "options": [
+          {
+            "text": "Give each app server a public IP",
+            "why": "That re-opens exactly what we just closed."
+          },
+          {
+            "text": "Route their outbound traffic through a NAT gateway",
+            "correct": true,
+            "why": "Yes — outbound connections work, and nothing on the internet can start a connection inward."
+          },
+          {
+            "text": "Move the app servers to the public subnet",
+            "why": "Same problem as public IPs: they become directly reachable."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "NAT gateway: out, but not in",
+      "body": [
+        "Put a **NAT gateway** in the public subnet and set the private route table: `0.0.0.0/0` → NAT gateway.",
+        "Outbound connections from the app are rewritten to the NAT's public IP; replies come back through the same mapping. Unsolicited inbound packets have no mapping and are dropped.",
+        "The DB subnet gets *no* such route — it never needs the internet. Bonus: external partners can allow-list your NAT's fixed IP."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "nat",
+        "ext"
+      ],
+      "focus": [
+        "nat"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "nat",
+          "kind": "request",
+          "label": "npm install"
+        },
+        {
+          "from": "nat",
+          "to": "ext",
+          "kind": "request",
+          "label": "from NAT public IP"
+        },
+        {
+          "from": "ext",
+          "to": "nat",
+          "kind": "response"
+        },
+        {
+          "from": "nat",
+          "to": "app",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers + NAT",
+        "risk": "low"
+      },
+      "goodToKnow": "NAT gateways bill per hour *and* per GB. Heavy S3 or DynamoDB traffic should use free **VPC endpoints** instead of going through NAT."
+    },
+    {
+      "kind": "concept",
+      "title": "Firewalls: security groups vs NACLs",
+      "body": [
+        "**Security groups** — *stateful*, attached to each instance/DB. Default deny inbound; you add allow rules. Return traffic is allowed automatically. Rules can reference **other security groups**: *“allow 5432 from `app-sg`”* — no IPs to maintain.",
+        "**Network ACLs** — *stateless*, attached to a whole subnet. Every packet is judged alone, so you must allow both directions (including ephemeral return ports 1024–65535). Use them for broad blocks, e.g. a malicious IP range during an attack.",
+        "**WAF** — Layer 7: inspects HTTP for SQL injection, XSS, bad bots. Sits on the load balancer or CDN."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "nat",
+        "ext"
+      ],
+      "focus": [
+        "alb",
+        "app",
+        "db"
+      ],
+      "nodeSub": {
+        "alb": "alb-sg: 443 ← 0.0.0.0/0",
+        "app": "app-sg: 3000 ← alb-sg",
+        "db": "db-sg: 5432 ← app-sg"
+      },
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers + NAT",
+        "risk": "low"
+      },
+      "code": {
+        "title": "A 3-tier VPC in Terraform",
+        "note": "Trimmed to one AZ for readability. Real setups repeat each subnet per AZ (or use the terraform-aws-modules/vpc module).",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_vpc\" \"main\" {",
+              "  cidr_block = \"10.0.0.0/16\"          # 65,536 private addresses",
+              "}",
+              "",
+              "# ── Subnets ───────────────────────────────────────────────────────",
+              "resource \"aws_subnet\" \"public\"   { vpc_id = aws_vpc.main.id  cidr_block = \"10.0.0.0/24\"  }",
+              "resource \"aws_subnet\" \"private\"  { vpc_id = aws_vpc.main.id  cidr_block = \"10.0.10.0/24\" }",
+              "resource \"aws_subnet\" \"isolated\" { vpc_id = aws_vpc.main.id  cidr_block = \"10.0.20.0/24\" }",
+              "",
+              "# ── Doors to the internet ─────────────────────────────────────────",
+              "resource \"aws_internet_gateway\" \"igw\" { vpc_id = aws_vpc.main.id }",
+              "resource \"aws_eip\" \"nat\" {}",
+              "resource \"aws_nat_gateway\" \"nat\" {",
+              "  subnet_id     = aws_subnet.public.id   # NAT lives in the PUBLIC subnet",
+              "  allocation_id = aws_eip.nat.id         # fixed public IP partners can allow-list",
+              "}",
+              "",
+              "# ── Route tables: this is what makes a subnet public or private ─",
+              "resource \"aws_route_table\" \"public\" {",
+              "  vpc_id = aws_vpc.main.id",
+              "  route { cidr_block = \"0.0.0.0/0\"  gateway_id = aws_internet_gateway.igw.id }",
+              "}",
+              "resource \"aws_route_table\" \"private\" {",
+              "  vpc_id = aws_vpc.main.id",
+              "  route { cidr_block = \"0.0.0.0/0\"  nat_gateway_id = aws_nat_gateway.nat.id }  # out only",
+              "}",
+              "# isolated subnet: no aws_route_table with 0.0.0.0/0 at all → no internet",
+              "",
+              "# ── Security groups, chained by reference ───────────────────────",
+              "resource \"aws_security_group\" \"alb\" {",
+              "  vpc_id = aws_vpc.main.id",
+              "  ingress { from_port = 443  to_port = 443  protocol = \"tcp\"  cidr_blocks = [\"0.0.0.0/0\"] }",
+              "  egress  { from_port = 0    to_port = 0    protocol = \"-1\"   cidr_blocks = [\"0.0.0.0/0\"] }",
+              "}",
+              "resource \"aws_security_group\" \"app\" {",
+              "  vpc_id = aws_vpc.main.id",
+              "  # only the load balancer may call the app",
+              "  ingress { from_port = 3000  to_port = 3000  protocol = \"tcp\"  security_groups = [aws_security_group.alb.id] }",
+              "  egress  { from_port = 0     to_port = 0     protocol = \"-1\"   cidr_blocks = [\"0.0.0.0/0\"] }",
+              "}",
+              "resource \"aws_security_group\" \"db\" {",
+              "  vpc_id = aws_vpc.main.id",
+              "  # only app servers may reach Postgres — the internet isn't even mentioned",
+              "  ingress { from_port = 5432  to_port = 5432  protocol = \"tcp\"  security_groups = [aws_security_group.app.id] }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Host-level firewall on a single Linux VM (when there's no cloud SG)",
+              "sudo ufw default deny incoming          # block everything inbound by default",
+              "sudo ufw default allow outgoing",
+              "sudo ufw allow 443/tcp                  # HTTPS from anywhere",
+              "sudo ufw allow from 203.0.113.0/24 to any port 22   # SSH only from office range",
+              "sudo ufw enable",
+              "sudo ufw status verbose",
+              "",
+              "# iptables equivalent (stateful via conntrack):",
+              "sudo iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT  # replies",
+              "sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT",
+              "sudo iptables -A INPUT -j DROP          # default deny"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The scanner hits a wall",
+      "body": [
+        "The bot still scans. It finds the load balancer on 443 — and nothing else. The database has no public IP, no internet route, and a security group that only trusts `app-sg`.",
+        "For humans who need the DB, use **SSM Session Manager** or a **bastion** in the public subnet (SSH restricted to the VPN range) — never `0.0.0.0/0` on 22 or 5432."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "nat",
+        "ext",
+        "bot"
+      ],
+      "focus": [
+        "db"
+      ],
+      "dim": [
+        "ext"
+      ],
+      "flows": [
+        {
+          "from": "bot",
+          "to": "app",
+          "kind": "miss",
+          "label": "no route"
+        },
+        {
+          "from": "bot",
+          "to": "db",
+          "kind": "miss",
+          "label": "no route"
+        },
+        {
+          "from": "users",
+          "to": "igw",
+          "kind": "request"
+        },
+        {
+          "from": "igw",
+          "to": "alb",
+          "kind": "request"
+        },
+        {
+          "from": "alb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bot",
+          "text": "only :443 visible",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "exposed": "443 (ALB) only",
+        "subnets": "3 tiers + NAT",
+        "risk": "low"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**VPC** = your private range (`10.0.0.0/16`). **Subnets** split it per tier and AZ. A route to an **internet gateway** makes a subnet public; a route to a **NAT gateway** gives outbound-only access; no route = isolated.",
+        "**Security groups** (stateful, per resource, reference each other) are your main firewall. **NACLs** (stateless, per subnet) for coarse blocks. **WAF** for HTTP-level attacks.",
+        "Public: load balancer + NAT. Private: apps. Isolated: data. Nothing else gets a public IP."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "nat",
+        "ext",
+        "bot"
+      ],
+      "dim": [
+        "bot"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "igw",
+          "kind": "request"
+        },
+        {
+          "from": "igw",
+          "to": "alb",
+          "kind": "request"
+        },
+        {
+          "from": "alb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "nat",
+          "kind": "request"
+        },
+        {
+          "from": "nat",
+          "to": "ext",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "exposed": "443 only",
+        "subnets": "3 tiers + NAT",
+        "risk": "low"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the network for a 3-tier web app on AWS”",
+      "body": [
+        "A common architect-round warm-up. Cover the address plan, subnet tiers, routing, firewalls and high availability."
+      ],
+      "show": [
+        "users",
+        "igw",
+        "alb",
+        "app",
+        "db",
+        "nat",
+        "ext",
+        "bot"
+      ],
+      "dim": [
+        "bot"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "igw",
+          "kind": "request"
+        },
+        {
+          "from": "igw",
+          "to": "alb",
+          "kind": "request"
+        },
+        {
+          "from": "alb",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "One VPC, `10.0.0.0/16`, across three AZs. Per AZ: a public `/24` for the ALB and NAT gateway, a private `/24` for the app tier, an isolated `/24` for RDS and ElastiCache — leaving room to grow.",
+        "Routing: public → internet gateway; private → a NAT gateway per AZ (so one AZ failing doesn't cut egress); isolated → local only. S3/DynamoDB via gateway endpoints to save NAT costs.",
+        "Security groups chained by reference: ALB accepts 443 from anywhere; app accepts its port only from the ALB SG; DB accepts 5432 only from the app SG. NACLs left mostly default, used for emergency IP blocks. WAF on the ALB or CloudFront.",
+        "No SSH from the internet — SSM Session Manager for access. Multi-AZ RDS. VPC Flow Logs on for auditing, and the whole thing in Terraform so it's reviewed like code."
+      ]
+    }
+  ]
+}

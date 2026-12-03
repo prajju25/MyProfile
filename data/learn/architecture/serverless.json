@@ -1,0 +1,891 @@
+{
+  "id": "serverless",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Infrastructure & Ops",
+  "title": "Serverless & Cold Starts",
+  "subtitle": "Four servers run all day for a sale that lasts one hour. Functions scale from zero and bill per request — until a cold start lands on the first shopper, or a thousand instances open a thousand database connections.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Functions instead of servers",
+      "step": 2
+    },
+    {
+      "text": "The execution-environment lifecycle",
+      "step": 3
+    },
+    {
+      "text": "Shrinking cold starts",
+      "step": 5
+    },
+    {
+      "text": "Concurrency vs. the database",
+      "step": 7
+    },
+    {
+      "text": "Limits, cost and when not to use it",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "inst",
+      "label": "Instances"
+    },
+    {
+      "id": "p99",
+      "label": "p99 latency"
+    },
+    {
+      "id": "cost",
+      "label": "Monthly cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Clients",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "apigw",
+      "label": "API Gateway",
+      "sub": "HTTP API",
+      "icon": "split",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "fn",
+      "label": "Lambda",
+      "sub": "function instances",
+      "icon": "bolt",
+      "x": 580,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "proxy",
+      "label": "RDS Proxy",
+      "sub": "connection pooling",
+      "icon": "flow",
+      "x": 760,
+      "y": 130,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "Postgres",
+      "sub": "max_connections 500",
+      "icon": "database",
+      "x": 860,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "queue",
+      "label": "SQS queue",
+      "sub": "async jobs",
+      "icon": "grid",
+      "x": 380,
+      "y": 460,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "apigw"
+    },
+    {
+      "from": "apigw",
+      "to": "fn"
+    },
+    {
+      "from": "fn",
+      "to": "proxy",
+      "optional": true
+    },
+    {
+      "from": "proxy",
+      "to": "db"
+    },
+    {
+      "from": "fn",
+      "to": "db",
+      "optional": true
+    },
+    {
+      "from": "queue",
+      "to": "fn"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Paying for servers that wait",
+      "body": [
+        "A shop runs a daily one-hour flash sale. To survive the peak, four API servers run **24 hours a day** — average utilisation is 3%.",
+        "Image resizing, receipt emails and webhooks run on the same servers, so a slow batch job at sale time competes with checkout."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "db"
+      ],
+      "warn": [
+        "apigw"
+      ],
+      "nodeSub": {
+        "apigw": "4 VMs · 3% average CPU"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request",
+          "label": "peak 1 h / day"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "apigw",
+          "text": "23 idle hours a day",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "inst": "4 VMs, always on",
+        "p99": "180 ms",
+        "cost": "$560"
+      },
+      "quiz": {
+        "question": "What would match cost and capacity to this traffic?",
+        "options": [
+          {
+            "text": "Run code only when a request or event arrives, scale instances with demand, and bill per invocation",
+            "correct": true,
+            "why": "Yes — functions-as-a-service (Lambda, Cloud Functions, Azure Functions): zero instances when idle."
+          },
+          {
+            "text": "Smaller VMs",
+            "why": "Still sized for the peak, still paid for all day."
+          },
+          {
+            "text": "Turn the servers off at night by cron",
+            "why": "Fragile, and traffic doesn't follow a timetable."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Functions instead of servers",
+      "body": [
+        "You deploy a **handler**; the platform runs it in isolated **execution environments** (Firecracker micro-VMs on AWS), adds more as concurrent requests grow and removes them when idle. Each Lambda environment handles **one request at a time** — 300 concurrent requests means 300 environments.",
+        "You pay per request plus **GB-seconds** (memory × duration). Memory also sets CPU: about 1,769 MB buys one full vCPU. Events from queues, storage uploads, schedules and streams trigger functions the same way as HTTP."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "db"
+      ],
+      "focus": [
+        "fn"
+      ],
+      "nodeSub": {
+        "fn": "0 → 300 → 0 environments"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request",
+          "label": "event JSON"
+        },
+        {
+          "from": "fn",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "fn",
+          "to": "apigw",
+          "kind": "response",
+          "label": "200"
+        }
+      ],
+      "metrics": {
+        "inst": "0–300, on demand",
+        "p99": "190 ms",
+        "cost": "$140"
+      },
+      "code": {
+        "title": "A handler and its infrastructure",
+        "note": "The handler receives an event and returns a response object; API Gateway turns it into HTTP.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// handler.mjs — invoked once per request",
+              "export const handler = async (event) => {",
+              "  const { routeKey, pathParameters } = event;          // HTTP API (payload v2) event",
+              "",
+              "  if (routeKey === \"GET /products/{id}\") {",
+              "    const product = await findProduct(pathParameters.id);",
+              "    return product",
+              "      ? { statusCode: 200, body: JSON.stringify(product) }",
+              "      : { statusCode: 404, body: JSON.stringify({ error: \"not found\" }) };",
+              "  }",
+              "  return { statusCode: 405 };",
+              "};"
+            ]
+          },
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_lambda_function\" \"api\" {",
+              "  function_name = \"product-api\"",
+              "  runtime       = \"nodejs22.x\"",
+              "  handler       = \"handler.handler\"",
+              "  filename      = \"dist/api.zip\"",
+              "  role          = aws_iam_role.api.arn",
+              "  memory_size   = 1024      # MB; CPU scales with memory",
+              "  timeout       = 10        # seconds; keep well under API Gateway's 30 s limit",
+              "  architectures = [\"arm64\"] # Graviton: cheaper per GB-second",
+              "}",
+              "",
+              "resource \"aws_apigatewayv2_api\" \"http\" {",
+              "  name          = \"product-api\"",
+              "  protocol_type = \"HTTP\"",
+              "}",
+              "",
+              "resource \"aws_apigatewayv2_integration\" \"api\" {",
+              "  api_id                 = aws_apigatewayv2_api.http.id",
+              "  integration_type       = \"AWS_PROXY\"",
+              "  integration_uri        = aws_lambda_function.api.invoke_arn",
+              "  payload_format_version = \"2.0\"",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Init once, invoke many times",
+      "body": [
+        "An environment's life: **Init** (download code, start the runtime, run your top-level code) → **Invoke** (your handler), repeated for many requests → **frozen** between requests → eventually discarded.",
+        "A request that has to wait for Init is a **cold start**; one that finds an idle, already-initialised environment is **warm**. So create SDK clients and DB pools at the top level, *outside* the handler, and reuse them. Never rely on memory or `/tmp` surviving — the next request may land on a different environment."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "db"
+      ],
+      "focus": [
+        "fn"
+      ],
+      "nodeSub": {
+        "fn": "init 450 ms → invoke 40 ms"
+      },
+      "flows": [
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "miss",
+          "label": "cold: init + invoke"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "hit",
+          "label": "warm: invoke only"
+        }
+      ],
+      "metrics": {
+        "inst": "12 warm",
+        "p99": "490 ms (cold)",
+        "cost": "$140"
+      },
+      "code": {
+        "title": "Top-level init vs. per-request work",
+        "note": "Top-level code runs during Init, once per environment; the handler runs on every request.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import pg from \"pg\";",
+              "import { SSMClient, GetParameterCommand } from \"@aws-sdk/client-ssm\";",
+              "",
+              "// ✅ Init phase: runs once per environment, reused by every warm request",
+              "const ssm = new SSMClient({});",
+              "const dbPassword = (await ssm.send(new GetParameterCommand({",
+              "  Name: \"/shop/db-password\", WithDecryption: true,",
+              "}))).Parameter.Value;                                  // top-level await works in .mjs handlers",
+              "const db = new pg.Pool({ password: dbPassword, max: 1 }); // one request at a time → one connection",
+              "",
+              "export const handler = async (event) => {",
+              "  // ❌ Don't: new pg.Pool(...) here — a new connection on every request",
+              "  const { rows } = await db.query(\"SELECT * FROM products WHERE id = $1\", [event.pathParameters.id]);",
+              "  return { statusCode: 200, body: JSON.stringify(rows[0]) };",
+              "};"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import json",
+              "import os",
+              "import boto3",
+              "",
+              "# Init phase: module-level code runs once per execution environment",
+              "dynamodb = boto3.resource(\"dynamodb\")",
+              "table = dynamodb.Table(os.environ[\"PRODUCTS_TABLE\"])",
+              "",
+              "def handler(event, context):",
+              "    # Invoke phase: only per-request work here",
+              "    item = table.get_item(Key={\"id\": event[\"pathParameters\"][\"id\"]}).get(\"Item\")",
+              "    if item is None:",
+              "        return {\"statusCode\": 404, \"body\": json.dumps({\"error\": \"not found\"})}",
+              "    return {\"statusCode\": 200, \"body\": json.dumps(item, default=str)}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The first shoppers wait 6 seconds",
+      "body": [
+        "The checkout function is a Spring Boot app with a 60 MB package. At 12:00 the sale opens; traffic jumps from 2 to 400 concurrent requests and almost every request needs a **new environment**.",
+        "Each Init — start the JVM, scan the classpath, build the Spring context, open connections — takes **~6 s**. The first wave of shoppers sees spinners; p99 for the first minute is 6.4 s."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "db"
+      ],
+      "warn": [
+        "fn"
+      ],
+      "nodeSub": {
+        "fn": "398 cold starts · Init 6 s"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request",
+          "label": "sale opens"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "miss",
+          "label": "waiting for Init"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "fn",
+          "text": "p99 6.4 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "inst": "2 → 400",
+        "p99": "6.4 s",
+        "cost": "$150"
+      },
+      "quiz": {
+        "question": "Which change cuts cold-start latency the most for a known peak?",
+        "options": [
+          {
+            "text": "Have environments already initialised before the peak — provisioned concurrency or a snapshot of an initialised environment (SnapStart)",
+            "correct": true,
+            "why": "Yes — remove Init from the request path, then also make Init itself smaller."
+          },
+          {
+            "text": "Increase the timeout",
+            "why": "The request still waits; it just doesn't fail."
+          },
+          {
+            "text": "Ping the function every 5 minutes",
+            "why": "Keeps one or two environments warm, not the 400 the peak needs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Shrinking cold starts",
+      "body": [
+        "**Make Init smaller**: lighter runtimes (Node, Python, Go start in roughly 100–400 ms), small bundles (tree-shaken, no unused SDKs), lazy initialisation of rarely used clients, and no heavy reflection frameworks. Java can use **SnapStart** (restore a snapshot of an initialised environment) or a GraalVM native image.",
+        "**Take Init off the request path**: **provisioned concurrency** keeps N environments initialised — schedule it up before the 12:00 sale and down afterwards. Measure with the `Init Duration` field on each cold invocation's log line."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "db"
+      ],
+      "focus": [
+        "fn"
+      ],
+      "nodeSub": {
+        "fn": "400 pre-initialised · SnapStart"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "hit",
+          "label": "already initialised"
+        },
+        {
+          "from": "fn",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "fn",
+          "text": "p99 220 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "inst": "400 provisioned at 11:55",
+        "p99": "220 ms",
+        "cost": "$190"
+      },
+      "code": {
+        "title": "SnapStart, scheduled provisioned concurrency, measurement",
+        "note": "Provisioned concurrency and SnapStart apply to a published version or alias, not $LATEST.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_lambda_function\" \"checkout\" {",
+              "  function_name = \"checkout\"",
+              "  runtime       = \"java21\"",
+              "  handler       = \"shop.CheckoutHandler::handleRequest\"",
+              "  filename      = \"build/checkout.zip\"",
+              "  role          = aws_iam_role.checkout.arn",
+              "  memory_size   = 2048",
+              "  publish       = true",
+              "",
+              "  snap_start {",
+              "    apply_on = \"PublishedVersions\"   # snapshot taken after Init; restores skip JVM + Spring startup",
+              "  }",
+              "}",
+              "",
+              "resource \"aws_lambda_alias\" \"live\" {",
+              "  name             = \"live\"",
+              "  function_name    = aws_lambda_function.checkout.function_name",
+              "  function_version = aws_lambda_function.checkout.version",
+              "}",
+              "",
+              "# Scale provisioned concurrency up just before the daily sale, down after it",
+              "resource \"aws_appautoscaling_target\" \"checkout\" {",
+              "  service_namespace  = \"lambda\"",
+              "  scalable_dimension = \"lambda:function:ProvisionedConcurrency\"",
+              "  resource_id        = \"function:checkout:live\"",
+              "  min_capacity       = 0",
+              "  max_capacity       = 400",
+              "}",
+              "",
+              "resource \"aws_appautoscaling_scheduled_action\" \"sale_open\" {",
+              "  name               = \"sale-open\"",
+              "  service_namespace  = \"lambda\"",
+              "  scalable_dimension = aws_appautoscaling_target.checkout.scalable_dimension",
+              "  resource_id        = aws_appautoscaling_target.checkout.resource_id",
+              "  schedule           = \"cron(55 11 * * ? *)\"          # 11:55 UTC",
+              "  scalable_target_action {",
+              "    min_capacity = 400",
+              "    max_capacity = 400",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Cold starts are the REPORT lines that include \"Init Duration\"",
+              "aws logs filter-log-events \\",
+              "  --log-group-name /aws/lambda/checkout \\",
+              "  --filter-pattern '\"Init Duration\"' \\",
+              "  --start-time $(date -d '-1 hour' +%s000) \\",
+              "  --query 'events[].message' --output text | head",
+              "",
+              "# REPORT RequestId: 8f…  Duration: 41.20 ms  Billed Duration: 42 ms",
+              "#   Memory Size: 2048 MB  Max Memory Used: 310 MB  Init Duration: 412.35 ms"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "400 functions, 400 connections",
+      "body": [
+        "Cold starts are fixed — and now Postgres falls over. Each of the 400 environments holds its own connection; with retries and environments being replaced, connections pass `max_connections` (500). New connections fail with *too many clients*, and the database spends its CPU on connection setup.",
+        "Servers pool a few connections and share them across many requests. Functions scale out horizontally — each one is its own tiny server with its own pool."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "fn": "400 concurrent",
+        "db": "500 / 500 connections"
+      },
+      "flows": [
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request",
+          "label": "400 concurrent"
+        },
+        {
+          "from": "fn",
+          "to": "db",
+          "kind": "miss",
+          "label": "too many clients"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "connection storm",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "inst": "400",
+        "p99": "errors",
+        "cost": "$190"
+      },
+      "quiz": {
+        "question": "How do you protect the database from a scaled-out function?",
+        "options": [
+          {
+            "text": "Put a connection pooler (RDS Proxy, PgBouncer) between them, and cap the function's concurrency",
+            "correct": true,
+            "why": "Yes — multiplex many function connections over a few database connections, and bound how many functions can run at once."
+          },
+          {
+            "text": "Raise max_connections to 5,000",
+            "why": "Each Postgres connection is a process with its own memory; the database gets slower, not bigger."
+          },
+          {
+            "text": "Open and close a connection per request",
+            "why": "Even more connection setup work for the database."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Pooler, concurrency caps and queues",
+      "body": [
+        "**RDS Proxy** (or PgBouncer) keeps a small pool of real database connections and lends them to function connections per transaction. **Reserved concurrency** caps the function so it can never exceed what downstream systems can take — extra requests get throttled (429) instead of melting the database.",
+        "Work that doesn't need an immediate answer — emails, image resizing, webhooks — goes through **SQS**: the queue absorbs spikes, and the event-source mapping's maximum concurrency sets how fast functions drain it. Report partial batch failures so one bad message doesn't retry the whole batch."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "proxy",
+        "db",
+        "queue"
+      ],
+      "focus": [
+        "proxy",
+        "queue"
+      ],
+      "nodeSub": {
+        "fn": "reserved concurrency 300",
+        "proxy": "300 clients → 60 DB conns",
+        "db": "60 / 500 connections"
+      },
+      "flows": [
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request"
+        },
+        {
+          "from": "fn",
+          "to": "proxy",
+          "kind": "request",
+          "label": "borrow per transaction"
+        },
+        {
+          "from": "proxy",
+          "to": "db",
+          "kind": "hit",
+          "label": "60 pooled"
+        },
+        {
+          "from": "queue",
+          "to": "fn",
+          "kind": "request",
+          "label": "batches of 10"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "healthy",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "inst": "≤ 300 + 20 for jobs",
+        "p99": "230 ms",
+        "cost": "$230"
+      },
+      "code": {
+        "title": "Proxy, caps and a queue consumer",
+        "note": "Reserved concurrency also guarantees this function capacity from the account's shared limit (1,000 per region by default).",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// emails.mjs — SQS consumer: retry only the messages that failed",
+              "export const handler = async (event) => {",
+              "  const batchItemFailures = [];",
+              "",
+              "  for (const record of event.Records) {",
+              "    try {",
+              "      const job = JSON.parse(record.body);",
+              "      await sendReceiptEmail(job);           // must be idempotent: SQS delivers at least once",
+              "    } catch (err) {",
+              "      console.error({ messageId: record.messageId, err });",
+              "      batchItemFailures.push({ itemIdentifier: record.messageId });",
+              "    }",
+              "  }",
+              "  // Successful messages are deleted; failed ones become visible again for retry (then a DLQ)",
+              "  return { batchItemFailures };",
+              "};"
+            ]
+          },
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_db_proxy\" \"shop\" {",
+              "  name           = \"shop-proxy\"",
+              "  engine_family  = \"POSTGRESQL\"",
+              "  role_arn       = aws_iam_role.proxy.arn",
+              "  vpc_subnet_ids = var.private_subnets",
+              "  require_tls    = true",
+              "  auth {",
+              "    auth_scheme = \"SECRETS\"",
+              "    secret_arn  = aws_secretsmanager_secret.db.arn",
+              "    iam_auth    = \"REQUIRED\"           # functions connect with IAM tokens, no stored password",
+              "  }",
+              "}",
+              "",
+              "# In aws_lambda_function.api:  reserved_concurrent_executions = 300",
+              "",
+              "resource \"aws_lambda_event_source_mapping\" \"emails\" {",
+              "  event_source_arn        = aws_sqs_queue.emails.arn",
+              "  function_name           = aws_lambda_function.emails.arn",
+              "  batch_size              = 10",
+              "  function_response_types = [\"ReportBatchItemFailures\"]",
+              "  scaling_config {",
+              "    maximum_concurrency = 20           # drain the queue with at most 20 environments",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Limits, cost and when not to use it",
+      "body": [
+        "Hard limits on AWS Lambda: **15-minute** maximum run time, **6 MB** synchronous request/response payloads, ephemeral `/tmp`, no long-lived connections or in-memory state between requests. WebSockets and long jobs need other services (API Gateway WebSockets, Step Functions, containers).",
+        "Cost is per use, so it wins for spiky or low traffic and loses at steady high load — at hundreds of requests per second around the clock, a few containers are usually cheaper. **Edge functions** (Cloudflare Workers, V8 isolates) start in milliseconds but have smaller CPU and API limits."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "proxy",
+        "db",
+        "queue"
+      ],
+      "focus": [
+        "fn"
+      ],
+      "nodeSub": {
+        "fn": "≤ 15 min · ≤ 6 MB payload"
+      },
+      "flows": [
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "fn",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "inst": "on demand",
+        "p99": "230 ms",
+        "cost": "compare →"
+      },
+      "code": {
+        "title": "When does always-on win?",
+        "note": "Illustrative us-east-1 list prices for arm64; check current pricing for your region.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "SECONDS_PER_MONTH = 30 * 24 * 3600",
+              "",
+              "def lambda_monthly_cost(req_per_sec, avg_ms, memory_gb):",
+              "    requests = req_per_sec * SECONDS_PER_MONTH",
+              "    gb_seconds = requests * (avg_ms / 1000) * memory_gb",
+              "    compute = gb_seconds * 0.0000133334        # $ per GB-second (arm64)",
+              "    invocations = requests / 1e6 * 0.20        # $ per million requests",
+              "    gateway = requests / 1e6 * 1.00            # HTTP API, $ per million requests",
+              "    return compute + invocations + gateway",
+              "",
+              "for rps in (1, 10, 100, 500):",
+              "    print(f\"{rps:>4} req/s → ${lambda_monthly_cost(rps, avg_ms=80, memory_gb=1):,.0f}/month\")",
+              "",
+              "#    1 req/s → $6/month       (an always-on container costs more)",
+              "#   10 req/s → $59/month",
+              "#  100 req/s → $588/month     (around here, a few containers are usually cheaper)",
+              "#  500 req/s → $2,938/month   (steady high load: containers or VMs win clearly)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Functions run per request in isolated environments that scale from zero; you pay per request and GB-second.  An environment runs **Init** once and then many **Invokes** — put clients and pools at top level, keep the handler light, assume no state survives.",
+        "Cut **cold starts** with small bundles and light runtimes, **SnapStart**, and scheduled **provisioned concurrency** for known peaks.  Protect downstream with **RDS Proxy**, **reserved concurrency** and **SQS** buffering.  Mind the limits (15 min, 6 MB) and the cost crossover at steady high load."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "proxy",
+        "db",
+        "queue"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request"
+        },
+        {
+          "from": "fn",
+          "to": "proxy",
+          "kind": "request"
+        },
+        {
+          "from": "proxy",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "fn",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "inst": "on demand",
+        "p99": "230 ms",
+        "cost": "$230"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Would you build this API on Lambda?”",
+      "body": [
+        "Weigh the traffic shape, latency needs and downstream systems — then say how you'd mitigate the trade-offs."
+      ],
+      "show": [
+        "users",
+        "apigw",
+        "fn",
+        "proxy",
+        "db",
+        "queue"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "apigw",
+          "kind": "request"
+        },
+        {
+          "from": "apigw",
+          "to": "fn",
+          "kind": "request"
+        },
+        {
+          "from": "fn",
+          "to": "proxy",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "fn",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "It depends on the traffic shape. For spiky or low, unpredictable traffic and event-driven work — webhooks, uploads, queue consumers, scheduled jobs — Lambda is a great fit: it scales from zero, there are no servers to patch, and you pay per use. For steady, high request rates or long-running and connection-heavy workloads, containers are usually cheaper and simpler.",
+        "The main latency trade-off is cold starts: a new environment has to run Init before serving. I'd keep the package small, initialise clients outside the handler, prefer Node, Python or Go for latency-sensitive paths, use SnapStart for Java, and schedule provisioned concurrency ahead of known peaks.",
+        "The main operational risk is downstream: each environment is a separate client, so a spike becomes a connection storm on the database. I'd put RDS Proxy in front, set reserved concurrency to what downstream can take, and move anything asynchronous onto SQS with partial batch failures, idempotent consumers and a dead-letter queue.",
+        "I'd also design within the limits — 15-minute runs, 6 MB payloads, no in-memory state — and monitor throttles, Init Duration and concurrency alongside the usual latency and error metrics."
+      ]
+    }
+  ]
+}

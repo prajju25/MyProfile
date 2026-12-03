@@ -1,0 +1,772 @@
+{
+  "id": "indexing",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data & Databases",
+  "title": "Indexing",
+  "subtitle": "“My orders” takes 8 seconds on a 500-million-row table. Find out why, pick the right index, and learn the mistakes that make a database quietly ignore it.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "How a B-tree finds 20 rows out of 500 million",
+      "step": 2
+    },
+    {
+      "text": "Column order in a composite index",
+      "step": 4
+    },
+    {
+      "text": "Partial and covering indexes",
+      "step": 5
+    },
+    {
+      "text": "Four mistakes that make the planner ignore your index",
+      "step": 7
+    },
+    {
+      "text": "What every index costs on writes",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Query time"
+    },
+    {
+      "id": "rows",
+      "label": "Rows read"
+    },
+    {
+      "id": "plan",
+      "label": "Plan"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "api",
+      "label": "Orders API",
+      "sub": "GET /me/orders",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "planner",
+      "label": "Query planner",
+      "sub": "picks a plan",
+      "icon": "flow",
+      "x": 380,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "index",
+      "label": "B-tree index",
+      "icon": "grid",
+      "x": 650,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "table",
+      "label": "orders table",
+      "sub": "500 M rows",
+      "icon": "database",
+      "x": 650,
+      "y": 430,
+      "tone": "amber"
+    },
+    {
+      "id": "search",
+      "label": "Search engine",
+      "sub": "Elasticsearch",
+      "icon": "globe",
+      "x": 890,
+      "y": 120,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "api",
+      "to": "planner"
+    },
+    {
+      "from": "planner",
+      "to": "index"
+    },
+    {
+      "from": "planner",
+      "to": "table"
+    },
+    {
+      "from": "index",
+      "to": "table"
+    },
+    {
+      "from": "api",
+      "to": "search",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "8 seconds for 20 orders",
+      "body": [
+        "The *My orders* screen runs: `SELECT * FROM orders WHERE user_id = 42 AND status = 'pending' ORDER BY created_at DESC LIMIT 20`.",
+        "With 500 million rows it takes **8 seconds**. `EXPLAIN` shows **Seq Scan** — the database reads every row, keeps the few that match, then sorts them."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "table"
+      ],
+      "warn": [
+        "table"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request",
+          "label": "user 42, pending"
+        },
+        {
+          "from": "planner",
+          "to": "table",
+          "kind": "miss",
+          "label": "Seq Scan — every row"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "table",
+          "text": "500 M rows read",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "time": "8.2 s",
+        "rows": "500 M",
+        "plan": "Seq Scan"
+      },
+      "quiz": {
+        "question": "Why does the database read all 500 million rows?",
+        "options": [
+          {
+            "text": "Nothing tells it where user 42's rows are, so it must check every one",
+            "correct": true,
+            "why": "Right. Rows are stored in insertion order; without an index the only way to find matches is to look at all of them."
+          },
+          {
+            "text": "Because of LIMIT 20",
+            "why": "LIMIT stops after 20 results — but only after filtering and sorting, which needs every candidate."
+          },
+          {
+            "text": "The server is too small",
+            "why": "A bigger server scans faster, but 500 M rows is still 500 M rows."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "How a B-tree index works",
+      "body": [
+        "An index is a **separate sorted structure** that maps column values to row locations — like the index at the back of a book.",
+        "A **B-tree** keeps keys sorted in pages of a few hundred entries. Each level narrows the search ~500×, so 500 M rows need only **4–5 page reads** to reach the right leaf. Leaves are linked, so reading “the next 20 in order” is a short walk — no sort needed.",
+        "Use `EXPLAIN ANALYZE` to see which plan the planner chose and how long each step took."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "focus": [
+        "index"
+      ],
+      "nodeSub": {
+        "index": "4 levels deep"
+      },
+      "flows": [
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "request",
+          "label": "root → branch → leaf"
+        },
+        {
+          "from": "index",
+          "to": "table",
+          "kind": "response",
+          "label": "fetch 20 rows"
+        }
+      ],
+      "metrics": {
+        "time": "—",
+        "rows": "—",
+        "plan": "Index Scan"
+      },
+      "code": {
+        "title": "Reading a query plan",
+        "note": "`EXPLAIN` shows the plan; `ANALYZE` actually runs the query and adds real timings and row counts.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "EXPLAIN (ANALYZE, BUFFERS)",
+              "SELECT * FROM orders",
+              "WHERE  user_id = 42 AND status = 'pending'",
+              "ORDER  BY created_at DESC",
+              "LIMIT  20;",
+              "",
+              "-- Before: no useful index",
+              "--   Limit  (actual time=8150 ms rows=20)",
+              "--     -> Sort  (Sort Key: created_at DESC)",
+              "--       -> Seq Scan on orders  (rows=500000000)        ← reads everything",
+              "--            Filter: (user_id = 42 AND status = 'pending')",
+              "",
+              "-- After: composite index",
+              "--   Limit  (actual time=0.9 ms rows=20)",
+              "--     -> Index Scan using idx_orders_user_status_date on orders   ← 20 rows touched",
+              "--          Index Cond: (user_id = 42 AND status = 'pending')",
+              "",
+              "-- BUFFERS shows pages read from memory (hit) vs disk (read) — the real cost."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Which index — and in what order?",
+      "body": [
+        "The query filters on `user_id` (exact), `status` (exact) and sorts by `created_at`. A teammate proposes `INDEX (created_at, status, user_id)`.",
+        "A composite index is sorted by the first column, then the second within it, and so on — like a phone book sorted by surname, then first name."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "focus": [
+        "index"
+      ],
+      "nodeSub": {
+        "index": "(?, ?, ?)"
+      },
+      "metrics": {
+        "time": "—",
+        "rows": "—",
+        "plan": "?"
+      },
+      "quiz": {
+        "question": "Which column order serves this query best?",
+        "options": [
+          {
+            "text": "(user_id, status, created_at DESC)",
+            "correct": true,
+            "why": "Yes. Equality columns first narrow to exactly one user's pending orders, which are then already sorted by date — the DB reads the first 20 and stops."
+          },
+          {
+            "text": "(created_at, status, user_id)",
+            "why": "Sorted by date first, so user 42's rows are scattered throughout — the planner must walk a huge range."
+          },
+          {
+            "text": "Three separate single-column indexes",
+            "why": "The planner can combine them (bitmap), but still has to sort — much slower than one composite index."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Composite index: equality first, then sort/range",
+      "body": [
+        "Rule of thumb: **equality columns first**, then the **sort or range** column. Now user 42's pending orders sit next to each other, already newest-first.",
+        "**Leftmost prefix**: this index also serves `WHERE user_id = ?` and `WHERE user_id = ? AND status = ?` — but not `WHERE status = ?` alone, just as a phone book can't find everyone named “Priya” quickly.",
+        "Build it with `CREATE INDEX CONCURRENTLY` so writes keep flowing during the build."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "focus": [
+        "index"
+      ],
+      "nodeSub": {
+        "index": "(user_id, status, created_at)"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request"
+        },
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "hit",
+          "label": "Index Scan"
+        },
+        {
+          "from": "index",
+          "to": "table",
+          "kind": "response",
+          "label": "20 rows"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "index",
+          "text": "4 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "time": "4 ms",
+        "rows": "20",
+        "plan": "Index Scan"
+      },
+      "code": {
+        "title": "Declaring the composite index",
+        "note": "Same index, declared from SQL, an ORM, or a JPA entity.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Prisma schema — @@index generates the composite index in a migration",
+              "model Order {",
+              "  id        BigInt   @id @default(autoincrement())",
+              "  userId    BigInt",
+              "  status    String",
+              "  total     Decimal",
+              "  createdAt DateTime @default(now())",
+              "",
+              "  @@index([userId, status, createdAt(sort: Desc)], name: \"idx_orders_user_status_date\")",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// JPA / Hibernate — index declared on the entity (applied by schema tools / Flyway)",
+              "@Entity",
+              "@Table(name = \"orders\", indexes = {",
+              "    @Index(name = \"idx_orders_user_status_date\",",
+              "           columnList = \"user_id, status, created_at DESC\")",
+              "})",
+              "public class Order {",
+              "    @Id @GeneratedValue private Long id;",
+              "    @Column(name = \"user_id\") private Long userId;",
+              "    private String status;",
+              "    @Column(name = \"created_at\") private Instant createdAt;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# SQLAlchemy — Index() on the table, picked up by Alembic autogenerate",
+              "from sqlalchemy import Index",
+              "",
+              "class Order(Base):",
+              "    __tablename__ = \"orders\"",
+              "    id = mapped_column(BigInteger, primary_key=True)",
+              "    user_id = mapped_column(BigInteger)",
+              "    status = mapped_column(String(20))",
+              "    created_at = mapped_column(DateTime(timezone=True))",
+              "",
+              "    __table_args__ = (",
+              "        Index(\"idx_orders_user_status_date\", \"user_id\", \"status\", created_at.desc()),",
+              "    )"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- CONCURRENTLY: builds without blocking writes (takes longer, can't run in a transaction)",
+              "CREATE INDEX CONCURRENTLY idx_orders_user_status_date",
+              "  ON orders (user_id, status, created_at DESC);",
+              "",
+              "-- Served by this index (leftmost prefix):",
+              "--   WHERE user_id = 42",
+              "--   WHERE user_id = 42 AND status = 'pending'",
+              "--   WHERE user_id = 42 AND status = 'pending' ORDER BY created_at DESC",
+              "-- NOT served:",
+              "--   WHERE status = 'pending'            (skips the first column)",
+              "--   WHERE user_id = 42 ORDER BY total   (sort column not in index)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Smaller and faster: partial and covering indexes",
+      "body": [
+        "**Partial index** — only 0.1% of orders are `pending`. Index just those rows with `WHERE status = 'pending'`: the index is ~1000× smaller, fits in memory, and is cheaper to maintain.",
+        "**Covering index** — if every column the query needs is *in* the index (`INCLUDE (...)`), the database answers from the index alone: an **Index Only Scan**, with no trip to the table at all."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "focus": [
+        "index"
+      ],
+      "dim": [
+        "table"
+      ],
+      "nodeSub": {
+        "index": "partial · covering"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request"
+        },
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "hit",
+          "label": "Index Only Scan"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "index",
+          "text": "1 ms · no table read",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "time": "1 ms",
+        "rows": "20",
+        "plan": "Index Only Scan"
+      },
+      "code": {
+        "title": "Partial and covering indexes",
+        "note": "The partial index is only used when the query's WHERE matches the index's WHERE.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Partial: only pending orders are indexed (tiny, hot, stays in RAM)",
+              "CREATE INDEX CONCURRENTLY idx_orders_pending",
+              "  ON orders (user_id, created_at DESC)",
+              "  WHERE status = 'pending';",
+              "",
+              "-- Covering: INCLUDE adds columns to the leaf pages without sorting by them,",
+              "-- so \"SELECT id, total, created_at ...\" never has to visit the table.",
+              "CREATE INDEX CONCURRENTLY idx_orders_user_cover",
+              "  ON orders (user_id, created_at DESC)",
+              "  INCLUDE (status, total);",
+              "",
+              "-- Other index types worth knowing (PostgreSQL):",
+              "CREATE INDEX idx_products_meta ON products USING GIN (metadata);            -- JSONB keys",
+              "CREATE INDEX idx_products_fts  ON products",
+              "  USING GIN (to_tsvector('english', name || ' ' || description));          -- full-text",
+              "CREATE INDEX idx_events_time   ON events USING BRIN (created_at);           -- huge append-only tables"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The index exists — and isn't used",
+      "body": [
+        "Four queries on indexed columns are still doing Seq Scans:",
+        "`WHERE LOWER(email) = 'a@x.com'` · `WHERE user_id = '42'` (string passed to an INT column) · `WHERE name LIKE '%shirt%'` · `WHERE email = ? OR phone = ?`"
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "warn": [
+        "planner"
+      ],
+      "dim": [
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request"
+        },
+        {
+          "from": "planner",
+          "to": "table",
+          "kind": "miss",
+          "label": "Seq Scan"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "planner",
+          "text": "index skipped",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "time": "6.4 s",
+        "rows": "500 M",
+        "plan": "Seq Scan"
+      },
+      "quiz": {
+        "question": "What do the first three have in common?",
+        "options": [
+          {
+            "text": "The value being compared isn't the sorted value stored in the index",
+            "correct": true,
+            "why": "Yes. The index stores raw `email`, not `LOWER(email)`; an implicit cast or a leading wildcard means the sorted order can't be used to jump to a position."
+          },
+          {
+            "text": "The table needs VACUUM",
+            "why": "Stale statistics can mislead the planner, but these fail for a structural reason."
+          },
+          {
+            "text": "Indexes don't work on text",
+            "why": "B-trees index text fine — as long as you search by prefix of the stored value."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Fix each pitfall",
+      "body": [
+        "**Function on the column** → index the expression: `INDEX ON users (LOWER(email))`.  **Type mismatch** → pass the right type (ORMs and prepared statements usually do).",
+        "**Leading wildcard** `%shirt%` → a B-tree can only help with `shirt%`. Use full-text search (GIN, trigram) or a **search engine** like Elasticsearch.  **OR across columns** → rewrite as `UNION ALL` so each branch uses its own index."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table",
+        "search"
+      ],
+      "focus": [
+        "planner"
+      ],
+      "flows": [
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "hit",
+          "label": "Index Scan"
+        },
+        {
+          "from": "api",
+          "to": "search",
+          "kind": "request",
+          "label": "'%shirt%' → search engine"
+        }
+      ],
+      "metrics": {
+        "time": "3 ms",
+        "rows": "1",
+        "plan": "Index Scan"
+      },
+      "code": {
+        "title": "Pitfall → fix",
+        "note": "Always confirm with EXPLAIN after the change.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// The type-mismatch bug usually comes from string request params.",
+              "// req.params.id is always a string — convert before querying.",
+              "app.get(\"/users/:id/orders\", async (req, res) => {",
+              "  const userId = Number.parseInt(req.params.id, 10);",
+              "  if (!Number.isSafeInteger(userId)) return res.status(400).end();",
+              "",
+              "  // Parameterised query ($1) — the driver sends a typed value, not text.",
+              "  const { rows } = await pool.query(",
+              "    \"SELECT id, total, created_at FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20\",",
+              "    [userId]",
+              "  );",
+              "  res.json(rows);",
+              "});"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- 1. Function on column: the plain index on email can't help.",
+              "SELECT * FROM users WHERE LOWER(email) = 'a@x.com';",
+              "CREATE INDEX idx_users_email_lower ON users (LOWER(email));   -- expression index",
+              "",
+              "-- 2. Type mismatch: user_id is BIGINT, '42' forces a cast on every row.",
+              "SELECT * FROM orders WHERE user_id = '42';   -- ✗",
+              "SELECT * FROM orders WHERE user_id = 42;     -- ✓",
+              "",
+              "-- 3. Leading wildcard: no sorted position to start from.",
+              "SELECT * FROM products WHERE name LIKE 'shirt%';     -- ✓ prefix uses a B-tree",
+              "CREATE EXTENSION IF NOT EXISTS pg_trgm;              -- trigram index for '%shirt%'",
+              "CREATE INDEX idx_products_name_trgm ON products USING GIN (name gin_trgm_ops);",
+              "",
+              "-- 4. OR across different columns: split into two index-friendly queries.",
+              "SELECT * FROM users WHERE email = 'a@b.com'",
+              "UNION ALL",
+              "SELECT * FROM users WHERE phone = '999' AND email <> 'a@b.com';   -- avoid duplicates"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Indexes aren't free",
+      "body": [
+        "Every `INSERT`/`UPDATE`/`DELETE` must also update **every index** on the table. Ten indexes ≈ ten extra writes per row — on a write-heavy table that hurts.",
+        "Indexes use disk and memory, and an index on a **low-cardinality** column (a boolean, a 3-value status) rarely helps on its own. Find and drop **unused indexes**; index for your real top queries, not every column."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table"
+      ],
+      "focus": [
+        "index",
+        "table"
+      ],
+      "flows": [
+        {
+          "from": "planner",
+          "to": "table",
+          "kind": "request",
+          "label": "INSERT"
+        },
+        {
+          "from": "table",
+          "to": "index",
+          "kind": "request",
+          "label": "update every index"
+        }
+      ],
+      "metrics": {
+        "time": "—",
+        "rows": "—",
+        "plan": "—"
+      },
+      "code": {
+        "title": "Finding indexes nobody uses",
+        "note": "PostgreSQL tracks how often each index is scanned since stats were last reset.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Indexes that have never been used, biggest first",
+              "SELECT schemaname, relname AS table_name, indexrelname AS index_name,",
+              "       idx_scan,                                             -- times used",
+              "       pg_size_pretty(pg_relation_size(indexrelid)) AS size",
+              "FROM   pg_stat_user_indexes",
+              "WHERE  idx_scan = 0",
+              "ORDER  BY pg_relation_size(indexrelid) DESC;",
+              "",
+              "-- Slowest queries overall (needs the pg_stat_statements extension)",
+              "SELECT query, calls, mean_exec_time, rows",
+              "FROM   pg_stat_statements",
+              "ORDER  BY total_exec_time DESC",
+              "LIMIT  10;",
+              "",
+              "-- Drop without blocking reads/writes",
+              "DROP INDEX CONCURRENTLY idx_orders_unused;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A B-tree turns a 500 M-row scan into ~5 page reads. **Composite order**: equality columns, then the sort/range column — leftmost prefix rules.  **Partial** indexes shrink to the rows you query; **covering** indexes skip the table.",
+        "Watch for functions on columns, type mismatches, leading wildcards and ORs. Every index slows writes — measure with `EXPLAIN ANALYZE` and `pg_stat_statements`, and drop what's unused."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table",
+        "search"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request"
+        },
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "index",
+          "to": "table",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "time": "1 ms",
+        "rows": "20",
+        "plan": "Index Only Scan"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “A query got slow as the table grew. What do you do?”",
+      "body": [
+        "Show a method: measure, read the plan, design the index for the query, verify, and mind the write cost."
+      ],
+      "show": [
+        "api",
+        "planner",
+        "index",
+        "table",
+        "search"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "planner",
+          "kind": "request"
+        },
+        {
+          "from": "planner",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "index",
+          "to": "table",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "First I'd find the actual slow queries with `pg_stat_statements` or the slow-query log, then run `EXPLAIN ANALYZE` on the worst one. A Seq Scan or a big Sort on a large table is the usual sign.",
+        "Then I'd design an index for that query: equality columns first, then the sort or range column, so the matching rows sit together already in order. If it reads a small subset I'd make it partial, and if it needs only a few columns I'd make it covering for an Index Only Scan. I'd build it with `CREATE INDEX CONCURRENTLY`.",
+        "If an index exists but isn't used, I check for a function on the column, a type mismatch, a leading wildcard, or OR across columns — and fix with an expression index, correct types, trigram/full-text search, or `UNION ALL`.",
+        "Finally I'd verify with `EXPLAIN` again and keep an eye on write latency, since every index costs on inserts and updates — and I'd drop indexes that `pg_stat_user_indexes` shows are never used."
+      ]
+    }
+  ]
+}

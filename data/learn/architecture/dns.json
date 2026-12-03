@@ -1,0 +1,730 @@
+{
+  "id": "dns",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "DNS Resolution",
+  "subtitle": "Your phone knows `swiggy.com`, the network only knows numbers. Watch the lookup that happens before every first request — and the day it bites you.",
+  "minutes": 10,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Why a name has to become an IP before anything else happens",
+      "step": 1
+    },
+    {
+      "text": "The four caches checked before the internet is asked",
+      "step": 2
+    },
+    {
+      "text": "Root → TLD → authoritative, and what each one knows",
+      "step": 4
+    },
+    {
+      "text": "TTL: the setting that decides how fast changes spread",
+      "step": 7
+    },
+    {
+      "text": "DNS attacks and how DoH / DNSSEC defend against them",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "lookup",
+      "label": "Lookup"
+    },
+    {
+      "id": "hops",
+      "label": "Hops"
+    },
+    {
+      "id": "ttl",
+      "label": "TTL"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "Chrome + OS cache",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "resolver",
+      "label": "Resolver",
+      "sub": "1.1.1.1",
+      "icon": "globe",
+      "x": 360,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "root",
+      "label": "Root server",
+      "sub": "\".\"",
+      "icon": "globe",
+      "x": 610,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "tld",
+      "label": "TLD server",
+      "sub": ".com",
+      "icon": "globe",
+      "x": 850,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "auth",
+      "label": "Authoritative",
+      "sub": "ns1.swiggy.com",
+      "icon": "server",
+      "x": 610,
+      "y": 450,
+      "tone": "green"
+    },
+    {
+      "id": "origin",
+      "label": "Swiggy server",
+      "sub": "52.66.42.10",
+      "icon": "server",
+      "x": 110,
+      "y": 110,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "resolver"
+    },
+    {
+      "from": "resolver",
+      "to": "root"
+    },
+    {
+      "from": "resolver",
+      "to": "tld"
+    },
+    {
+      "from": "resolver",
+      "to": "auth"
+    },
+    {
+      "from": "browser",
+      "to": "origin",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "300 ms of nothing",
+      "body": [
+        "A user installs Swiggy on a new phone and opens it. Before a single byte of the restaurant list arrives, the network trace shows ~300 ms of… nothing.",
+        "No connection, no TLS, no HTTP. The app hasn't even started talking to Swiggy yet."
+      ],
+      "show": [
+        "browser",
+        "origin"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "waiting… 300 ms",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lookup": "?",
+        "hops": "?",
+        "ttl": "—"
+      },
+      "quiz": {
+        "question": "What is the phone waiting for?",
+        "options": [
+          {
+            "text": "Swiggy's server to wake up",
+            "why": "The server hasn't been contacted yet — the phone doesn't even know where it is."
+          },
+          {
+            "text": "An IP address for api.swiggy.com",
+            "correct": true,
+            "why": "Right. Networks route numbers, not names. The name has to be looked up first."
+          },
+          {
+            "text": "The TLS certificate",
+            "why": "TLS comes after the connection — and the connection needs an IP first."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Check the caches first",
+      "body": [
+        "Before asking anyone, the lookup checks what it already knows — in this order:",
+        "1. **Browser cache** (`chrome://net-internals/#dns`)  2. **OS cache**  3. **hosts file** (`/etc/hosts` — developers map `swiggy.local` to `127.0.0.1` here)  4. **Resolver** — your ISP's, or a public one like `1.1.1.1` / `8.8.8.8`.",
+        "On a brand-new phone every cache is empty, so the question goes to the resolver."
+      ],
+      "show": [
+        "browser",
+        "resolver"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "resolver",
+          "kind": "request",
+          "label": "www.swiggy.com?"
+        }
+      ],
+      "metrics": {
+        "lookup": "<1 ms if cached",
+        "hops": "1",
+        "ttl": "—"
+      },
+      "code": {
+        "title": "Looking up a name from code",
+        "note": "Two different APIs: one asks the operating system (uses all its caches and the hosts file), the other goes straight to DNS servers.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const dns = require(\"dns\").promises;",
+              "",
+              "// dns.lookup() asks the OPERATING SYSTEM — same path as the browser:",
+              "// OS cache → hosts file → configured resolver. This is what http.get() uses.",
+              "const { address } = await dns.lookup(\"www.swiggy.com\");",
+              "console.log(address); // \"52.66.42.10\"",
+              "",
+              "// dns.resolve4() skips the OS and sends a real DNS query to a DNS server.",
+              "// { ttl: true } also returns how many seconds the answer may be cached.",
+              "const records = await dns.resolve4(\"www.swiggy.com\", { ttl: true });",
+              "console.log(records); // [{ address: \"52.66.42.10\", ttl: 300 }]"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.net.InetAddress;",
+              "",
+              "// InetAddress asks the OS resolver (hosts file, OS cache, DNS server).",
+              "InetAddress addr = InetAddress.getByName(\"www.swiggy.com\");",
+              "System.out.println(addr.getHostAddress()); // 52.66.42.10",
+              "",
+              "// GOTCHA: the JVM keeps its OWN cache on top of the OS.",
+              "// With a security manager it caches successful lookups FOREVER.",
+              "// Set a finite TTL (seconds) early at startup, or in java.security:",
+              "java.security.Security.setProperty(\"networkaddress.cache.ttl\", \"60\");"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import socket",
+              "",
+              "# getaddrinfo() asks the OS resolver — hosts file, OS cache, DNS server.",
+              "infos = socket.getaddrinfo(\"www.swiggy.com\", 443, proto=socket.IPPROTO_TCP)",
+              "print(infos[0][4][0])  # \"52.66.42.10\"",
+              "",
+              "# To query DNS servers directly (and see the TTL) use dnspython:",
+              "#   pip install dnspython",
+              "import dns.resolver",
+              "answer = dns.resolver.resolve(\"www.swiggy.com\", \"A\")",
+              "print(answer[0].address, answer.rrset.ttl)  # 52.66.42.10 300"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The resolver starts at the top: root",
+      "body": [
+        "The resolver doesn't know the answer either, so it starts at the top of the tree.",
+        "It asks a **root server**: *“who handles `.com`?”* There are 13 named root server identities, run as 1,000+ machines worldwide via anycast. Root doesn't know Swiggy — it only points to the `.com` servers."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "root"
+      ],
+      "focus": [
+        "root"
+      ],
+      "flows": [
+        {
+          "from": "resolver",
+          "to": "root",
+          "kind": "request",
+          "label": "who has .com?"
+        },
+        {
+          "from": "root",
+          "to": "resolver",
+          "kind": "response",
+          "label": "ask 192.5.6.30"
+        }
+      ],
+      "metrics": {
+        "lookup": "~25 ms",
+        "hops": "2",
+        "ttl": "—"
+      },
+      "goodToKnow": "Resolvers cache the root and TLD answers for days, so in practice this hop is almost always skipped."
+    },
+    {
+      "kind": "concept",
+      "title": "TLD, then the authoritative server",
+      "body": [
+        "The `.com` **TLD server** is asked *“who handles swiggy.com?”* and replies with Swiggy's own name servers, e.g. `ns1.swiggy.com`.",
+        "The **authoritative server** is the only one that actually *owns* the answer: `www.swiggy.com  A  52.66.42.10  TTL 300`.",
+        "The resolver hands the IP back to the phone — and now TCP can start."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "root",
+        "tld",
+        "auth"
+      ],
+      "focus": [
+        "auth"
+      ],
+      "dim": [
+        "root"
+      ],
+      "flows": [
+        {
+          "from": "resolver",
+          "to": "tld",
+          "kind": "request",
+          "label": "who has swiggy.com?"
+        },
+        {
+          "from": "tld",
+          "to": "resolver",
+          "kind": "response",
+          "label": "ns1.swiggy.com"
+        },
+        {
+          "from": "resolver",
+          "to": "auth",
+          "kind": "request",
+          "label": "www.swiggy.com?"
+        },
+        {
+          "from": "auth",
+          "to": "resolver",
+          "kind": "response",
+          "label": "52.66.42.10"
+        },
+        {
+          "from": "resolver",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "auth",
+          "text": "A 52.66.42.10 · TTL 300",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lookup": "~120 ms",
+        "hops": "4",
+        "ttl": "300 s"
+      },
+      "keyIdea": "Root knows who runs `.com`. `.com` knows who runs `swiggy.com`. Only Swiggy's authoritative server knows the IP."
+    },
+    {
+      "kind": "solution",
+      "title": "Caching makes DNS disappear",
+      "body": [
+        "Every answer comes with a **TTL** (time to live). The resolver, the OS and the browser all keep the answer that long.",
+        "The next request — from this user or anyone else on the same resolver — skips the whole tree. Lookup drops from ~120 ms to under a millisecond.",
+        "Apps go one step further and resolve early: `<link rel=\"dns-prefetch\">` and `preconnect` start DNS (and the connection) before the user even taps."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "origin"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "origin",
+          "kind": "request",
+          "label": "GET /restaurants"
+        },
+        {
+          "from": "origin",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "cached · <1 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lookup": "<1 ms",
+        "hops": "0",
+        "ttl": "300 s"
+      },
+      "code": {
+        "title": "Resolve before the user asks",
+        "note": "Hints in the page head let the browser do DNS + connection setup in parallel with everything else.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Server side: Node does NOT cache DNS by itself — every new outbound",
+              "// connection calls dns.lookup() again. Keep-alive agents reuse connections,",
+              "// so the lookup happens once per socket instead of once per request.",
+              "const https = require(\"https\");",
+              "",
+              "const agent = new https.Agent({",
+              "  keepAlive: true,      // reuse TCP+TLS connections between requests",
+              "  maxSockets: 50,       // cap parallel connections per host",
+              "});",
+              "",
+              "https.get(\"https://api.payments.example/charge\", { agent }, (res) => {",
+              "  /* ... */",
+              "});"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// index.html (or your framework's <head> component)",
+              "// dns-prefetch: just resolve the name now.",
+              "<link rel=\"dns-prefetch\" href=\"https://api.swiggy.com\" />",
+              "",
+              "// preconnect: resolve AND open TCP + TLS now (saves ~100–300 ms on mobile).",
+              "// Use it only for the 1–3 origins you are sure to hit — each costs a socket.",
+              "<link rel=\"preconnect\" href=\"https://api.swiggy.com\" crossOrigin=\"\" />",
+              "",
+              "// React 19 / Next.js can emit the same hints from a component:",
+              "import { preconnect, prefetchDNS } from \"react-dom\";",
+              "preconnect(\"https://api.swiggy.com\", { crossOrigin: \"anonymous\" });",
+              "prefetchDNS(\"https://images.swiggy.com\");"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Migration day: half the users hit the old server",
+      "body": [
+        "Swiggy moves `api.swiggy.com` to a new load balancer at 10:00 and updates the A record.",
+        "At 10:40, a third of traffic is *still* going to the old IP — and failing. The record's TTL was **3600 seconds**."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "auth",
+        "origin"
+      ],
+      "warn": [
+        "origin"
+      ],
+      "nodeSub": {
+        "origin": "OLD 52.66.42.10",
+        "auth": "NEW 13.234.7.21"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "origin",
+          "kind": "miss",
+          "label": "stale IP"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "origin",
+          "text": "502 · server retired",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lookup": "<1 ms",
+        "hops": "0",
+        "ttl": "3600 s"
+      },
+      "quiz": {
+        "question": "How do you avoid this next time?",
+        "options": [
+          {
+            "text": "Ask users to restart their phones",
+            "why": "Caches live in resolvers you don't control, too. Restarting the phone isn't enough — and isn't a plan."
+          },
+          {
+            "text": "Lower the TTL a day before, migrate, then raise it again",
+            "correct": true,
+            "why": "Yes. Old caches expire within the short TTL, so the switch spreads in about a minute."
+          },
+          {
+            "text": "Always use a TTL of 1 second",
+            "why": "Then every request pays for a full lookup, and your DNS provider bill climbs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Lower TTL first, migrate, raise it back",
+      "body": [
+        "**Day before:** drop the TTL from 3600 to 60 — and wait at least the *old* TTL (an hour) so every cache picks up the short one.",
+        "**Migration:** change the A record. Every stale copy dies within 60 s.",
+        "**Once stable:** raise the TTL back to 3600 so lookups stay cheap. Keep the old server alive for a while for clients that ignore TTLs."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "auth",
+        "origin"
+      ],
+      "focus": [
+        "auth"
+      ],
+      "nodeSub": {
+        "origin": "NEW 13.234.7.21",
+        "auth": "TTL 60 → 3600"
+      },
+      "flows": [
+        {
+          "from": "resolver",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "resolver",
+          "kind": "response",
+          "label": "13.234.7.21 · TTL 60"
+        },
+        {
+          "from": "browser",
+          "to": "origin",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "lookup": "~40 ms",
+        "hops": "2",
+        "ttl": "60 s"
+      },
+      "code": {
+        "title": "Checking a record and its TTL",
+        "note": "Run this before and during a migration to see what resolvers are actually handing out.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const { Resolver } = require(\"dns\").promises;",
+              "",
+              "// Ask a specific public resolver, not your OS — that's what users see.",
+              "const r = new Resolver();",
+              "r.setServers([\"1.1.1.1\", \"8.8.8.8\"]); // Cloudflare, Google",
+              "",
+              "const records = await r.resolve4(\"api.swiggy.com\", { ttl: true });",
+              "// ttl here = seconds LEFT in that resolver's cache, counting down",
+              "console.log(records); // [{ address: '13.234.7.21', ttl: 47 }]"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import dns.resolver  # pip install dnspython",
+              "",
+              "r = dns.resolver.Resolver(configure=False)",
+              "r.nameservers = [\"1.1.1.1\", \"8.8.8.8\"]   # what most users' phones use",
+              "",
+              "ans = r.resolve(\"api.swiggy.com\", \"A\")",
+              "for rec in ans:",
+              "    print(rec.address)",
+              "# rrset.ttl = seconds left before this resolver asks again",
+              "print(\"ttl left:\", ans.rrset.ttl)"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "label": "Terraform + dig",
+            "lines": [
+              "# Terraform-style record (AWS Route 53). ttl is in seconds.",
+              "resource \"aws_route53_record\" \"api\" {",
+              "  zone_id = var.zone_id",
+              "  name    = \"api.swiggy.com\"",
+              "  type    = \"A\"",
+              "  ttl     = 60                 # lowered a day before the move; raise to 3600 after",
+              "  records = [\"13.234.7.21\"]",
+              "}",
+              "",
+              "# Shell check:  dig +noall +answer api.swiggy.com @1.1.1.1",
+              "# api.swiggy.com.   47   IN   A   13.234.7.21     <- 47 s left in cache"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "DNS is plain text — and a target",
+      "body": [
+        "Classic DNS is **unencrypted UDP on port 53**. Anyone on the network path sees every name you look up — and attackers try to answer first.",
+        "**Cache poisoning** — fake answers planted in a resolver → *DNSSEC* signs records so forgeries are rejected.  **Hijacking** — someone takes over your registrar account and swaps NS records → MFA + *registry lock*.  **Amplification DDoS** — tiny spoofed queries, huge answers aimed at a victim → response rate limiting.  **Exfiltration** — malware smuggles data out inside subdomain names → DNS monitoring.",
+        "**DoH / DoT** (DNS over HTTPS / TLS) encrypt the lookup: your ISP only sees *“HTTPS to 1.1.1.1”*, not which domain."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "root",
+        "tld",
+        "auth"
+      ],
+      "focus": [
+        "resolver"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "resolver",
+          "kind": "handshake",
+          "label": "DoH · encrypted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "resolver",
+          "text": "DNSSEC ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lookup": "~20 ms",
+        "hops": "1",
+        "ttl": "300 s"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap: one name, four servers, many caches",
+      "body": [
+        "**Order:** browser → OS → hosts file → resolver → root → TLD → authoritative.  **Cost:** 20–120 ms cold, <1 ms cached.",
+        "**Records:** `A` (IPv4) · `AAAA` (IPv6) · `CNAME` (alias to another name) · `MX` (mail) · `TXT` (SPF, DKIM, domain verification) · `NS` (who is authoritative) · `SOA` (zone metadata).",
+        "**Rules of thumb:** short TTL before changes, long TTL when stable; `preconnect` the origins you always hit; keep-alive on servers so you don't re-resolve per request."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "root",
+        "tld",
+        "auth",
+        "origin"
+      ],
+      "dim": [
+        "root",
+        "tld"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "resolver",
+          "kind": "request"
+        },
+        {
+          "from": "resolver",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "resolver",
+          "kind": "response"
+        },
+        {
+          "from": "resolver",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "lookup": "<1 ms",
+        "hops": "0",
+        "ttl": "300 s"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “What happens when you type google.com?” — the DNS part",
+      "body": [
+        "This is the classic opener. Interviewers want the order of caches, the three server tiers, and one practical detail that shows you've run production systems."
+      ],
+      "show": [
+        "browser",
+        "resolver",
+        "root",
+        "tld",
+        "auth",
+        "origin"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "resolver",
+          "kind": "request"
+        },
+        {
+          "from": "resolver",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "resolver",
+          "to": "tld",
+          "kind": "request"
+        },
+        {
+          "from": "resolver",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "resolver",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "First the browser checks its own DNS cache, then the OS cache and hosts file. On a miss it asks the configured recursive resolver — ISP or 1.1.1.1.",
+        "The resolver walks the tree: root tells it who serves `.com`, the `.com` TLD tells it Swiggy's authoritative name servers, and the authoritative server returns the A record with a TTL.",
+        "Every layer caches the answer for the TTL, which is why a warm lookup is under a millisecond and a cold one is 20–120 ms.",
+        "Production detail: before migrating an endpoint I lower the TTL to 60 s a day ahead, so the change propagates in a minute, then raise it again. And I watch for the JVM's own DNS cache, which can ignore TTLs."
+      ]
+    }
+  ]
+}

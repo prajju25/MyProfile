@@ -1,0 +1,877 @@
+{
+  "id": "data-architecture",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "Data Mesh, Lambda & Kappa",
+  "subtitle": "Dashboards run GROUP BYs on the production database, the real-time and nightly revenue numbers never agree, and every new dataset waits six weeks for a central data team. Separate analytics from transactions, use one pipeline for live and historical data, and let domains own their data as products.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "OLTP vs OLAP, ELT and CDC",
+      "step": 2
+    },
+    {
+      "text": "Lambda architecture",
+      "step": 4
+    },
+    {
+      "text": "Kappa: one pipeline, replay for history",
+      "step": 5
+    },
+    {
+      "text": "Data mesh and data contracts",
+      "step": 7
+    },
+    {
+      "text": "Governance: catalogue, lineage, masking",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "p99",
+      "label": "Checkout p99"
+    },
+    {
+      "id": "fresh",
+      "label": "Dashboard freshness"
+    },
+    {
+      "id": "lead",
+      "label": "New dataset lead time"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "oltp",
+      "label": "Orders DB",
+      "sub": "OLTP · Postgres",
+      "icon": "database",
+      "x": 110,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "catalog",
+      "label": "Data catalogue",
+      "sub": "contracts · lineage",
+      "icon": "book",
+      "x": 330,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "cdc",
+      "label": "Change stream",
+      "sub": "CDC → Kafka",
+      "icon": "flow",
+      "x": 330,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "stream",
+      "label": "Stream processor",
+      "sub": "Flink",
+      "icon": "bolt",
+      "x": 590,
+      "y": 130,
+      "tone": "pink"
+    },
+    {
+      "id": "lake",
+      "label": "Lakehouse",
+      "sub": "columnar · dbt",
+      "icon": "database",
+      "x": 590,
+      "y": 430,
+      "tone": "amber"
+    },
+    {
+      "id": "dash",
+      "label": "Dashboards",
+      "sub": "live + historical",
+      "icon": "grid",
+      "x": 850,
+      "y": 280,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "oltp",
+      "to": "cdc"
+    },
+    {
+      "from": "cdc",
+      "to": "stream"
+    },
+    {
+      "from": "cdc",
+      "to": "lake"
+    },
+    {
+      "from": "stream",
+      "to": "dash"
+    },
+    {
+      "from": "lake",
+      "to": "dash"
+    },
+    {
+      "from": "stream",
+      "to": "lake",
+      "optional": true
+    },
+    {
+      "from": "oltp",
+      "to": "dash",
+      "optional": true
+    },
+    {
+      "from": "catalog",
+      "to": "cdc",
+      "optional": true
+    },
+    {
+      "from": "catalog",
+      "to": "lake",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Analytics on the production database",
+      "body": [
+        "The BI tool connects straight to the orders database. At 9 am every manager opens the sales dashboard, which runs a dozen `GROUP BY` queries over 400 million rows.",
+        "The database spends its I/O scanning history; checkout queries queue behind them and p99 jumps from 120 ms to 3 s. Adding a read replica helps a little — until the replica falls behind and dashboards show stale data anyway."
+      ],
+      "show": [
+        "oltp",
+        "dash"
+      ],
+      "warn": [
+        "oltp"
+      ],
+      "nodeSub": {
+        "oltp": "scans 400M rows at 9 am"
+      },
+      "flows": [
+        {
+          "from": "dash",
+          "to": "oltp",
+          "kind": "miss",
+          "label": "12 heavy GROUP BYs"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "oltp",
+          "text": "checkout p99 3 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "p99": "3 s at 9 am",
+        "fresh": "live (and slow)",
+        "lead": "—"
+      },
+      "quiz": {
+        "question": "What's the structural fix?",
+        "options": [
+          {
+            "text": "Copy data continuously into a separate analytical store built for scans — columnar, denormalised — and point dashboards there",
+            "correct": true,
+            "why": "Yes — separate OLTP (transactions) from OLAP (analytics), connected by a pipeline."
+          },
+          {
+            "text": "Add indexes for every dashboard query",
+            "why": "Slows writes and still scans huge ranges."
+          },
+          {
+            "text": "Run dashboards at night",
+            "why": "Managers need today's numbers in the morning."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "OLTP vs OLAP, joined by ELT",
+      "body": [
+        "**OLTP** databases store rows together and are optimised for many small reads and writes. **OLAP** stores (warehouses and lakehouses — BigQuery, Snowflake, Redshift, ClickHouse, Parquet with Iceberg or Delta) store **columns** together and compress them, so scanning one column of a billion rows is fast and cheap.",
+        "Move data with **CDC** from the database log (no load on queries, captures every change) and use **ELT**: load raw data first, then transform inside the warehouse with versioned SQL (dbt) into **fact** and **dimension** tables that analysts can trust."
+      ],
+      "show": [
+        "oltp",
+        "cdc",
+        "lake",
+        "dash"
+      ],
+      "focus": [
+        "lake"
+      ],
+      "nodeSub": {
+        "cdc": "reads the WAL",
+        "lake": "fct_orders · dim_customers"
+      },
+      "flows": [
+        {
+          "from": "oltp",
+          "to": "cdc",
+          "kind": "request",
+          "label": "every change"
+        },
+        {
+          "from": "cdc",
+          "to": "lake",
+          "kind": "request",
+          "label": "load raw"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "hit",
+          "label": "1.2 s over 400M rows"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "oltp",
+          "text": "p99 120 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~15 min",
+        "lead": "—"
+      },
+      "code": {
+        "title": "A dbt model and a columnar query",
+        "note": "dbt models are SQL files in git — reviewed, tested and documented like application code.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import duckdb",
+              "",
+              "# Columnar files: the query reads only the 3 columns it needs, not whole rows",
+              "top_cities = duckdb.sql(\"\"\"",
+              "    SELECT city, sum(total_inr) AS revenue, count(*) AS orders",
+              "    FROM read_parquet('lake/fct_orders/*.parquet')",
+              "    WHERE order_date >= DATE '2026-11-01' AND status = 'PAID'",
+              "    GROUP BY city",
+              "    ORDER BY revenue DESC",
+              "    LIMIT 10",
+              "\"\"\").df()",
+              "",
+              "print(top_cities)"
+            ]
+          },
+          {
+            "lang": "sql",
+            "label": "dbt model",
+            "lines": [
+              "-- models/marts/fct_orders.sql — incremental: only process changed rows each run",
+              "{{ config(materialized='incremental', unique_key='order_id') }}",
+              "",
+              "select",
+              "    o.order_id,",
+              "    o.customer_id,",
+              "    date(o.created_at)        as order_date,",
+              "    o.status,",
+              "    o.total_paise / 100.0     as total_inr,",
+              "    c.city,",
+              "    c.segment,",
+              "    o.updated_at",
+              "from {{ ref('stg_orders') }} as o",
+              "join {{ ref('dim_customers') }} as c using (customer_id)",
+              "",
+              "{% if is_incremental() %}",
+              "where o.updated_at > (select max(updated_at) from {{ this }})",
+              "{% endif %}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Live and nightly numbers disagree",
+      "body": [
+        "The business wants **live** revenue on sale days. The team adds a streaming job for the last few hours and keeps the nightly Spark batch for history; the dashboard stitches them together.",
+        "Now the same metric exists in two codebases. The streaming job counts refunds when they happen; the batch counts them on the order date. On sale days the live number and next morning's number differ by 4%, and every bug has to be fixed twice."
+      ],
+      "show": [
+        "oltp",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "warn": [
+        "dash"
+      ],
+      "nodeSub": {
+        "stream": "speed layer (Flink)",
+        "lake": "batch layer (nightly Spark)",
+        "dash": "₹4.21 Cr vs ₹4.05 Cr"
+      },
+      "flows": [
+        {
+          "from": "cdc",
+          "to": "stream",
+          "kind": "request",
+          "label": "live"
+        },
+        {
+          "from": "cdc",
+          "to": "lake",
+          "kind": "request",
+          "label": "nightly"
+        },
+        {
+          "from": "stream",
+          "to": "dash",
+          "kind": "miss",
+          "label": "one answer"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "miss",
+          "label": "another answer"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dash",
+          "text": "two truths",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "live + nightly",
+        "lead": "—"
+      },
+      "quiz": {
+        "question": "How do you get live numbers without two implementations?",
+        "options": [
+          {
+            "text": "Process everything as a stream with one job, keep the event log, and recompute history by replaying the log through that same job",
+            "correct": true,
+            "why": "Yes — the Kappa architecture: one codebase for live and historical results."
+          },
+          {
+            "text": "Make the nightly batch run every hour",
+            "why": "Fresher, but still two implementations to keep in sync."
+          },
+          {
+            "text": "Show only the nightly numbers",
+            "why": "Gives up the requirement."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Lambda: a batch layer and a speed layer",
+      "body": [
+        "What the team built is the **Lambda architecture**: a **batch layer** recomputes accurate results from all raw data periodically; a **speed layer** gives approximate recent results; a **serving layer** merges them, preferring batch where it exists.",
+        "It's robust — batch fixes whatever streaming got wrong — but the price is two pipelines, two semantics and constant reconciliation. It still makes sense when the batch and streaming technologies can't share logic, or when batch recomputation is the only practical way to correct history."
+      ],
+      "show": [
+        "oltp",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "focus": [
+        "stream",
+        "lake"
+      ],
+      "nodeSub": {
+        "stream": "speed: last 3 h",
+        "lake": "batch: everything older"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "dash",
+          "kind": "request",
+          "label": "recent"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "request",
+          "label": "history"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "live + nightly",
+        "lead": "—"
+      },
+      "code": {
+        "title": "The serving layer's stitch",
+        "note": "The cut-over point has to move as each batch completes — one of many details Lambda makes you maintain.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Serving view: batch results where they exist, speed-layer results for the gap",
+              "CREATE OR REPLACE VIEW revenue_by_hour AS",
+              "SELECT hour, city, revenue, 'batch' AS source",
+              "FROM batch_revenue",
+              "WHERE hour <  (SELECT max(hour) FROM batch_revenue)",
+              "UNION ALL",
+              "SELECT hour, city, revenue, 'speed' AS source",
+              "FROM speed_revenue",
+              "WHERE hour >= (SELECT max(hour) FROM batch_revenue);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Kappa: one pipeline, replay for history",
+      "body": [
+        "In **Kappa**, the **event log** (Kafka with long retention, or tiered storage) is the source; **one** streaming job computes the metric, using **event time** and **watermarks** so late events land in the right window. Results stream to the dashboard and the lakehouse.",
+        "To fix a bug or change the logic, deploy version 2 of the job reading from the **start of the log** into a new output, let it catch up, then switch readers over and retire version 1. Live and historical numbers come from the same code."
+      ],
+      "show": [
+        "oltp",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "focus": [
+        "stream"
+      ],
+      "nodeSub": {
+        "stream": "one job · event time",
+        "lake": "sink, not a second pipeline"
+      },
+      "flows": [
+        {
+          "from": "cdc",
+          "to": "stream",
+          "kind": "request",
+          "label": "live + replay"
+        },
+        {
+          "from": "stream",
+          "to": "dash",
+          "kind": "hit",
+          "label": "live"
+        },
+        {
+          "from": "stream",
+          "to": "lake",
+          "kind": "request",
+          "label": "same results"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dash",
+          "text": "one number",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~5 s",
+        "lead": "—"
+      },
+      "code": {
+        "title": "Hourly revenue by event time",
+        "note": "Starting from the earliest offset with a new consumer group is how a new version reprocesses history.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "KafkaSource<OrderEvent> source = KafkaSource.<OrderEvent>builder()",
+              "    .setBootstrapServers(\"kafka:9092\")",
+              "    .setTopics(\"orders.v1\")",
+              "    .setGroupId(\"revenue-v2\")                               // new version, new group",
+              "    .setStartingOffsets(OffsetsInitializer.earliest())      // replay the whole retained log",
+              "    .setValueOnlyDeserializer(new OrderEventSchema())",
+              "    .build();",
+              "",
+              "DataStream<OrderEvent> orders = env.fromSource(",
+              "    source,",
+              "    WatermarkStrategy.<OrderEvent>forBoundedOutOfOrderness(Duration.ofMinutes(2))   // tolerate 2 min lateness",
+              "        .withTimestampAssigner((event, ts) -> event.occurredAtMillis()),            // event time, not arrival",
+              "    \"orders\");",
+              "",
+              "orders",
+              "    .filter(e -> e.type() == OrderEventType.PAID || e.type() == OrderEventType.REFUNDED)",
+              "    .keyBy(OrderEvent::city)",
+              "    .window(TumblingEventTimeWindows.of(Duration.ofHours(1)))",
+              "    .aggregate(new NetRevenue())                            // refunds subtract, by the hour they happened",
+              "    .sinkTo(revenueSink);"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- The same logic in Flink SQL with a windowing table function",
+              "SELECT window_start, city,",
+              "       SUM(CASE WHEN type = 'PAID' THEN amount_inr ELSE -amount_inr END) AS net_revenue",
+              "FROM TABLE(",
+              "  TUMBLE(TABLE order_events, DESCRIPTOR(occurred_at), INTERVAL '1' HOUR))",
+              "WHERE type IN ('PAID', 'REFUNDED')",
+              "GROUP BY window_start, window_end, city;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The central data team is the bottleneck",
+      "body": [
+        "Forty product domains feed one eight-person data team that owns every pipeline and table. A new dataset takes **six weeks** to reach the backlog's top.",
+        "When the Payments team renames a column, a pipeline the data team owns breaks overnight; the data team doesn't understand payments well enough to fix the semantics, and Payments doesn't feel responsible for analytics. Quality is everyone's problem and nobody's job."
+      ],
+      "show": [
+        "oltp",
+        "cdc",
+        "lake",
+        "dash",
+        "catalog"
+      ],
+      "warn": [
+        "lake"
+      ],
+      "nodeSub": {
+        "lake": "1 team · 40 domains",
+        "catalog": "out of date"
+      },
+      "flows": [
+        {
+          "from": "cdc",
+          "to": "lake",
+          "kind": "miss",
+          "label": "column renamed upstream"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "miss",
+          "label": "broken report"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "lake",
+          "text": "6-week backlog",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~5 s",
+        "lead": "6 weeks"
+      },
+      "quiz": {
+        "question": "How do you scale data ownership across 40 domains?",
+        "options": [
+          {
+            "text": "Make each domain own its analytical data as a product — with a published contract, quality checks and an owner — on a shared self-serve platform",
+            "correct": true,
+            "why": "Yes — that's data mesh: decentralised ownership, centralised standards and tooling."
+          },
+          {
+            "text": "Hire a bigger central team",
+            "why": "Grows linearly while domain knowledge stays elsewhere."
+          },
+          {
+            "text": "Let every team write directly into the warehouse however they like",
+            "why": "Decentralised, but without contracts or governance it becomes a swamp."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Data mesh: data as a product",
+      "body": [
+        "**Data mesh** has four principles. **Domain ownership**: the team that produces data publishes its analytical datasets. **Data as a product**: each dataset is discoverable, documented, versioned, with an owner, an SLA and quality checks. **Self-serve platform**: a platform team provides pipelines, storage, catalogue and access control as tools. **Federated governance**: global rules (PII handling, naming, interoperability) applied automatically, local decisions left to domains.",
+        "The interface is a **data contract**: schema, semantics, freshness and quality guarantees. Breaking it fails the producer's CI — not a consumer's report."
+      ],
+      "show": [
+        "oltp",
+        "catalog",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "focus": [
+        "catalog"
+      ],
+      "nodeSub": {
+        "catalog": "120 data products · owners",
+        "lake": "domain-owned datasets"
+      },
+      "flows": [
+        {
+          "from": "catalog",
+          "to": "cdc",
+          "kind": "request",
+          "label": "contract checked in CI"
+        },
+        {
+          "from": "catalog",
+          "to": "lake",
+          "kind": "request",
+          "label": "discover + subscribe"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "hit",
+          "label": "trusted data"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "catalog",
+          "text": "new dataset in days",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~5 s",
+        "lead": "3 days"
+      },
+      "code": {
+        "title": "A data contract and the check that enforces it",
+        "note": "The producer runs the contract checks before publishing, so consumers never see a broken dataset.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import duckdb",
+              "import sys",
+              "",
+              "checks = {",
+              "    \"net equals gross minus refunds\":",
+              "        \"SELECT count(*) FROM payments_daily WHERE net_inr <> gross_inr - refunds_inr\",",
+              "    \"unique merchant per day\":",
+              "        \"SELECT count(*) FROM (SELECT settlement_date, merchant_id FROM payments_daily \"",
+              "        \"GROUP BY 1, 2 HAVING count(*) > 1)\",",
+              "    \"no missing merchants\":",
+              "        \"SELECT count(*) FROM payments_daily WHERE merchant_id IS NULL\",",
+              "}",
+              "",
+              "con = duckdb.connect(\"staging.duckdb\")",
+              "failures = [name for name, sql in checks.items() if con.sql(sql).fetchone()[0] > 0]",
+              "",
+              "if failures:",
+              "    print(\"contract violations:\", failures)",
+              "    sys.exit(1)                                   # block publishing this version",
+              "print(\"payments_daily v2.1.0 passes its contract\")"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# payments/data-products/payments_daily.contract.yaml",
+              "dataProduct: payments_daily",
+              "version: 2.1.0                       # semver: removing or renaming a column = major version",
+              "owner: payments-team",
+              "description: \"Settled payments per merchant per day, net of refunds\"",
+              "sla:",
+              "  freshness: 1h                      # available by 01:00 IST for the previous day",
+              "  availability: 99.5%",
+              "schema:",
+              "  - { name: settlement_date, type: date,          required: true }",
+              "  - { name: merchant_id,     type: string,        required: true }",
+              "  - { name: gross_inr,       type: decimal(18,2), required: true }",
+              "  - { name: refunds_inr,     type: decimal(18,2), required: true }",
+              "  - { name: net_inr,         type: decimal(18,2), required: true, description: \"gross - refunds\" }",
+              "quality:",
+              "  - \"net_inr = gross_inr - refunds_inr\"",
+              "  - \"no duplicate (settlement_date, merchant_id)\"",
+              "classification: confidential          # no PII; merchant-level only"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Governance: catalogue, lineage, classification",
+      "body": [
+        "A **catalogue** (DataHub, OpenMetadata, Unity Catalog) lists every data product with owner, schema, freshness and docs. **Lineage** (OpenLineage) records which jobs read and write what, so *“if we change this column, which dashboards break?”* has an answer.",
+        "**Classify** columns (public, internal, confidential, personal) and enforce it with policies: **masking** for personal data, row filters, retention limits, and data-residency rules. Erasure requests must reach copies in the lake too — design pseudonymisation or deletion jobs from the start."
+      ],
+      "show": [
+        "oltp",
+        "catalog",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "focus": [
+        "catalog"
+      ],
+      "nodeSub": {
+        "catalog": "owners · lineage · PII tags"
+      },
+      "flows": [
+        {
+          "from": "catalog",
+          "to": "lake",
+          "kind": "request",
+          "label": "masking policies"
+        },
+        {
+          "from": "catalog",
+          "to": "cdc",
+          "kind": "request",
+          "label": "lineage events"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~5 s",
+        "lead": "3 days"
+      },
+      "code": {
+        "title": "Masking personal data by policy",
+        "note": "Snowflake syntax shown; BigQuery policy tags and Databricks column masks do the same.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Analysts see masked emails; only the PII role sees real values",
+              "CREATE MASKING POLICY mask_email AS (val STRING) RETURNS STRING ->",
+              "  CASE",
+              "    WHEN IS_ROLE_IN_SESSION('PII_READER') THEN val",
+              "    ELSE REGEXP_REPLACE(val, '^[^@]+', '****')       -- ****@example.com",
+              "  END;",
+              "",
+              "ALTER TABLE analytics.dim_customers",
+              "  MODIFY COLUMN email SET MASKING POLICY mask_email;",
+              "",
+              "-- Tag columns so governance tooling can find all personal data",
+              "ALTER TABLE analytics.dim_customers",
+              "  MODIFY COLUMN phone SET TAG governance.classification = 'personal';"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Keep analytics off the transactional database: **CDC + ELT** into a **columnar** warehouse or lakehouse, modelled with versioned SQL.  **Lambda** runs batch and speed layers side by side — robust but two codebases.  **Kappa** uses one event-time streaming job and **replays** the log for history.",
+        "**Data mesh** scales ownership: domains publish **data products** with **contracts**, on a self-serve platform, under federated governance.  Govern with a **catalogue**, **lineage**, column **classification** and **masking**, retention and residency."
+      ],
+      "show": [
+        "oltp",
+        "catalog",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "flows": [
+        {
+          "from": "oltp",
+          "to": "cdc",
+          "kind": "request"
+        },
+        {
+          "from": "cdc",
+          "to": "stream",
+          "kind": "request"
+        },
+        {
+          "from": "stream",
+          "to": "dash",
+          "kind": "hit"
+        },
+        {
+          "from": "cdc",
+          "to": "lake",
+          "kind": "request"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "hit"
+        },
+        {
+          "from": "catalog",
+          "to": "lake",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "p99": "120 ms",
+        "fresh": "~5 s",
+        "lead": "3 days"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the analytics platform for an e-commerce company.”",
+      "body": [
+        "Protect production, choose a processing style, and plan ownership and governance."
+      ],
+      "show": [
+        "oltp",
+        "catalog",
+        "cdc",
+        "stream",
+        "lake",
+        "dash"
+      ],
+      "flows": [
+        {
+          "from": "oltp",
+          "to": "cdc",
+          "kind": "request"
+        },
+        {
+          "from": "cdc",
+          "to": "stream",
+          "kind": "request"
+        },
+        {
+          "from": "stream",
+          "to": "dash",
+          "kind": "hit"
+        },
+        {
+          "from": "lake",
+          "to": "dash",
+          "kind": "hit"
+        }
+      ],
+      "answer": [
+        "First I'd keep analytics off the operational databases. I'd capture changes with CDC from the database logs into Kafka, load them raw into a lakehouse or warehouse with columnar storage, and transform with dbt into fact and dimension tables — ELT, versioned and tested in git.",
+        "For real-time needs like live sale-day revenue I'd prefer a Kappa-style design: one streaming job in Flink using event time and watermarks, writing to both the live dashboard store and the lakehouse. To change logic or fix bugs, I'd replay the retained log through a new job version and switch over. I'd only accept a Lambda design if batch recomputation is genuinely required, because two implementations drift.",
+        "As the company grows, I'd avoid a central team bottleneck with data-mesh principles: domains own their analytical data products, each with a contract covering schema, semantics, freshness and quality checks that run in the producer's CI. A platform team provides self-serve pipelines, storage, catalogue and access control.",
+        "Governance is built in: a catalogue with owners and lineage, column classification with masking for personal data, retention and residency rules, and erasure processes that reach the lake as well as production."
+      ]
+    }
+  ]
+}

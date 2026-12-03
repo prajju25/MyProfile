@@ -3,6 +3,8 @@ import { Link, NavLink } from "react-router-dom";
 import { menus } from "../Constants/Constants";
 import { SOCIAL_LINKS } from "../Constants/ApiConstant";
 import Icon from "./Icons";
+import NavDropdown from "./NavDropdown";
+import ThemeToggle from "./ThemeToggle";
 
 const Header = () => {
   return (
@@ -13,16 +15,20 @@ const Header = () => {
           <span className="brand-version">v3.0</span>
         </Link>
         <div className="nav-links">
-          {menus.map((m) => (
-            <NavLink
-              key={m.to}
-              to={m.to}
-              end={m.to === "/"}
-              className={({ isActive }) => `nav-link${isActive ? " on" : ""}`}
-            >
-              {m.code} {m.menuItem.toUpperCase()}
-            </NavLink>
-          ))}
+          {menus.map((m) =>
+            m.children ? (
+              <NavDropdown key={m.to} item={m} />
+            ) : (
+              <NavLink
+                key={m.to}
+                to={m.to}
+                end={m.to === "/"}
+                className={({ isActive }) => `nav-link${isActive ? " on" : ""}`}
+              >
+                {m.code} {m.menuItem.toUpperCase()}
+              </NavLink>
+            )
+          )}
         </div>
         <div className="nav-social">
           {SOCIAL_LINKS.map((s) => (
@@ -38,6 +44,7 @@ const Header = () => {
             </a>
           ))}
         </div>
+        <ThemeToggle />
       </nav>
     </header>
   );

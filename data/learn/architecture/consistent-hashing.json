@@ -1,0 +1,710 @@
+{
+  "id": "consistent-hashing",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data & Databases",
+  "title": "Consistent Hashing",
+  "subtitle": "Add one server to a cache cluster and three-quarters of your keys suddenly live somewhere else. Learn the ring that moves only the keys it has to.",
+  "minutes": 11,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why hash(key) % N reshuffles almost everything",
+      "step": 1
+    },
+    {
+      "text": "The ring: clockwise to the next node",
+      "step": 2
+    },
+    {
+      "text": "Virtual nodes for even load",
+      "step": 5
+    },
+    {
+      "text": "Replication, real systems and hot keys",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "nodes",
+      "label": "Cache nodes"
+    },
+    {
+      "id": "moved",
+      "label": "Keys moved"
+    },
+    {
+      "id": "hit",
+      "label": "Hit rate"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app",
+      "label": "App servers",
+      "sub": "which node has user:42?",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "icon": "database",
+      "x": 110,
+      "y": 470,
+      "tone": "amber"
+    },
+    {
+      "id": "ring",
+      "label": "Hash ring",
+      "sub": "0 … 2³²",
+      "icon": "split",
+      "x": 420,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "a",
+      "label": "Cache A",
+      "icon": "bolt",
+      "x": 720,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "b",
+      "label": "Cache B",
+      "icon": "bolt",
+      "x": 720,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "c",
+      "label": "Cache C",
+      "icon": "bolt",
+      "x": 720,
+      "y": 460,
+      "tone": "green"
+    },
+    {
+      "id": "d",
+      "label": "Cache D",
+      "sub": "new",
+      "icon": "bolt",
+      "x": 900,
+      "y": 280,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "ring"
+    },
+    {
+      "from": "ring",
+      "to": "a"
+    },
+    {
+      "from": "ring",
+      "to": "b"
+    },
+    {
+      "from": "ring",
+      "to": "c"
+    },
+    {
+      "from": "ring",
+      "to": "d",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "db"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Adding a fourth cache node empties the cache",
+      "body": [
+        "Three Redis nodes cache user profiles. A key's node is `hash(key) % 3`. Traffic grows, so you add a fourth and the formula becomes `hash(key) % 4`.",
+        "For most keys the answer changes — `hash = 10`: `10 % 3 = 1` but `10 % 4 = 2`. **~75% of keys now map to a different node**, which doesn't have them. The hit rate collapses and the database takes the full load."
+      ],
+      "show": [
+        "app",
+        "db",
+        "ring",
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "ring": "hash(key) % 4"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "ring",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "d",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "cache stampede"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "load ×4",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "nodes": "3 → 4",
+        "moved": "~75%",
+        "hit": "95% → 25%"
+      },
+      "quiz": {
+        "question": "Ideally, how many keys should move when going from 3 nodes to 4?",
+        "options": [
+          {
+            "text": "About a quarter — just enough to fill the new node",
+            "correct": true,
+            "why": "Yes. The new node should take ~1/N of the keys; everything else should stay put."
+          },
+          {
+            "text": "None",
+            "why": "Then the new node would sit empty and carry no load."
+          },
+          {
+            "text": "All of them, evenly rebalanced",
+            "why": "That's the problem we're trying to avoid."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The hash ring",
+      "body": [
+        "Imagine the hash space (0 to 2³²) bent into a **ring**. Hash each **server's name** to place it on the ring. Hash each **key** onto the ring too, then walk **clockwise to the first server** — that server owns the key.",
+        "Each server owns the arc between the previous server and itself. Nothing depends on the *number* of servers — so changing that number only affects one arc."
+      ],
+      "show": [
+        "app",
+        "ring",
+        "a",
+        "b",
+        "c"
+      ],
+      "focus": [
+        "ring"
+      ],
+      "nodeSub": {
+        "ring": "key → next node clockwise",
+        "a": "owns arc 0–33%",
+        "b": "owns arc 33–66%",
+        "c": "owns arc 66–100%"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "ring",
+          "kind": "request",
+          "label": "hash(user:42) = 41%"
+        },
+        {
+          "from": "ring",
+          "to": "b",
+          "kind": "hit",
+          "label": "→ Cache B"
+        }
+      ],
+      "metrics": {
+        "nodes": "3",
+        "moved": "—",
+        "hit": "95%"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Adding a node moves one arc",
+      "body": [
+        "Cache D hashes to 50% — between A's arc end and B. It takes over **only the keys between 33% and 50%** that used to belong to B. Keys owned by A and C don't move; most of B's keys stay too.",
+        "In general, adding the N-th node moves about **1/N of the keys**. Removing a node hands its arc to its clockwise neighbour, and nothing else changes."
+      ],
+      "show": [
+        "app",
+        "db",
+        "ring",
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "focus": [
+        "d"
+      ],
+      "nodeSub": {
+        "ring": "D placed at 50%",
+        "d": "takes 33–50% from B"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "ring",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "d",
+          "kind": "request",
+          "label": "only B's slice moves"
+        },
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "hit",
+          "label": "unchanged"
+        },
+        {
+          "from": "ring",
+          "to": "c",
+          "kind": "hit",
+          "label": "unchanged"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "d",
+          "text": "~1/4 of keys",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "nodes": "4",
+        "moved": "~25%",
+        "hit": "95% → 88%"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Unlucky positions, uneven load",
+      "body": [
+        "With one point per server, positions are random: A might own 50% of the ring and C only 15%. A runs hot while C idles.",
+        "Worse, when A fails, **all** of its keys land on a single neighbour — which may then fall over too, a cascade."
+      ],
+      "show": [
+        "app",
+        "ring",
+        "a",
+        "b",
+        "c"
+      ],
+      "warn": [
+        "a"
+      ],
+      "nodeSub": {
+        "a": "owns 50%",
+        "b": "owns 35%",
+        "c": "owns 15%"
+      },
+      "flows": [
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "c",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "a",
+          "text": "CPU 90%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "nodes": "3",
+        "moved": "—",
+        "hit": "95%"
+      },
+      "quiz": {
+        "question": "How do you even out the arcs?",
+        "options": [
+          {
+            "text": "Give each server many points on the ring — virtual nodes",
+            "correct": true,
+            "why": "Yes. With 100–200 points each, every server owns many small arcs, and the totals average out."
+          },
+          {
+            "text": "Place servers at exactly equal positions by hand",
+            "why": "Works for a fixed set, but breaks again as soon as one is added or removed."
+          },
+          {
+            "text": "Use a better hash function",
+            "why": "Even a perfect hash gives random-looking positions with only three points."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Virtual nodes",
+      "body": [
+        "Hash `A#0`, `A#1` … `A#149` — **150 virtual nodes** per server, scattered around the ring. Each server owns many small arcs; load evens out to within a few percent.",
+        "When A fails, its many small arcs are picked up by **many different** neighbours, spreading the load. A bigger machine can simply get more virtual nodes — **weighting by capacity**."
+      ],
+      "show": [
+        "app",
+        "ring",
+        "a",
+        "b",
+        "c"
+      ],
+      "focus": [
+        "ring"
+      ],
+      "nodeSub": {
+        "ring": "450 virtual nodes",
+        "a": "owns 33%",
+        "b": "owns 34%",
+        "c": "owns 33%"
+      },
+      "flows": [
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "b",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "c",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ring",
+          "text": "±3% balance",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "nodes": "3 (×150 virtual)",
+        "moved": "—",
+        "hit": "95%"
+      },
+      "code": {
+        "title": "A hash ring with virtual nodes",
+        "note": "Lookup is a binary search over sorted ring positions: O(log V) where V is the number of virtual nodes.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "",
+              "// First 4 bytes of MD5 as an unsigned 32-bit number: stable and well spread",
+              "const hash32 = (s) => createHash(\"md5\").update(s).digest().readUInt32BE(0);",
+              "",
+              "export class HashRing {",
+              "  #points = [];                       // sorted [position, server]",
+              "",
+              "  constructor(servers = [], vnodes = 150) {",
+              "    this.vnodes = vnodes;",
+              "    servers.forEach((s) => this.add(s));",
+              "  }",
+              "",
+              "  add(server, weight = 1) {",
+              "    for (let i = 0; i < this.vnodes * weight; i++) {",
+              "      this.#points.push([hash32(`${server}#${i}`), server]);",
+              "    }",
+              "    this.#points.sort((x, y) => x[0] - y[0]);",
+              "  }",
+              "",
+              "  remove(server) {",
+              "    this.#points = this.#points.filter(([, s]) => s !== server);",
+              "  }",
+              "",
+              "  get(key) {",
+              "    const h = hash32(key);",
+              "    // Binary search for the first point >= h (clockwise successor)",
+              "    let lo = 0, hi = this.#points.length;",
+              "    while (lo < hi) {",
+              "      const mid = (lo + hi) >> 1;",
+              "      if (this.#points[mid][0] < h) lo = mid + 1; else hi = mid;",
+              "    }",
+              "    return this.#points[lo % this.#points.length][1];   // wrap past 2^32 back to the start",
+              "  }",
+              "}",
+              "",
+              "const ring = new HashRing([\"cache-a\", \"cache-b\", \"cache-c\"]);",
+              "ring.get(\"user:42\");      // → \"cache-b\", every time, on every app server"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.util.*;",
+              "",
+              "public final class HashRing {",
+              "    // TreeMap keeps positions sorted; ceilingEntry finds the clockwise successor",
+              "    private final TreeMap<Long, String> ring = new TreeMap<>();",
+              "    private final int vnodes;",
+              "",
+              "    public HashRing(Collection<String> servers, int vnodes) {",
+              "        this.vnodes = vnodes;",
+              "        servers.forEach(this::add);",
+              "    }",
+              "",
+              "    public void add(String server) {",
+              "        for (int i = 0; i < vnodes; i++) ring.put(hash(server + \"#\" + i), server);",
+              "    }",
+              "",
+              "    public void remove(String server) {",
+              "        for (int i = 0; i < vnodes; i++) ring.remove(hash(server + \"#\" + i));",
+              "    }",
+              "",
+              "    public String get(String key) {",
+              "        Map.Entry<Long, String> e = ring.ceilingEntry(hash(key));",
+              "        return (e != null ? e : ring.firstEntry()).getValue();   // wrap around",
+              "    }",
+              "",
+              "    private static long hash(String s) {",
+              "        // Guava's Murmur3: fast, well-distributed, stable across JVMs",
+              "        return com.google.common.hash.Hashing.murmur3_32_fixed()",
+              "            .hashUnencodedChars(s).padToLong();",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import bisect, hashlib",
+              "",
+              "def _hash(s: str) -> int:",
+              "    return int.from_bytes(hashlib.md5(s.encode()).digest()[:4], \"big\")",
+              "",
+              "class HashRing:",
+              "    def __init__(self, servers=(), vnodes=150):",
+              "        self.vnodes = vnodes",
+              "        self._keys: list[int] = []        # sorted positions",
+              "        self._owner: dict[int, str] = {}  # position -> server",
+              "        for s in servers:",
+              "            self.add(s)",
+              "",
+              "    def add(self, server: str) -> None:",
+              "        for i in range(self.vnodes):",
+              "            h = _hash(f\"{server}#{i}\")",
+              "            bisect.insort(self._keys, h)  # insert keeping the list sorted",
+              "            self._owner[h] = server",
+              "",
+              "    def get(self, key: str) -> str:",
+              "        i = bisect.bisect_left(self._keys, _hash(key))   # first position >= hash",
+              "        return self._owner[self._keys[i % len(self._keys)]]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where you'll meet it",
+      "body": [
+        "**Replication**: Cassandra and DynamoDB store each key on the next **3 distinct servers** clockwise, so losing one node loses no data.  **Redis Cluster** uses a variant: 16,384 fixed **hash slots**, assigned to nodes — moving a node moves whole slots.",
+        "Also: client-side memcached sharding, CDN and load-balancer routing (Google's Maglev, Envoy's ring-hash), and pinning WebSocket users or game rooms to a server.",
+        "**What it doesn't fix — hot keys.** One celebrity's profile still lands on one node. Cache it locally in each app server for a few seconds, or split it into `key#1…key#N` copies and read a random one."
+      ],
+      "show": [
+        "app",
+        "ring",
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "focus": [
+        "ring"
+      ],
+      "nodeSub": {
+        "ring": "replicas: next 3 clockwise"
+      },
+      "flows": [
+        {
+          "from": "ring",
+          "to": "b",
+          "kind": "request",
+          "label": "copy 1"
+        },
+        {
+          "from": "ring",
+          "to": "d",
+          "kind": "request",
+          "label": "copy 2"
+        },
+        {
+          "from": "ring",
+          "to": "c",
+          "kind": "request",
+          "label": "copy 3"
+        }
+      ],
+      "metrics": {
+        "nodes": "4",
+        "moved": "—",
+        "hit": "95%"
+      },
+      "code": {
+        "title": "Hash slots in Redis Cluster",
+        "note": "Hash tags `{...}` force related keys into the same slot so multi-key commands work.",
+        "snippets": [
+          {
+            "lang": "shell",
+            "lines": [
+              "# Which of the 16,384 slots does a key live in?",
+              "redis-cli CLUSTER KEYSLOT user:42          # → 8723",
+              "",
+              "# Keys with the same {hash tag} share a slot → can be used together in MULTI / Lua",
+              "redis-cli CLUSTER KEYSLOT \"{user:42}:cart\"     # same slot as",
+              "redis-cli CLUSTER KEYSLOT \"{user:42}:profile\"",
+              "",
+              "# See which node owns which slot ranges",
+              "redis-cli CLUSTER SHARDS"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "`hash % N` remaps most keys whenever N changes.  The **ring** places servers and keys in the same hash space; a key belongs to the next server clockwise, so adding or removing a server moves only ~1/N of keys.",
+        "**Virtual nodes** even out load, spread a failed node's keys across many neighbours and allow weighting.  Replicate to the next K distinct nodes.  Hot keys need local caching or key splitting."
+      ],
+      "show": [
+        "app",
+        "db",
+        "ring",
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "ring",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "a",
+          "kind": "hit"
+        },
+        {
+          "from": "ring",
+          "to": "b",
+          "kind": "hit"
+        },
+        {
+          "from": "ring",
+          "to": "c",
+          "kind": "hit"
+        },
+        {
+          "from": "ring",
+          "to": "d",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "nodes": "4",
+        "moved": "~25%",
+        "hit": "95%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you distribute keys across a cache cluster that grows?”",
+      "body": [
+        "Contrast modulo with the ring, mention virtual nodes, and name a limitation."
+      ],
+      "show": [
+        "app",
+        "db",
+        "ring",
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "ring",
+          "kind": "request"
+        },
+        {
+          "from": "ring",
+          "to": "b",
+          "kind": "hit"
+        },
+        {
+          "from": "ring",
+          "to": "d",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "With `hash(key) % N`, changing N remaps most keys, so adding a cache node causes a cluster-wide miss storm onto the database.",
+        "I'd use consistent hashing: servers and keys are hashed onto the same ring and each key belongs to the next server clockwise. Adding a node only takes over one arc — about 1/N of the keys — and removing one hands its keys to its neighbours.",
+        "I'd use 100–200 virtual nodes per server so load is even, a failed node's keys spread across many servers, and bigger machines can take more virtual nodes. For durability, each key can be replicated to the next few distinct servers, as Cassandra and DynamoDB do. In Redis Cluster the same idea appears as 16,384 hash slots.",
+        "One limitation: it balances keys, not traffic. A single hot key still lands on one node, so I'd add a short local cache or split that key into several copies."
+      ]
+    }
+  ]
+}

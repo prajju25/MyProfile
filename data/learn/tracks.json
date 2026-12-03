@@ -1,0 +1,16 @@
+[
+  {
+    "id": "architecture",
+    "title": "Architecture",
+    "tagline": "System design and software architecture, one animated request at a time.",
+    "status": "live",
+    "tone": "cyan"
+  },
+  {
+    "id": "dsa",
+    "title": "DSA",
+    "tagline": "Data structures and algorithms, visualised step by step.",
+    "status": "soon",
+    "tone": "violet"
+  }
+]

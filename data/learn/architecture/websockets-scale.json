@@ -1,0 +1,908 @@
+{
+  "id": "websockets-scale",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Scalability & Reliability",
+  "title": "WebSockets at Scale",
+  "subtitle": "Two million people keep a chat app open all day. Push messages instantly to the right connection on the right server — and survive deploys, flaky networks and reconnect storms.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why polling doesn't scale, and push options",
+      "step": 2
+    },
+    {
+      "text": "Routing messages across servers with pub/sub",
+      "step": 4
+    },
+    {
+      "text": "Heartbeats, timeouts and reconnect storms",
+      "step": 6
+    },
+    {
+      "text": "Never losing messages: sequence numbers and resume",
+      "step": 8
+    },
+    {
+      "text": "Presence and capacity planning",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "conns",
+      "label": "Open connections"
+    },
+    {
+      "id": "latency",
+      "label": "Delivery latency"
+    },
+    {
+      "id": "lost",
+      "label": "Messages lost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "asha",
+      "label": "Asha",
+      "icon": "laptop",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "ben",
+      "label": "Ben",
+      "icon": "laptop",
+      "x": 110,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "sub": "L4 / L7",
+      "icon": "split",
+      "x": 360,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "ws1",
+      "label": "WS server 1",
+      "icon": "server",
+      "x": 620,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "ws7",
+      "label": "WS server 7",
+      "icon": "server",
+      "x": 620,
+      "y": 450,
+      "tone": "green"
+    },
+    {
+      "id": "bus",
+      "label": "Pub/Sub backplane",
+      "sub": "Redis · NATS",
+      "icon": "bolt",
+      "x": 880,
+      "y": 280,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "asha",
+      "to": "lb"
+    },
+    {
+      "from": "ben",
+      "to": "lb"
+    },
+    {
+      "from": "lb",
+      "to": "ws1"
+    },
+    {
+      "from": "lb",
+      "to": "ws7"
+    },
+    {
+      "from": "ws1",
+      "to": "bus",
+      "optional": true
+    },
+    {
+      "from": "ws7",
+      "to": "bus",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Polling: a million empty requests a second",
+      "body": [
+        "The web chat asks `GET /messages?since=…` every 2 seconds. With **2 million** open tabs that's **1 million requests a second** — over 99% of them answering *“nothing new”*.",
+        "And a new message still takes up to 2 s to appear. Shorter intervals make the load worse; longer ones make the app feel broken."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1"
+      ],
+      "warn": [
+        "lb"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "request",
+          "label": "anything new?"
+        },
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "request",
+          "label": "anything new?"
+        },
+        {
+          "from": "lb",
+          "to": "ws1",
+          "kind": "miss",
+          "label": "1 M req/s, mostly empty"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ws1",
+          "text": "99% empty responses",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conns": "—",
+        "latency": "≤ 2 s",
+        "lost": "0"
+      },
+      "quiz": {
+        "question": "What's the fundamental fix?",
+        "options": [
+          {
+            "text": "Keep one connection open and let the server push when something happens",
+            "correct": true,
+            "why": "Yes — WebSockets or Server-Sent Events. Work happens only when there's news."
+          },
+          {
+            "text": "Poll every 10 seconds",
+            "why": "Fewer requests, slower chat."
+          },
+          {
+            "text": "Add more API servers",
+            "why": "Pays to serve emptiness faster."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "WebSocket, SSE or long polling?",
+      "body": [
+        "**WebSocket** — one upgraded TCP connection, messages both ways with tiny framing. For chat, games, collaborative editing.  **Server-Sent Events** — a long-lived HTTP response the server keeps writing to; one direction (server → client), plain HTTP, automatic reconnect with `Last-Event-ID`. Ideal for notifications, live scores, feeds.",
+        "**Long polling** — a request the server holds open until there's data; the fallback when nothing else gets through proxies. Whatever you pick, every open connection is now **state on a specific server**."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7"
+      ],
+      "focus": [
+        "ws1",
+        "ws7"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "handshake",
+          "label": "HTTP Upgrade: websocket"
+        },
+        {
+          "from": "lb",
+          "to": "ws1",
+          "kind": "handshake",
+          "label": "101 Switching Protocols"
+        },
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "handshake"
+        },
+        {
+          "from": "lb",
+          "to": "ws7",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "~50 ms",
+        "lost": "0"
+      },
+      "code": {
+        "title": "Opening a push channel in the browser",
+        "note": "EventSource reconnects by itself; WebSocket needs your own reconnect logic (step 7).",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Minimal SSE endpoint in Express",
+              "app.get(\"/notifications/stream\", authenticate, (req, res) => {",
+              "  res.set({",
+              "    \"Content-Type\": \"text/event-stream\",",
+              "    \"Cache-Control\": \"no-cache\",",
+              "    Connection: \"keep-alive\",",
+              "  });",
+              "  res.flushHeaders();",
+              "",
+              "  const send = (evt) => res.write(`id: ${evt.seq}\\nevent: ${evt.type}\\ndata: ${JSON.stringify(evt.data)}\\n\\n`);",
+              "  const unsubscribe = notifications.subscribe(req.user.id, send);",
+              "",
+              "  const ping = setInterval(() => res.write(\": ping\\n\\n\"), 25_000);   // comment line keeps proxies from timing out",
+              "  req.on(\"close\", () => { clearInterval(ping); unsubscribe(); });",
+              "});"
+            ]
+          },
+          {
+            "lang": "browser",
+            "lines": [
+              "// WebSocket: bidirectional",
+              "const ws = new WebSocket(\"wss://chat.example.com/ws?token=\" + accessToken);",
+              "ws.onopen = () => ws.send(JSON.stringify({ type: \"join\", room: \"team-42\" }));",
+              "ws.onmessage = (e) => render(JSON.parse(e.data));",
+              "",
+              "// Server-Sent Events: server → client only, plain HTTP, auto-reconnect built in",
+              "const events = new EventSource(\"/notifications/stream\", { withCredentials: true });",
+              "events.addEventListener(\"order-update\", (e) => showToast(JSON.parse(e.data)));",
+              "// On reconnect the browser sends Last-Event-ID so the server can resume"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Asha is on server 1, Ben is on server 7",
+      "body": [
+        "There are 40 WebSocket servers. Asha's connection landed on server 1; Ben's on server 7. Asha sends Ben a message — server 1 receives it but **has no connection to Ben**.",
+        "Server 1 only knows about its own 50,000 sockets. The message goes nowhere."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7"
+      ],
+      "warn": [
+        "ws1"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "request",
+          "label": "“hi Ben”"
+        },
+        {
+          "from": "lb",
+          "to": "ws1",
+          "kind": "request"
+        },
+        {
+          "from": "ws1",
+          "to": "lb",
+          "kind": "miss",
+          "label": "Ben isn't here"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ws1",
+          "text": "no route to Ben",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "∞",
+        "lost": "1"
+      },
+      "quiz": {
+        "question": "How does server 1 get the message to server 7?",
+        "options": [
+          {
+            "text": "Publish it to a shared pub/sub channel; every server subscribes and delivers to its own local sockets",
+            "correct": true,
+            "why": "Yes — a backplane. Servers don't need to know about each other."
+          },
+          {
+            "text": "Make Asha and Ben always connect to the same server",
+            "why": "Impossible in general — everyone talks to everyone."
+          },
+          {
+            "text": "Server 1 opens a connection to all 39 other servers",
+            "why": "A full mesh of servers — grows as N², and must change on every scale event."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A pub/sub backplane",
+      "body": [
+        "Every WebSocket server subscribes to a shared **pub/sub** system (Redis Pub/Sub, NATS, Kafka). Server 1 publishes `{to: ben, …}` to channel `user:ben`; the server that holds Ben's socket is subscribed to it and delivers locally.",
+        "Rooms work the same way: publish to `room:team-42`, and each server forwards to its local members. Socket.IO's Redis adapter does exactly this."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "focus": [
+        "bus"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "request",
+          "label": "“hi Ben”"
+        },
+        {
+          "from": "lb",
+          "to": "ws1",
+          "kind": "request"
+        },
+        {
+          "from": "ws1",
+          "to": "bus",
+          "kind": "request",
+          "label": "PUBLISH user:ben"
+        },
+        {
+          "from": "ws7",
+          "to": "bus",
+          "kind": "response",
+          "label": "subscribed → deliver"
+        },
+        {
+          "from": "lb",
+          "to": "ben",
+          "kind": "response",
+          "label": "“hi Ben”"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bus",
+          "text": "fan-out across servers",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "~40 ms",
+        "lost": "0"
+      },
+      "code": {
+        "title": "Cross-server delivery",
+        "note": "Redis Pub/Sub is fire-and-forget: a server that's briefly disconnected misses messages (fixed in step 8).",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Socket.IO: the Redis adapter turns io.to(room).emit() into a cluster-wide broadcast",
+              "import { Server } from \"socket.io\";",
+              "import { createAdapter } from \"@socket.io/redis-adapter\";",
+              "import { createClient } from \"redis\";",
+              "",
+              "const pub = createClient({ url: process.env.REDIS_URL });",
+              "const sub = pub.duplicate();                    // subscriber needs its own connection",
+              "await Promise.all([pub.connect(), sub.connect()]);",
+              "",
+              "const io = new Server(httpServer, { adapter: createAdapter(pub, sub) });",
+              "",
+              "io.use(authenticateSocket);                     // verify the token during the handshake",
+              "io.on(\"connection\", (socket) => {",
+              "  socket.join(`user:${socket.data.userId}`);    // personal room for direct messages",
+              "",
+              "  socket.on(\"dm\", async ({ to, text }) => {",
+              "    const msg = await messages.save({ from: socket.data.userId, to, text });   // persist first",
+              "    io.to(`user:${to}`).emit(\"dm\", msg);           // reaches Ben on whichever server he is",
+              "  });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring: STOMP over WebSocket with an external broker relay (RabbitMQ / ActiveMQ)",
+              "@Configuration",
+              "@EnableWebSocketMessageBroker",
+              "public class WsConfig implements WebSocketMessageBrokerConfigurer {",
+              "    @Override",
+              "    public void configureMessageBroker(MessageBrokerRegistry registry) {",
+              "        // The broker, not each app instance, routes /topic and /queue messages,",
+              "        // so any instance can deliver to a user connected to any other instance.",
+              "        registry.enableStompBrokerRelay(\"/topic\", \"/queue\")",
+              "                .setRelayHost(\"rabbitmq\").setRelayPort(61613);",
+              "        registry.setApplicationDestinationPrefixes(\"/app\");",
+              "        registry.setUserDestinationPrefix(\"/user\");",
+              "    }",
+              "    @Override",
+              "    public void registerStompEndpoints(StompEndpointRegistry registry) {",
+              "        registry.addEndpoint(\"/ws\").setAllowedOrigins(\"https://chat.example.com\");",
+              "    }",
+              "}",
+              "// Elsewhere: messagingTemplate.convertAndSendToUser(\"ben\", \"/queue/dm\", message);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Deploy day: 200,000 reconnects in one second",
+      "body": [
+        "Connections silently die after 60 s of quiet because the load balancer's **idle timeout** closes them — clients think they're connected but receive nothing.",
+        "Then a deploy restarts 4 servers at once. **200,000 clients** reconnect in the same second; the auth service and the remaining servers are flattened, and the reconnect wave repeats."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7"
+      ],
+      "warn": [
+        "lb",
+        "ws7"
+      ],
+      "flows": [
+        {
+          "from": "lb",
+          "to": "asha",
+          "kind": "miss",
+          "label": "idle timeout → dead socket"
+        },
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "request",
+          "label": "reconnect"
+        },
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "request",
+          "label": "reconnect"
+        },
+        {
+          "from": "lb",
+          "to": "ws7",
+          "kind": "miss",
+          "label": "200k handshakes/s"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ws7",
+          "text": "reconnect storm",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M → 1.8 M",
+        "latency": "timeouts",
+        "lost": "many"
+      },
+      "quiz": {
+        "question": "Which two changes help most?",
+        "options": [
+          {
+            "text": "Heartbeats to keep connections alive and detect dead ones, plus reconnects with randomised exponential backoff",
+            "correct": true,
+            "why": "Yes — and drain servers gradually on deploy instead of dropping everyone at once."
+          },
+          {
+            "text": "Make the idle timeout infinite",
+            "why": "Dead connections then linger forever and leak memory."
+          },
+          {
+            "text": "Reconnect immediately, always",
+            "why": "That's what creates the storm."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Heartbeats, jittered reconnects, gradual drains",
+      "body": [
+        "**Heartbeats**: the server pings every ~25 s (below any proxy's idle timeout) and closes sockets that miss two pongs.  **Clients** reconnect with exponential backoff **plus random jitter**, so a mass disconnect turns into a gentle ramp.",
+        "**Deploys**: drain one server at a time — stop accepting new connections and close existing ones gradually over a few minutes. Tune the OS for many sockets (file-descriptor limits) and give the LB a long idle timeout for upgraded connections."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "flows": [
+        {
+          "from": "ws1",
+          "to": "lb",
+          "kind": "handshake",
+          "label": "ping / pong every 25 s"
+        },
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "request",
+          "label": "reconnect after 1.7 s (jitter)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ws7",
+          "text": "smooth ramp",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "~40 ms",
+        "lost": "few"
+      },
+      "code": {
+        "title": "Reconnect with jitter; upgrade-aware proxy",
+        "note": "Cap the backoff (e.g. 30 s) and reset it after a connection stays healthy for a while.",
+        "snippets": [
+          {
+            "lang": "browser",
+            "lines": [
+              "export function connect(url, onMessage) {",
+              "  let attempt = 0;",
+              "  let ws;",
+              "",
+              "  const open = () => {",
+              "    ws = new WebSocket(url);",
+              "    ws.onopen = () => { attempt = 0; };",
+              "    ws.onmessage = (e) => onMessage(JSON.parse(e.data));",
+              "    ws.onclose = () => {",
+              "      // Exponential backoff with full jitter: 0–1 s, 0–2 s, 0–4 s … capped at 30 s",
+              "      const cap = Math.min(30_000, 1000 * 2 ** attempt++);",
+              "      setTimeout(open, Math.random() * cap);",
+              "    };",
+              "  };",
+              "  open();",
+              "  return () => ws.close();",
+              "}"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "map $http_upgrade $connection_upgrade {",
+              "  default upgrade;",
+              "  ''      close;",
+              "}",
+              "",
+              "server {",
+              "  location /ws {",
+              "    proxy_pass http://ws_servers;",
+              "    proxy_http_version 1.1;                         # required for the Upgrade handshake",
+              "    proxy_set_header Upgrade $http_upgrade;",
+              "    proxy_set_header Connection $connection_upgrade;",
+              "    proxy_read_timeout 3600s;                       # don't cut idle-but-alive sockets at 60 s",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The tunnel ate three messages",
+      "body": [
+        "Ben's train goes through a tunnel for 20 seconds. While he's disconnected, three messages are published to `user:ben` — but **nobody is subscribed** for him, so pub/sub drops them.",
+        "He reconnects to a different server and sees nothing until he refreshes the page."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "warn": [
+        "ben"
+      ],
+      "flows": [
+        {
+          "from": "ws1",
+          "to": "bus",
+          "kind": "request",
+          "label": "3 messages for Ben"
+        },
+        {
+          "from": "bus",
+          "to": "ws7",
+          "kind": "miss",
+          "label": "no subscriber → dropped"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ben",
+          "text": "3 messages missing",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "—",
+        "lost": "3"
+      },
+      "quiz": {
+        "question": "How does Ben catch up after reconnecting?",
+        "options": [
+          {
+            "text": "Messages are stored with a per-conversation sequence number; on reconnect the client sends its last seen number and receives what it missed",
+            "correct": true,
+            "why": "Yes — the live socket is a fast path; durable storage plus resume is the guarantee."
+          },
+          {
+            "text": "Make pub/sub retry",
+            "why": "Plain pub/sub has nowhere to keep messages for absent subscribers."
+          },
+          {
+            "text": "Keep the socket open through the tunnel",
+            "why": "The network decides that, not you."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Persist first, push second, resume on reconnect",
+      "body": [
+        "Every message is **saved first** (database or a durable stream like Redis Streams / Kafka) with an increasing **sequence number** per conversation, then pushed live.",
+        "The client tracks the last sequence it rendered. On reconnect it sends `resume from 1041`; the server replays 1042–1044 from storage, then continues live. Gaps in sequence numbers are visible too, so the client can ask for anything it skipped. **Acks** from the client drive “delivered” and “read” ticks."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "focus": [
+        "ben"
+      ],
+      "flows": [
+        {
+          "from": "ben",
+          "to": "lb",
+          "kind": "request",
+          "label": "resume from seq 1041"
+        },
+        {
+          "from": "lb",
+          "to": "ws7",
+          "kind": "request"
+        },
+        {
+          "from": "ws7",
+          "to": "lb",
+          "kind": "response",
+          "label": "replay 1042–1044"
+        },
+        {
+          "from": "lb",
+          "to": "ben",
+          "kind": "response",
+          "label": "caught up ✓"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ben",
+          "text": "0 missing",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "~40 ms",
+        "lost": "0"
+      },
+      "code": {
+        "title": "Resume from the last sequence number",
+        "note": "Deduplicate on the client by sequence number — replay and live delivery can overlap.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "io.on(\"connection\", async (socket) => {",
+              "  const userId = socket.data.userId;",
+              "  socket.join(`user:${userId}`);",
+              "",
+              "  // Client tells us the last sequence it has for each conversation it shows",
+              "  socket.on(\"resume\", async (cursors) => {           // e.g. { \"conv-9\": 1041 }",
+              "    for (const [convId, lastSeq] of Object.entries(cursors)) {",
+              "      if (!(await conversations.isMember(convId, userId))) continue;   // authorise every read",
+              "      const missed = await db.manyOrNone(",
+              "        \"SELECT * FROM messages WHERE conv_id = $1 AND seq > $2 ORDER BY seq LIMIT 500\",",
+              "        [convId, lastSeq]",
+              "      );",
+              "      socket.emit(\"backfill\", { convId, messages: missed });",
+              "    }",
+              "  });",
+              "",
+              "  socket.on(\"ack\", ({ convId, seq }) => receipts.markDelivered(convId, userId, seq));",
+              "});",
+              "",
+              "// Sending: persist with the next sequence number, then fan out",
+              "async function send(convId, from, text) {",
+              "  const msg = await db.one(",
+              "    `INSERT INTO messages (conv_id, seq, sender, body)",
+              "     VALUES ($1, (SELECT coalesce(max(seq), 0) + 1 FROM messages WHERE conv_id = $1), $2, $3)",
+              "     RETURNING *`, [convId, from, text]);        // (a per-conversation counter row avoids max())",
+              "  io.to(`conv:${convId}`).emit(\"message\", msg);",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Presence and capacity",
+      "body": [
+        "**Presence** (*online now*): each connection refreshes a Redis key with a short TTL (`presence:ben` = 60 s) on heartbeat; no refresh → offline. Don't broadcast every change to everyone — send it only to people who have that user on screen.",
+        "**Capacity**: a tuned server holds ~50–100k mostly idle connections; 2 M users ≈ 30–40 servers plus headroom for a lost zone. Big rooms (a 500k-viewer live stream) need batching or a separate fan-out tier. Managed services (API Gateway WebSockets, Ably, Pusher) can take the connection layer off your hands."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "focus": [
+        "bus"
+      ],
+      "nodeSub": {
+        "bus": "presence:ben (TTL 60 s)"
+      },
+      "metrics": {
+        "conns": "2 M / 40 servers",
+        "latency": "~40 ms",
+        "lost": "0"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Replace polling with **push**: WebSockets for two-way, **SSE** for server-to-client.  Connections are state on one server, so route messages through a **pub/sub backplane**.  **Heartbeats** beat proxy timeouts and detect dead sockets; clients reconnect with **jittered backoff**; deploys **drain gradually**.",
+        "Persist messages first with **per-conversation sequence numbers**, resume from the last seen on reconnect, and ack for delivery receipts.  Track presence with TTL keys and plan connections per server."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "ws1",
+          "kind": "request"
+        },
+        {
+          "from": "ws1",
+          "to": "bus",
+          "kind": "request"
+        },
+        {
+          "from": "ws7",
+          "to": "bus",
+          "kind": "response"
+        },
+        {
+          "from": "lb",
+          "to": "ben",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "conns": "2 M",
+        "latency": "~40 ms",
+        "lost": "0"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Scale a chat backend to millions of connections”",
+      "body": [
+        "Cover transport, routing between servers, connection lifecycle, and delivery guarantees."
+      ],
+      "show": [
+        "asha",
+        "ben",
+        "lb",
+        "ws1",
+        "ws7",
+        "bus"
+      ],
+      "flows": [
+        {
+          "from": "asha",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "ws1",
+          "to": "bus",
+          "kind": "request"
+        },
+        {
+          "from": "ws7",
+          "to": "bus",
+          "kind": "response"
+        },
+        {
+          "from": "lb",
+          "to": "ben",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "I'd use WebSockets for chat — two-way, low overhead — behind a load balancer that supports long-lived upgraded connections; SSE would do for one-way notifications. Each server holds tens of thousands of connections, so for two million users I'd plan around 30–40 servers plus headroom.",
+        "Since a sender and receiver are usually on different servers, servers share a pub/sub backplane — Redis, NATS or Kafka: publish to the recipient's user or room channel, and the server holding that socket delivers it.",
+        "For the connection lifecycle: heartbeats every ~25 seconds to beat proxy idle timeouts and detect dead sockets, client reconnects with exponential backoff and jitter to avoid storms, and gradual draining during deploys.",
+        "For reliability, messages are persisted first with a per-conversation sequence number; on reconnect the client sends its last sequence and gets the gap replayed, then continues live, with acks for delivered and read receipts. Presence uses short-TTL keys refreshed by heartbeats."
+      ]
+    }
+  ]
+}

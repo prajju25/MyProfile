@@ -1,0 +1,869 @@
+{
+  "id": "c4",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "The C4 Model",
+  "subtitle": "One 60-box whiteboard mixes users, pods and classes, so the CTO is lost and new engineers are too. Draw the system at four zoom levels — context, containers, components, code — each for a different audience, and keep the diagrams in code so they stay true.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Level 1: system context",
+      "step": 2
+    },
+    {
+      "text": "Level 2: containers",
+      "step": 3
+    },
+    {
+      "text": "Level 3: components (and level 4)",
+      "step": 4
+    },
+    {
+      "text": "Deployment and dynamic views",
+      "step": 5
+    },
+    {
+      "text": "Diagrams as code",
+      "step": 7
+    },
+    {
+      "text": "Notation that reads on its own",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "level",
+      "label": "Zoom level"
+    },
+    {
+      "id": "audience",
+      "label": "Audience"
+    },
+    {
+      "id": "boxes",
+      "label": "Boxes on diagram"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "customer",
+      "label": "Customer",
+      "sub": "person",
+      "icon": "user",
+      "x": 110,
+      "y": 150,
+      "tone": "cyan"
+    },
+    {
+      "id": "merchant",
+      "label": "Merchant",
+      "sub": "person",
+      "icon": "user",
+      "x": 110,
+      "y": 410,
+      "tone": "cyan"
+    },
+    {
+      "id": "system",
+      "label": "Payment Platform",
+      "sub": "software system",
+      "icon": "grid",
+      "x": 330,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "dash",
+      "label": "Merchant dashboard",
+      "sub": "React SPA",
+      "icon": "laptop",
+      "x": 330,
+      "y": 460,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "Payment API",
+      "sub": "Node.js",
+      "icon": "server",
+      "x": 540,
+      "y": 140,
+      "tone": "violet"
+    },
+    {
+      "id": "db",
+      "label": "Transactions DB",
+      "sub": "PostgreSQL",
+      "icon": "database",
+      "x": 580,
+      "y": 400,
+      "tone": "amber"
+    },
+    {
+      "id": "bank",
+      "label": "Bank & UPI rails",
+      "sub": "external system",
+      "icon": "globe",
+      "x": 830,
+      "y": 150,
+      "tone": "pink"
+    },
+    {
+      "id": "email",
+      "label": "Email provider",
+      "sub": "external system",
+      "icon": "mail",
+      "x": 830,
+      "y": 410,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "customer",
+      "to": "system"
+    },
+    {
+      "from": "merchant",
+      "to": "system"
+    },
+    {
+      "from": "system",
+      "to": "bank"
+    },
+    {
+      "from": "system",
+      "to": "email"
+    },
+    {
+      "from": "customer",
+      "to": "api"
+    },
+    {
+      "from": "merchant",
+      "to": "dash"
+    },
+    {
+      "from": "dash",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "db"
+    },
+    {
+      "from": "api",
+      "to": "bank"
+    },
+    {
+      "from": "api",
+      "to": "email"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The diagram nobody can read",
+      "body": [
+        "The architecture wiki has one diagram: 60 boxes mixing users, Kubernetes pods, Kafka topics, Java classes and AWS icons, with unlabelled arrows in three colours and no key.",
+        "The CTO wants to know which external parties we depend on; a new engineer wants to know where refunds are handled. Neither can find the answer — and half the boxes were renamed last year."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "system",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "warn": [
+        "system",
+        "api",
+        "dash",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "customer",
+          "to": "api",
+          "kind": "request",
+          "label": "?"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "?"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "?"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "system",
+          "text": "60 boxes, no key",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "all at once",
+        "audience": "nobody",
+        "boxes": "60"
+      },
+      "quiz": {
+        "question": "What would make the architecture understandable to both audiences?",
+        "options": [
+          {
+            "text": "A small set of diagrams at different zoom levels — the system in its world, then its deployable parts, then inside one part — each with a clear audience",
+            "correct": true,
+            "why": "Yes — that's the C4 model: context, containers, components, code."
+          },
+          {
+            "text": "One even more detailed diagram",
+            "why": "More boxes, same confusion."
+          },
+          {
+            "text": "A UML class diagram of the whole codebase",
+            "why": "The right answer for almost no question at this level."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Level 1: system context",
+      "body": [
+        "The **system context** diagram shows *your system as one box*, the **people** who use it and the **external systems** it depends on. No technology, no internals.",
+        "It answers the questions executives, product managers, security reviewers and new joiners ask first: *who uses this, and what does it talk to?* It's the diagram to put at the top of every design document."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "system",
+        "bank",
+        "email"
+      ],
+      "focus": [
+        "system"
+      ],
+      "flows": [
+        {
+          "from": "customer",
+          "to": "system",
+          "kind": "request",
+          "label": "pays using"
+        },
+        {
+          "from": "merchant",
+          "to": "system",
+          "kind": "request",
+          "label": "manages payments in"
+        },
+        {
+          "from": "system",
+          "to": "bank",
+          "kind": "request",
+          "label": "moves money via"
+        },
+        {
+          "from": "system",
+          "to": "email",
+          "kind": "request",
+          "label": "sends receipts via"
+        }
+      ],
+      "metrics": {
+        "level": "1 · Context",
+        "audience": "everyone",
+        "boxes": "5"
+      },
+      "code": {
+        "title": "One model in Structurizr DSL",
+        "note": "Write the model once; every level's diagram is a *view* generated from it.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "label": "Structurizr DSL",
+            "lines": [
+              "workspace \"Payments\" \"Online payments for merchants\" {",
+              "",
+              "    model {",
+              "        customer = person \"Customer\" \"Pays merchants online\"",
+              "        merchant = person \"Merchant\" \"Sells online and receives settlements\"",
+              "",
+              "        payments = softwareSystem \"Payment Platform\" \"Accepts payments, refunds and settlements\"",
+              "",
+              "        bank  = softwareSystem \"Bank & UPI rails\" \"Debits and credits accounts\" \"External\"",
+              "        email = softwareSystem \"Email provider\" \"Delivers receipts and alerts\" \"External\"",
+              "",
+              "        customer -> payments \"Pays using\"",
+              "        merchant -> payments \"Manages payments and refunds in\"",
+              "        payments -> bank \"Moves money via\"",
+              "        payments -> email \"Sends receipts via\"",
+              "    }",
+              "",
+              "    views {",
+              "        systemContext payments \"L1-Context\" {",
+              "            include *",
+              "            autoLayout lr",
+              "        }",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Level 2: containers",
+      "body": [
+        "Zoom into the system: a **container** is something that runs or stores data on its own — a web app, an API, a database, a queue, a mobile app. (Not a Docker container, though it often is one.)",
+        "Label each with its **technology** and **responsibility**, and each arrow with intent and protocol. This is the diagram for architects, engineers and ops: what's deployed, what talks to what, where data lives."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "focus": [
+        "api",
+        "dash",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "customer",
+          "to": "api",
+          "kind": "request",
+          "label": "pays · HTTPS/JSON"
+        },
+        {
+          "from": "merchant",
+          "to": "dash",
+          "kind": "request",
+          "label": "uses"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "HTTPS/JSON"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "SQL/TLS"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "ISO 8583 / UPI APIs"
+        },
+        {
+          "from": "api",
+          "to": "email",
+          "kind": "request",
+          "label": "HTTPS"
+        }
+      ],
+      "metrics": {
+        "level": "2 · Containers",
+        "audience": "architects, engineers, ops",
+        "boxes": "7"
+      },
+      "code": {
+        "title": "Containers inside the system",
+        "note": "Relationships defined between containers are implied upward, so the level-1 view stays consistent automatically.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "label": "Structurizr DSL",
+            "lines": [
+              "        payments = softwareSystem \"Payment Platform\" {",
+              "            dashboard = container \"Merchant dashboard\" \"Payments, refunds and payouts for merchants\" \"React SPA\"",
+              "            api = container \"Payment API\" \"Creates, captures and refunds payments\" \"Node.js, Express\"",
+              "            db  = container \"Transactions DB\" \"Payments, ledger entries, merchants\" \"PostgreSQL 16\" \"Database\"",
+              "        }",
+              "",
+              "        customer  -> api \"Pays using\" \"HTTPS/JSON\"",
+              "        merchant  -> dashboard \"Uses\"",
+              "        dashboard -> api \"Calls\" \"HTTPS/JSON\"",
+              "        api -> db \"Reads and writes\" \"SQL over TLS\"",
+              "        api -> bank \"Authorises and settles via\" \"Bank / UPI APIs\"",
+              "        api -> email \"Sends receipts via\" \"HTTPS\"",
+              "",
+              "    # in views { … }",
+              "        container payments \"L2-Containers\" {",
+              "            include *",
+              "            autoLayout lr",
+              "        }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Level 3: components (and level 4)",
+      "body": [
+        "Zoom into one container: **components** are its major building blocks behind interfaces — *Payments controller*, *Refund service*, *Ledger repository*, *Bank gateway*. It's for the team working on that container; draw it only where it helps, such as for complex or frequently onboarded containers.",
+        "**Level 4 — code** (classes, tables) is rarely drawn by hand; generate it from the code or IDE when needed. Most teams maintain levels 1 and 2 and selected level-3 views."
+      ],
+      "show": [
+        "api",
+        "db",
+        "bank"
+      ],
+      "focus": [
+        "api"
+      ],
+      "nodeSub": {
+        "api": "controller → refund service → ledger repo · bank gateway"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "Ledger repository"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "Bank gateway"
+        }
+      ],
+      "metrics": {
+        "level": "3 · Components",
+        "audience": "the owning team",
+        "boxes": "6"
+      },
+      "code": {
+        "title": "Components inside the API",
+        "note": "Name components after responsibilities, matching the code's modules, so the diagram and the codebase agree.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "label": "Structurizr DSL",
+            "lines": [
+              "            api = container \"Payment API\" \"Creates, captures and refunds payments\" \"Node.js, Express\" {",
+              "                paymentsController = component \"Payments controller\" \"REST endpoints for payments and refunds\" \"Express router\"",
+              "                refundService      = component \"Refund service\" \"Refund rules, limits and state machine\" \"TypeScript\"",
+              "                ledgerRepository   = component \"Ledger repository\" \"Double-entry ledger persistence\" \"pg\"",
+              "                bankGateway        = component \"Bank gateway\" \"Adapter for bank and UPI APIs\" \"TypeScript\"",
+              "",
+              "                paymentsController -> refundService \"Delegates refunds to\"",
+              "                refundService -> ledgerRepository \"Records entries with\"",
+              "                refundService -> bankGateway \"Initiates refunds through\"",
+              "            }",
+              "            ledgerRepository -> db \"Reads and writes\" \"SQL\"",
+              "            bankGateway -> bank \"Calls\" \"HTTPS\"",
+              "",
+              "    # in views { … }",
+              "        component api \"L3-PaymentAPI\" {",
+              "            include *",
+              "            autoLayout lr",
+              "        }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Supporting views: deployment and dynamic",
+      "body": [
+        "The four levels describe *structure*. Two supplementary views add the rest: a **deployment diagram** maps containers onto infrastructure — regions, clusters, managed databases, replica counts — for ops and security reviews.",
+        "A **dynamic diagram** shows one scenario as numbered interactions (*1. Customer pays → 2. API authorises with bank → 3. API writes ledger*), like a lightweight sequence diagram. Use it for the flows people ask about most."
+      ],
+      "show": [
+        "customer",
+        "api",
+        "db",
+        "bank"
+      ],
+      "focus": [
+        "api",
+        "db"
+      ],
+      "nodeSub": {
+        "api": "EKS · 3 pods · ap-south-1",
+        "db": "RDS Multi-AZ"
+      },
+      "flows": [
+        {
+          "from": "customer",
+          "to": "api",
+          "kind": "request",
+          "label": "1. pay"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request",
+          "label": "2. authorise"
+        },
+        {
+          "from": "bank",
+          "to": "api",
+          "kind": "response",
+          "label": "3. approved"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "4. write ledger"
+        }
+      ],
+      "metrics": {
+        "level": "Deployment + dynamic",
+        "audience": "ops, security, reviewers",
+        "boxes": "4–8"
+      },
+      "code": {
+        "title": "Deployment and dynamic views",
+        "note": "Deployment views reuse the same containers, so renaming a container updates every diagram.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "label": "Structurizr DSL",
+            "lines": [
+              "        production = deploymentEnvironment \"Production\" {",
+              "            deploymentNode \"AWS\" \"\" \"Amazon Web Services\" {",
+              "                deploymentNode \"ap-south-1\" {",
+              "                    deploymentNode \"EKS cluster\" \"\" \"Kubernetes 1.30\" {",
+              "                        deploymentNode \"payments namespace\" \"\" \"Deployment\" \"\" 3 {",
+              "                            containerInstance api",
+              "                        }",
+              "                    }",
+              "                    deploymentNode \"RDS\" \"\" \"PostgreSQL 16, Multi-AZ\" {",
+              "                        containerInstance db",
+              "                    }",
+              "                }",
+              "            }",
+              "        }",
+              "",
+              "    # in views { … }",
+              "        deployment payments production \"Deploy-Prod\" {",
+              "            include *",
+              "            autoLayout lr",
+              "        }",
+              "        dynamic payments \"Flow-Pay\" \"Customer pays a merchant\" {",
+              "            customer -> api \"1. Submits payment\"",
+              "            api -> bank \"2. Requests authorisation\"",
+              "            api -> db \"3. Writes ledger entries\"",
+              "            api -> email \"4. Sends receipt\"",
+              "            autoLayout lr",
+              "        }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Diagrams that rot",
+      "body": [
+        "The new diagrams are clear — and six months later they're wrong. They were drawn in a desktop tool and pasted into the wiki as PNGs. The email provider was replaced and a queue was added; nobody updated the picture because only one person had the source file.",
+        "Reviewers now trust the code over the docs, and onboarding starts with *“ignore the diagram, it's out of date.”*"
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "warn": [
+        "email"
+      ],
+      "nodeSub": {
+        "email": "replaced 4 months ago"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "email",
+          "kind": "miss",
+          "label": "diagram says provider A"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "email",
+          "text": "stale PNG",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "level": "2 · Containers",
+        "audience": "misled",
+        "boxes": "7 (wrong)"
+      },
+      "quiz": {
+        "question": "How do you keep architecture diagrams accurate?",
+        "options": [
+          {
+            "text": "Keep them as text in the repo next to the code, change them in the same pull requests, and render them automatically in CI",
+            "correct": true,
+            "why": "Yes — diagrams as code: reviewable, diffable and owned by the team that owns the system."
+          },
+          {
+            "text": "Schedule a quarterly diagram review",
+            "why": "Helps a little; the diagrams are still wrong for most of the quarter."
+          },
+          {
+            "text": "Stop drawing diagrams",
+            "why": "Then every reader rebuilds the picture from code, differently."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Diagrams as code",
+      "body": [
+        "Keep a `workspace.dsl` (Structurizr) or PlantUML/Mermaid C4 files in `docs/architecture/`. Change them in the **same PR** as the code — the reviewer sees the diagram diff with the code diff.",
+        "A CI job renders the views to images or Mermaid for the wiki and README, so published diagrams always match the main branch. Pair them with **ADRs** that record *why* the structure is as it is."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "focus": [
+        "email"
+      ],
+      "nodeSub": {
+        "email": "updated in PR #482"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "email",
+          "kind": "hit",
+          "label": "diagram matches code"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "email",
+          "text": "rendered from main",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "level": "all views",
+        "audience": "everyone, current",
+        "boxes": "generated"
+      },
+      "code": {
+        "title": "Edit locally, render in CI",
+        "note": "Structurizr Lite shows live views while you edit the DSL; the CLI exports PlantUML, Mermaid and more.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# .github/workflows/architecture-diagrams.yml",
+              "name: architecture-diagrams",
+              "on:",
+              "  pull_request:",
+              "    paths: [\"docs/architecture/**\"]",
+              "  push:",
+              "    branches: [main]",
+              "    paths: [\"docs/architecture/**\"]",
+              "jobs:",
+              "  render:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - name: Validate and export C4 views",
+              "        run: |",
+              "          docker run --rm -v \"$PWD:/work\" structurizr/cli validate -workspace /work/docs/architecture/workspace.dsl",
+              "          docker run --rm -v \"$PWD:/work\" structurizr/cli export \\",
+              "            -workspace /work/docs/architecture/workspace.dsl -format mermaid \\",
+              "            -output /work/docs/architecture/generated",
+              "      - uses: actions/upload-artifact@v4",
+              "        with: { name: c4-views, path: docs/architecture/generated }"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Preview locally — open http://localhost:8080",
+              "docker run -it --rm -p 8080:8080 \\",
+              "  -v \"$PWD/docs/architecture:/usr/local/structurizr\" structurizr/lite",
+              "",
+              "# Export every view to Mermaid (or plantuml, dot, …)",
+              "docker run --rm -v \"$PWD:/work\" structurizr/cli export \\",
+              "  -workspace /work/docs/architecture/workspace.dsl \\",
+              "  -format mermaid -output /work/docs/architecture/generated"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Notation that reads on its own",
+      "body": [
+        "C4 is notation-independent, but a few rules make any diagram self-explanatory: a **title** and **key/legend**; every box shows *name*, *type* (person, system, container…), *technology* and a one-line *responsibility*; every arrow is **one-directional** and labelled with **intent and protocol** (*“Sends receipts via · HTTPS”*).",
+        "Avoid unexplained acronyms, colours or icons that carry meaning without a key, and diagrams over ~20 boxes — split them. Show the boundary of your system, and mark external systems differently."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "focus": [
+        "api"
+      ],
+      "nodeSub": {
+        "api": "Container · Node.js · creates and refunds payments"
+      },
+      "flows": [
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request",
+          "label": "calls · HTTPS/JSON"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "reads and writes · SQL/TLS"
+        }
+      ],
+      "metrics": {
+        "level": "any",
+        "audience": "self-explanatory",
+        "boxes": "≤ 20 per view"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**C4** = four zoom levels for four audiences: **Context** (system, people, external systems — everyone), **Containers** (deployable apps and data stores with technology — engineers and ops), **Components** (inside one container — its team), **Code** (rarely drawn by hand).",
+        "Add **deployment** and **dynamic** views where useful.  Keep one model as **diagrams as code** in the repo, update it in the same PRs, render it in CI, and give every diagram a title, a key, labelled boxes and labelled one-way arrows."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "dash",
+        "api",
+        "db",
+        "bank",
+        "email"
+      ],
+      "flows": [
+        {
+          "from": "customer",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "merchant",
+          "to": "dash",
+          "kind": "request"
+        },
+        {
+          "from": "dash",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "email",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "level": "1 → 4",
+        "audience": "matched",
+        "boxes": "few per view"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you document and communicate an architecture?”",
+      "body": [
+        "Show that you choose the level for the audience, and that your docs stay accurate."
+      ],
+      "show": [
+        "customer",
+        "merchant",
+        "system",
+        "bank",
+        "email"
+      ],
+      "flows": [
+        {
+          "from": "customer",
+          "to": "system",
+          "kind": "request"
+        },
+        {
+          "from": "merchant",
+          "to": "system",
+          "kind": "request"
+        },
+        {
+          "from": "system",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "system",
+          "to": "email",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I use the C4 model because it gives each audience the right zoom level. A system context diagram shows our system as one box with its users and external dependencies — that's what executives, product and security want. A container diagram shows the deployable pieces — web apps, APIs, databases, queues — with technologies and protocols, for engineers and ops. I draw component diagrams only for complex containers, and I almost never hand-draw code-level diagrams.",
+        "I add a deployment view for infrastructure and security reviews, and dynamic views for the two or three flows people ask about most, like how a payment is processed.",
+        "To keep them accurate, the diagrams live as code — Structurizr DSL or PlantUML — next to the source, change in the same pull requests, and CI renders them for the wiki. Every diagram has a title, a key, and labelled, one-directional arrows with intent and protocol.",
+        "Diagrams show what the structure is; I pair them with ADRs that explain why we chose it."
+      ]
+    }
+  ]
+}

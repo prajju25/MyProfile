@@ -1,0 +1,724 @@
+{
+  "id": "rate-limiting",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Scalability & Reliability",
+  "title": "Rate Limiting: 5 Algorithms",
+  "subtitle": "A credential-stuffing botnet and one partner's runaway batch job hit the login API in the same hour. Limit them fairly — across many servers — without blocking real users.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What to key on, and how to answer (429 + headers)",
+      "step": 2
+    },
+    {
+      "text": "Fixed window and its boundary burst",
+      "step": 3
+    },
+    {
+      "text": "Sliding log and sliding counter",
+      "step": 5
+    },
+    {
+      "text": "Token bucket: bursts with a steady average",
+      "step": 6
+    },
+    {
+      "text": "Leaky bucket for smoothing outbound calls",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "allowed",
+      "label": "Allowed"
+    },
+    {
+      "id": "blocked",
+      "label": "Blocked"
+    },
+    {
+      "id": "algo",
+      "label": "Algorithm"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "Real users",
+      "icon": "laptop",
+      "x": 110,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "bot",
+      "label": "Credential stuffer",
+      "sub": "2,000 IPs",
+      "icon": "user",
+      "x": 110,
+      "y": 450,
+      "tone": "pink"
+    },
+    {
+      "id": "gw",
+      "label": "API gateway",
+      "sub": "rate limiter",
+      "icon": "shield",
+      "x": 400,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "sub": "shared counters",
+      "icon": "bolt",
+      "x": 580,
+      "y": 460,
+      "tone": "amber"
+    },
+    {
+      "id": "api",
+      "label": "Auth service",
+      "icon": "server",
+      "x": 800,
+      "y": 240,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "gw"
+    },
+    {
+      "from": "bot",
+      "to": "gw"
+    },
+    {
+      "from": "gw",
+      "to": "api"
+    },
+    {
+      "from": "gw",
+      "to": "redis"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "50,000 login attempts a minute",
+      "body": [
+        "Attackers replay leaked email/password pairs against `POST /login` — **50,000 attempts a minute** from 2,000 rotating IPs. Separately, a partner's buggy sync job calls the orders API in a tight loop.",
+        "The auth service's CPU (password hashing is deliberately slow) hits 100%, and real users can't log in."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "api"
+      ],
+      "warn": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request",
+          "label": "50k/min"
+        },
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "miss",
+          "label": "all forwarded"
+        },
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "CPU 100%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "allowed": "100%",
+        "blocked": "0",
+        "algo": "none"
+      },
+      "quiz": {
+        "question": "The API runs on 12 pods. Where should the counters live?",
+        "options": [
+          {
+            "text": "In a shared store like Redis, so all pods enforce one limit together",
+            "correct": true,
+            "why": "Yes — per-pod counters would allow 12× the limit, and uneven load balancing makes them unpredictable."
+          },
+          {
+            "text": "In each pod's memory",
+            "why": "Fast, but each pod sees only part of the traffic."
+          },
+          {
+            "text": "In the main database",
+            "why": "Correct but far too slow for a check on every request."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What to limit, and how to say no",
+      "body": [
+        "**Key** the limit on what you're protecting: per **IP** for anonymous traffic, per **user or API key** for authenticated traffic, and per **target account** for logins (10 attempts per email per hour, from any IP). Use several limits at once.",
+        "Reject with **429 Too Many Requests**, a `Retry-After` header, and `RateLimit-*` headers so well-behaved clients can slow down. Limit at the **edge/gateway** for volume and in the **app** for business rules."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "focus": [
+        "gw"
+      ],
+      "nodeSub": {
+        "gw": "per IP · per account · per key"
+      },
+      "metrics": {
+        "allowed": "—",
+        "blocked": "—",
+        "algo": "—"
+      },
+      "code": {
+        "title": "A polite 429",
+        "note": "`RateLimit-*` headers are an IETF draft adopted by many APIs; `Retry-After` is standard HTTP.",
+        "snippets": [
+          {
+            "lang": "http",
+            "lines": [
+              "HTTP/1.1 429 Too Many Requests",
+              "Content-Type: application/json",
+              "Retry-After: 37                    # seconds until the client may try again",
+              "RateLimit-Limit: 100               # requests allowed per window",
+              "RateLimit-Remaining: 0",
+              "RateLimit-Reset: 37                # seconds until the window resets",
+              "",
+              "{ \"error\": \"rate_limited\", \"message\": \"Too many requests. Try again in 37 seconds.\" }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "1. Fixed window counter",
+      "body": [
+        "Count requests per key in the current clock window — `rl:{ip}:{minute}` — with `INCR`, and set an expiry on the first hit. Over the limit → 429.",
+        "One Redis round trip and one small key per client per window: cheap and simple. Many APIs start here."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "redis": "rl:1.2.3.4:10:41 = 101"
+      },
+      "flows": [
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "redis",
+          "kind": "request",
+          "label": "INCR → 101"
+        },
+        {
+          "from": "gw",
+          "to": "bot",
+          "kind": "miss",
+          "label": "429"
+        }
+      ],
+      "metrics": {
+        "allowed": "100/min",
+        "blocked": "rest",
+        "algo": "fixed window"
+      },
+      "code": {
+        "title": "Fixed window in Redis",
+        "note": "INCR and EXPIRE in one MULTI so a crash can't leave a key without expiry.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export function fixedWindow({ limit, windowSec, keyFn }) {",
+              "  return async (req, res, next) => {",
+              "    const windowId = Math.floor(Date.now() / 1000 / windowSec);",
+              "    const key = `rl:${keyFn(req)}:${windowId}`;",
+              "",
+              "    const [[, count]] = await redis.multi()",
+              "      .incr(key)                         // atomic: concurrent requests each get a distinct count",
+              "      .expire(key, windowSec, \"NX\")      // set TTL only if none yet (Redis 7+)",
+              "      .exec();",
+              "",
+              "    res.set(\"RateLimit-Limit\", String(limit));",
+              "    res.set(\"RateLimit-Remaining\", String(Math.max(0, limit - count)));",
+              "    if (count > limit) {",
+              "      res.set(\"Retry-After\", String(windowSec - (Math.floor(Date.now() / 1000) % windowSec)));",
+              "      return res.status(429).json({ error: \"rate_limited\" });",
+              "    }",
+              "    next();",
+              "  };",
+              "}",
+              "",
+              "app.post(\"/login\", fixedWindow({ limit: 10, windowSec: 60, keyFn: (req) => `login:${req.ip}` }));"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Twice the limit at the window edge",
+      "body": [
+        "The limit is 100 per minute. A client sends **100 requests at 10:00:59** and **100 more at 10:01:00** — each batch fits its own window, so all 200 pass in **one second**.",
+        "Fixed windows only promise “≤ 100 per *calendar* minute”, not “≤ 100 in any 60 seconds”."
+      ],
+      "show": [
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "warn": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request",
+          "label": "100 @ 10:00:59"
+        },
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request",
+          "label": "100 @ 10:01:00"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "miss",
+          "label": "200 in 1 s"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "gw",
+          "text": "boundary burst ×2",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "allowed": "200 in 1 s",
+        "blocked": "0",
+        "algo": "fixed window"
+      },
+      "quiz": {
+        "question": "How do you enforce “at most 100 in any rolling 60 seconds”?",
+        "options": [
+          {
+            "text": "Look back over the last 60 seconds from *now* — a sliding window",
+            "correct": true,
+            "why": "Yes — exactly with a log of timestamps, or approximately by weighting the previous window."
+          },
+          {
+            "text": "Use smaller fixed windows",
+            "why": "Reduces the burst size but the edge effect remains."
+          },
+          {
+            "text": "Reset counters more often",
+            "why": "That's the same thing as smaller windows."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "2–3. Sliding log and sliding counter",
+      "body": [
+        "**Sliding log**: store each request's timestamp in a sorted set; drop entries older than 60 s and count what's left. Exact, but stores one entry per request — 100k entries for a client allowed 100k/hour.",
+        "**Sliding window counter**: keep just two fixed-window counts and weight the previous one by how much of it still overlaps the rolling window: `current + previous × (1 − elapsed/window)`. Two numbers per client, accurate to within a few percent — the usual production choice."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "redis": "prev 80 · curr 30 → 30 + 80×0.75 = 90"
+      },
+      "flows": [
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "redis",
+          "kind": "request",
+          "label": "weighted count = 90"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "request",
+          "label": "allowed"
+        }
+      ],
+      "metrics": {
+        "allowed": "≈ 100 per rolling min",
+        "blocked": "rest",
+        "algo": "sliding counter"
+      },
+      "code": {
+        "title": "Sliding window counter",
+        "note": "Approximate by design: it assumes the previous window's requests were evenly spread.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function slidingCounter(id, limit, windowMs) {",
+              "  const now = Date.now();",
+              "  const curr = Math.floor(now / windowMs);",
+              "  const elapsed = (now % windowMs) / windowMs;            // 0..1 through the current window",
+              "",
+              "  const [currCount, prevCount] = (await redis.mget(`sw:${id}:${curr}`, `sw:${id}:${curr - 1}`)).map(Number);",
+              "",
+              "  // Previous window counts only for the part still inside the rolling window",
+              "  const estimate = currCount + prevCount * (1 - elapsed);",
+              "  if (estimate >= limit) return { allowed: false, retryAfterMs: Math.ceil((1 - elapsed) * windowMs) };",
+              "",
+              "  await redis.multi()",
+              "    .incr(`sw:${id}:${curr}`)",
+              "    .pexpire(`sw:${id}:${curr}`, windowMs * 2)          // keep it for one more window",
+              "    .exec();",
+              "  return { allowed: true };",
+              "}",
+              "",
+              "// Sliding LOG alternative (exact, more memory): sorted set of timestamps",
+              "// ZREMRANGEBYSCORE key 0 (now - window) → ZCARD key → ZADD key now uniqueId → PEXPIRE key window"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "4. Token bucket: allow bursts, cap the average",
+      "body": [
+        "Each client has a **bucket** of up to *capacity* tokens, refilled at *rate* tokens per second. A request spends a token; an empty bucket means 429.",
+        "A mobile app that opens and fires 20 requests at once is fine (burst ≤ capacity), but its long-run average can't exceed the refill rate. It's what AWS API Gateway, Stripe and most cloud APIs use. Store just *tokens* and *last refill time*, and update both in one atomic Lua script."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "redis": "tokens 7.4 / 20 · +10/s"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request",
+          "label": "burst of 20 ✓"
+        },
+        {
+          "from": "gw",
+          "to": "redis",
+          "kind": "request",
+          "label": "EVAL token bucket"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "miss",
+          "label": "bucket empty → 429"
+        }
+      ],
+      "metrics": {
+        "allowed": "burst 20, avg 10/s",
+        "blocked": "excess",
+        "algo": "token bucket"
+      },
+      "code": {
+        "title": "Atomic token bucket",
+        "note": "Lua runs atomically inside Redis, so concurrent requests can't both spend the last token.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const TOKEN_BUCKET = `",
+              "  local key      = KEYS[1]",
+              "  local capacity = tonumber(ARGV[1])",
+              "  local rate     = tonumber(ARGV[2])          -- tokens per second",
+              "  local now      = tonumber(ARGV[3])          -- ms",
+              "  local cost     = tonumber(ARGV[4])          -- tokens this request needs",
+              "",
+              "  local state  = redis.call('HMGET', key, 'tokens', 'ts')",
+              "  local tokens = tonumber(state[1]) or capacity",
+              "  local ts     = tonumber(state[2]) or now",
+              "",
+              "  -- refill for the time that passed, never above capacity",
+              "  tokens = math.min(capacity, tokens + (now - ts) / 1000 * rate)",
+              "",
+              "  local allowed = 0",
+              "  if tokens >= cost then tokens = tokens - cost; allowed = 1 end",
+              "",
+              "  redis.call('HSET', key, 'tokens', tokens, 'ts', now)",
+              "  redis.call('PEXPIRE', key, math.ceil(capacity / rate * 1000) * 2)",
+              "  return { allowed, tostring(tokens) }",
+              "`;",
+              "",
+              "export async function takeToken(id, { capacity = 20, rate = 10, cost = 1 } = {}) {",
+              "  // Use Redis server time in production to avoid clock skew between app pods",
+              "  const [allowed, left] = await redis.eval(TOKEN_BUCKET, 1, `tb:${id}`, capacity, rate, Date.now(), cost);",
+              "  return { allowed: allowed === 1, remaining: Math.floor(Number(left)) };",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Bucket4j with a Redis-backed (Lettuce) proxy manager: distributed token buckets",
+              "BucketConfiguration config = BucketConfiguration.builder()",
+              "    .addLimit(Bandwidth.builder()",
+              "        .capacity(20)                                   // max burst",
+              "        .refillGreedy(10, Duration.ofSeconds(1))        // steady rate",
+              "        .build())",
+              "    .build();",
+              "",
+              "Bucket bucket = proxyManager.builder().build(\"tb:\" + apiKey, () -> config);",
+              "",
+              "ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);",
+              "if (!probe.isConsumed()) {",
+              "    long waitSec = TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()) + 1;",
+              "    return ResponseEntity.status(429).header(\"Retry-After\", String.valueOf(waitSec)).build();",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "5. Leaky bucket: a steady outflow",
+      "body": [
+        "Requests enter a **queue** that drains at a fixed rate; when the queue is full, new ones are dropped. Output is perfectly smooth — no bursts at all.",
+        "That's what you want when **you** are the client of a strict limit: an SMS provider allows 100 messages/s, so OTP sends are queued and released at 100/s instead of failing in bursts. Nginx's `limit_req` is a leaky bucket too; `burst` sets the queue size."
+      ],
+      "show": [
+        "user",
+        "gw",
+        "api"
+      ],
+      "focus": [
+        "gw"
+      ],
+      "nodeSub": {
+        "gw": "queue → 100/s out"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request",
+          "label": "spiky input"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "request",
+          "label": "steady 100/s"
+        }
+      ],
+      "metrics": {
+        "allowed": "exactly 100/s",
+        "blocked": "queue overflow",
+        "algo": "leaky bucket"
+      },
+      "code": {
+        "title": "Leaky bucket at the edge",
+        "note": "Without `nodelay`, queued requests are delayed to match the rate; with it, they pass immediately while counting against the bucket.",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "# 10 requests/second per client IP, smooth output",
+              "limit_req_zone $binary_remote_addr zone=per_ip:10m rate=10r/s;",
+              "",
+              "server {",
+              "  location /api/ {",
+              "    # Up to 20 extra requests wait in the bucket; beyond that → 429",
+              "    limit_req zone=per_ip burst=20;",
+              "    limit_req_status 429;",
+              "    proxy_pass http://api;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Running limiters for real",
+      "body": [
+        "**Atomicity**: read-and-update in one step (Lua, `INCR`), or concurrent requests slip past.  **Failure mode**: if Redis is down, *fail open* for general traffic (don't take the API down with it) but *fail closed* for sensitive endpoints like login.  **Latency**: add a small in-process limiter in front for the hottest keys.",
+        "**Cost-based limits**: an expensive search can cost 10 tokens, a cheap read 1.  **Tiers**: free vs paid plans get different buckets. And watch out for shared IPs — a whole office or mobile carrier NAT can sit behind one address."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "focus": [
+        "gw",
+        "redis"
+      ],
+      "metrics": {
+        "allowed": "—",
+        "blocked": "—",
+        "algo": "layered"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Fixed window** — simplest; allows 2× bursts at window edges.  **Sliding log** — exact; memory per request.  **Sliding counter** — two counters, near-exact; a common default.  **Token bucket** — bursts up to capacity, average capped by refill rate; the API standard.  **Leaky bucket** — queue drained at a constant rate; smooth output.",
+        "Share counters in Redis with atomic updates, key on IP/user/target, answer 429 with `Retry-After`, and decide fail-open vs fail-closed per endpoint."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "miss"
+        },
+        {
+          "from": "gw",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "allowed": "real users",
+        "blocked": "abuse",
+        "algo": "per endpoint"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a rate limiter for an API”",
+      "body": [
+        "Clarify what's limited and where, choose an algorithm with a reason, and handle distribution and failure."
+      ],
+      "show": [
+        "user",
+        "bot",
+        "gw",
+        "redis",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "bot",
+          "to": "gw",
+          "kind": "miss"
+        }
+      ],
+      "answer": [
+        "First I'd clarify the keys and limits: per API key for authenticated clients, per IP for anonymous traffic, and special rules like attempts per target account for login. I'd enforce volume limits at the gateway and business limits in the service.",
+        "For the algorithm I'd use a token bucket for API clients — it allows short bursts while capping the average — or a sliding window counter when a strict per-window count is required. Fixed windows are simpler but allow double bursts at the boundary; a sliding log is exact but stores every timestamp.",
+        "Because there are many gateway instances, state lives in Redis, updated atomically with a Lua script, and I'd use Redis time to avoid clock skew. Rejections return 429 with `Retry-After` and rate-limit headers.",
+        "For resilience I'd fail open on general endpoints if Redis is unavailable but fail closed on login, and add a local in-memory limiter as a first line for the hottest keys."
+      ]
+    }
+  ]
+}

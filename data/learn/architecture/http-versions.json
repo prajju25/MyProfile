@@ -1,0 +1,717 @@
+{
+  "id": "http-versions",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "HTTP/1.1 → HTTP/2 → HTTP/3",
+  "subtitle": "A Myntra product page needs 80 files. Watch each HTTP version fix the previous one's bottleneck — and learn which old tricks now hurt.",
+  "minutes": 11,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why HTTP/1.0 re-connected for every file",
+      "step": 1
+    },
+    {
+      "text": "Keep-alive and HTTP-level head-of-line blocking",
+      "step": 2
+    },
+    {
+      "text": "HTTP/2 multiplexing and header compression",
+      "step": 4
+    },
+    {
+      "text": "HTTP/3 and QUIC — fixing TCP's head-of-line blocking",
+      "step": 6
+    },
+    {
+      "text": "Which HTTP/1.1 performance hacks to remove",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "conns",
+      "label": "Connections"
+    },
+    {
+      "id": "setup",
+      "label": "Setup"
+    },
+    {
+      "id": "load",
+      "label": "Page load"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "80 files to fetch",
+      "icon": "laptop",
+      "x": 110,
+      "y": 290,
+      "tone": "cyan"
+    },
+    {
+      "id": "c1",
+      "label": "Connection 1",
+      "sub": "TCP",
+      "icon": "split",
+      "x": 450,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "c2",
+      "label": "Connection 2",
+      "sub": "TCP",
+      "icon": "split",
+      "x": 450,
+      "y": 290,
+      "tone": "violet"
+    },
+    {
+      "id": "c3",
+      "label": "Connections 3–6",
+      "sub": "TCP",
+      "icon": "split",
+      "x": 450,
+      "y": 455,
+      "tone": "violet"
+    },
+    {
+      "id": "server",
+      "label": "myntra.com",
+      "sub": "web server",
+      "icon": "server",
+      "x": 820,
+      "y": 290,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "c1"
+    },
+    {
+      "from": "browser",
+      "to": "c2"
+    },
+    {
+      "from": "browser",
+      "to": "c3"
+    },
+    {
+      "from": "c1",
+      "to": "server"
+    },
+    {
+      "from": "c2",
+      "to": "server"
+    },
+    {
+      "from": "c3",
+      "to": "server"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "80 files, 80 handshakes",
+      "body": [
+        "The product page is HTML + CSS + JS bundles + 60 images. With **HTTP/1.0**, every file opens a fresh TCP connection — handshake, request, response, close.",
+        "On a 60 ms mobile link that's a round trip of setup per file *before* any data. The page takes over 5 seconds."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "warn": [
+        "c2"
+      ],
+      "nodeSub": {
+        "c2": "open → 1 file → close"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "handshake",
+          "label": "SYN"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "handshake"
+        },
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request",
+          "label": "GET img-1"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "response"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response",
+          "label": "close"
+        }
+      ],
+      "metrics": {
+        "conns": "80",
+        "setup": "80 × RTT",
+        "load": "5.2 s"
+      },
+      "quiz": {
+        "question": "What's the obvious first fix?",
+        "options": [
+          {
+            "text": "Keep the connection open and reuse it",
+            "correct": true,
+            "why": "Yes — that's HTTP/1.1's keep-alive."
+          },
+          {
+            "text": "Make the images smaller",
+            "why": "Helps bandwidth, but you'd still pay 80 handshakes."
+          },
+          {
+            "text": "Use UDP",
+            "why": "That's a much bigger change — and you'd lose reliability."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "HTTP/1.1: keep-alive — but one at a time",
+      "body": [
+        "HTTP/1.1 keeps the connection open (`Connection: keep-alive` is the default). No more handshake per file.",
+        "But each connection carries **one request at a time**: `GET /index.html` → wait → `GET /style.css` → wait. If one response is slow, everything behind it waits. That's **head-of-line blocking** at the HTTP level.",
+        "Browsers work around it by opening **up to 6 connections per domain** and spreading requests across them."
+      ],
+      "show": [
+        "browser",
+        "c1",
+        "c2",
+        "c3",
+        "server"
+      ],
+      "focus": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "nodeSub": {
+        "c1": "1 request at a time",
+        "c2": "1 request at a time",
+        "c3": "×4 more"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c1",
+          "kind": "request",
+          "label": "GET app.js"
+        },
+        {
+          "from": "c1",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request",
+          "label": "GET style.css"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "browser",
+          "to": "c3",
+          "kind": "request",
+          "label": "GET img-1…4"
+        },
+        {
+          "from": "c3",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c1",
+          "kind": "response"
+        },
+        {
+          "from": "c1",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "conns": "6",
+        "setup": "6 × RTT",
+        "load": "2.8 s"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The hacks pile up",
+      "body": [
+        "Six lanes still aren't enough for 80 files, so teams invented workarounds:",
+        "**Domain sharding** — serve images from `img1.`, `img2.`, `img3.myntra.com` to get 6 connections *each*.  **Bundling** — concatenate all JS into one giant file.  **Sprites** — merge every icon into one image.  **Inlining** — base64 images inside CSS.",
+        "Each hack costs something: extra DNS + TLS per shard, and one changed line invalidates the whole cached bundle."
+      ],
+      "show": [
+        "browser",
+        "c1",
+        "c2",
+        "c3",
+        "server"
+      ],
+      "warn": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "nodeSub": {
+        "c1": "img1.myntra.com",
+        "c2": "img2.myntra.com",
+        "c3": "img3.myntra.com"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c1",
+          "kind": "handshake",
+          "label": "DNS + TLS again"
+        },
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "handshake"
+        },
+        {
+          "from": "browser",
+          "to": "c3",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "conns": "18",
+        "setup": "18 × RTT",
+        "load": "2.4 s"
+      },
+      "quiz": {
+        "question": "What would make all of these hacks unnecessary?",
+        "options": [
+          {
+            "text": "Even more domains",
+            "why": "More connections means more handshakes and more congestion fights."
+          },
+          {
+            "text": "Many requests in flight at once over ONE connection",
+            "correct": true,
+            "why": "Exactly — that's HTTP/2 multiplexing."
+          },
+          {
+            "text": "Bigger bundles",
+            "why": "One giant file is slow to parse and kills caching."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "HTTP/2: many streams, one connection",
+      "body": [
+        "HTTP/2 splits every request and response into small binary **frames**, each tagged with a stream ID, and **interleaves** them on one connection. All 80 files are in flight at once.",
+        "**HPACK** compresses headers — cookies and user-agent are sent once, then referenced, instead of ~800 bytes repeated on every request.",
+        "Browsers only speak HTTP/2 over TLS, so it comes with HTTPS."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "focus": [
+        "c2"
+      ],
+      "nodeSub": {
+        "c2": "1 TCP · 80 streams"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request",
+          "label": "streams 1,3,5,7…"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "response",
+          "label": "frames interleaved"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "conns": "1",
+        "setup": "1 × RTT",
+        "load": "1.3 s"
+      },
+      "keyIdea": "HTTP/1.1 fixed the handshake per file. HTTP/2 fixed one-request-per-connection. HTTP/3 fixes TCP itself."
+    },
+    {
+      "kind": "problem",
+      "title": "On a train, HTTP/2 can be *slower*",
+      "body": [
+        "All 80 streams share one TCP connection, and TCP delivers **one ordered byte stream**. One lost packet — belonging to a single image — makes TCP hold back *everything* after it until the retransmit arrives.",
+        "On a lossy network every stream freezes together. With 6 HTTP/1.1 connections, a loss only stalled one of them."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "warn": [
+        "c2"
+      ],
+      "nodeSub": {
+        "c2": "1 TCP · all streams waiting"
+      },
+      "flows": [
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "miss",
+          "label": "packet lost"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response",
+          "label": "79 streams blocked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "c2",
+          "text": "TCP head-of-line blocking",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conns": "1",
+        "setup": "1 × RTT",
+        "load": "3.1 s at 2% loss"
+      },
+      "quiz": {
+        "question": "Where does this blocking come from?",
+        "options": [
+          {
+            "text": "HTTP/2's framing",
+            "why": "Frames are independent — HTTP/2 itself would happily continue."
+          },
+          {
+            "text": "TCP's in-order delivery",
+            "correct": true,
+            "why": "Right. The fix has to change the transport, not HTTP."
+          },
+          {
+            "text": "The server is too slow",
+            "why": "The server already sent the data — it's stuck in the client's TCP buffer."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "HTTP/3: QUIC over UDP",
+      "body": [
+        "HTTP/3 runs on **QUIC**, which sits on UDP and implements reliable streams itself — **loss is tracked per stream**. A lost packet only delays the one image it belongs to.",
+        "QUIC also bakes in **TLS 1.3**: transport + crypto handshake in **1 RTT** (0 RTT on repeat visits), and **connection migration** — the connection survives switching from Wi-Fi to 4G because it's identified by a connection ID, not an IP:port pair.",
+        "Browsers discover it via the `Alt-Svc` header: first visit over HTTP/2, the next ones over HTTP/3."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "focus": [
+        "c2"
+      ],
+      "nodeSub": {
+        "c2": "1 QUIC · 80 independent streams"
+      },
+      "flows": [
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "miss",
+          "label": "1 packet lost"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response",
+          "label": "79 streams continue"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "c2",
+          "text": "only stream #42 waits",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conns": "1",
+        "setup": "1 RTT · 0 on repeat",
+        "load": "1.1 s at 2% loss"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Undo the HTTP/1.1 hacks",
+      "body": [
+        "**Domain sharding hurts** on HTTP/2+: it splits traffic across connections that can't share a multiplexed stream. Serve assets from **one** domain.",
+        "**Giant bundles hurt caching** — many small chunks are now cheap, and one changed file only invalidates itself. **Sprites and inlining** are unnecessary.",
+        "Still matters: Brotli/gzip compression, modern image formats (WebP/AVIF), code splitting, `Cache-Control` headers, and TLS session resumption."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "focus": [
+        "server"
+      ],
+      "nodeSub": {
+        "c2": "h2 / h3"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "response"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "conns": "1",
+        "setup": "1 RTT",
+        "load": "1.1 s"
+      },
+      "code": {
+        "title": "Turning on HTTP/2 and HTTP/3",
+        "note": "Check what you're getting in DevTools → Network → right-click headers → Protocol (h2, h3), or `curl -I --http3 https://site`.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const http2 = require(\"http2\");",
+              "const fs = require(\"fs\");",
+              "",
+              "// createSecureServer = HTTP/2 over TLS (what browsers require).",
+              "// allowHTTP1: older clients still get HTTP/1.1 on the same port.",
+              "const server = http2.createSecureServer({",
+              "  key: fs.readFileSync(\"privkey.pem\"),",
+              "  cert: fs.readFileSync(\"fullchain.pem\"),",
+              "  allowHTTP1: true,",
+              "});",
+              "",
+              "// Each request is a \"stream\" on the shared connection.",
+              "server.on(\"stream\", (stream, headers) => {",
+              "  stream.respond({ \":status\": 200, \"content-type\": \"text/html\" });",
+              "  stream.end(\"<h1>served over HTTP/2</h1>\");",
+              "});",
+              "",
+              "server.listen(443);"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot (application.yml)",
+            "lines": [
+              "# application.yml — Spring Boot (Tomcat/Undertow/Jetty)",
+              "server:",
+              "  http2:",
+              "    enabled: true          # h2 over TLS — needs server.ssl configured",
+              "  ssl:",
+              "    enabled: true",
+              "    key-store: classpath:keystore.p12",
+              "    key-store-password: ${KEYSTORE_PASSWORD}",
+              "",
+              "# HTTP/3 is usually terminated in front of the app (CDN, Nginx, Envoy);",
+              "# the app keeps speaking HTTP/1.1 or h2 to that proxy."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# Client side: httpx can speak HTTP/2  (pip install \"httpx[http2]\")",
+              "import httpx",
+              "",
+              "with httpx.Client(http2=True) as client:",
+              "    # These requests are multiplexed over ONE TCP connection.",
+              "    for path in [\"/\", \"/style.css\", \"/app.js\"]:",
+              "        r = client.get(\"https://www.myntra.com\" + path)",
+              "        print(path, r.http_version)   # \"HTTP/2\"",
+              "",
+              "# Server side: run ASGI apps with Hypercorn for h2 (and h3 via aioquic):",
+              "#   hypercorn app:app --certfile cert.pem --keyfile key.pem --bind 0.0.0.0:443"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "server {",
+              "    # HTTP/2 over TLS (TCP 443)",
+              "    listen 443 ssl;",
+              "    http2 on;",
+              "",
+              "    # HTTP/3 over QUIC (UDP 443) — Nginx 1.25+",
+              "    listen 443 quic reuseport;",
+              "",
+              "    # Tell browsers HTTP/3 is available on UDP 443 for the next 24 h.",
+              "    # They use h2 for this visit and switch to h3 on the next one.",
+              "    add_header Alt-Svc 'h3=\":443\"; ma=86400' always;",
+              "",
+              "    ssl_certificate     /etc/ssl/fullchain.pem;",
+              "    ssl_certificate_key /etc/ssl/privkey.pem;",
+              "    ssl_protocols TLSv1.3;   # QUIC requires TLS 1.3",
+              "}",
+              "# Remember to open UDP 443 in the firewall / security group, not just TCP."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**HTTP/1.0:** new TCP connection per file.  **HTTP/1.1:** keep-alive, but one request at a time per connection (6 per domain).  **HTTP/2:** binary frames, many streams on one TCP connection, HPACK — but TCP head-of-line blocking on loss.  **HTTP/3:** QUIC over UDP, per-stream loss recovery, TLS 1.3 built in, 0-RTT, connection migration.",
+        "With h2/h3: one asset domain, smaller chunks for better caching, no sprites or inlining."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "nodeSub": {
+        "c2": "h3 · QUIC"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "response"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "conns": "1",
+        "setup": "0–1 RTT",
+        "load": "1.1 s"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “HTTP/2 vs HTTP/3 — when does it matter?”",
+      "body": [
+        "Show you understand *which* head-of-line blocking each version removes, and what changes for a frontend team."
+      ],
+      "show": [
+        "browser",
+        "c2",
+        "server"
+      ],
+      "nodeSub": {
+        "c2": "h2 → h3"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "c2",
+          "kind": "request"
+        },
+        {
+          "from": "c2",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "c2",
+          "kind": "response"
+        },
+        {
+          "from": "c2",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "HTTP/1.1 suffers HTTP-level head-of-line blocking — one request per connection at a time — which is why browsers open six connections and teams sharded domains and bundled everything.",
+        "HTTP/2 multiplexes streams as frames over one TCP connection with HPACK header compression, removing the HTTP-level blocking. But TCP is a single ordered stream, so on lossy networks one lost packet stalls every stream.",
+        "HTTP/3 runs on QUIC over UDP, which recovers loss per stream, merges the TLS 1.3 and transport handshakes into 1 RTT (0 on resume), and migrates connections across networks. It matters most for mobile users and high-latency or lossy links.",
+        "Practically: I serve assets from one origin, prefer granular chunks for cache efficiency, keep compression and caching headers, and enable h3 at the CDN with `Alt-Svc`."
+      ]
+    }
+  ]
+}

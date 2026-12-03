@@ -1,0 +1,821 @@
+{
+  "id": "packets",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "How a Packet Finds Its Way",
+  "subtitle": "Your laptop joins the office Wi-Fi and opens google.com. Follow one packet through DHCP, ARP, the switch, the router and NAT — then debug the two network bugs every developer hits.",
+  "minutes": 13,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "How a device gets its IP, gateway and DNS (DHCP)",
+      "step": 1
+    },
+    {
+      "text": "MAC addresses, ARP and what a switch does",
+      "step": 2
+    },
+    {
+      "text": "Routing tables and the default gateway",
+      "step": 3
+    },
+    {
+      "text": "NAT, private IPs and why localhost isn't public",
+      "step": 4
+    },
+    {
+      "text": "Packet anatomy, MTU and TTL — and the bugs they cause",
+      "step": 5
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ip",
+      "label": "Laptop IP"
+    },
+    {
+      "id": "hop",
+      "label": "Hop"
+    },
+    {
+      "id": "ttl",
+      "label": "TTL"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "laptop",
+      "label": "Laptop",
+      "sub": "no IP yet",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "switch",
+      "label": "Switch",
+      "sub": "same network (L2)",
+      "icon": "grid",
+      "x": 300,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "printer",
+      "label": "Printer",
+      "sub": "192.168.1.20",
+      "icon": "camera",
+      "x": 300,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "router",
+      "label": "Router",
+      "sub": "gateway · DHCP · NAT",
+      "icon": "split",
+      "x": 490,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "isp",
+      "label": "ISP & internet",
+      "sub": "many routers",
+      "icon": "cloud",
+      "x": 680,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "server",
+      "label": "google.com",
+      "sub": "142.250.80.46:443",
+      "icon": "server",
+      "x": 870,
+      "y": 300,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "laptop",
+      "to": "switch"
+    },
+    {
+      "from": "switch",
+      "to": "printer"
+    },
+    {
+      "from": "switch",
+      "to": "router"
+    },
+    {
+      "from": "router",
+      "to": "isp"
+    },
+    {
+      "from": "isp",
+      "to": "server"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "concept",
+      "title": "DHCP: “I need an address!”",
+      "body": [
+        "A device joining a network has no IP. It **broadcasts** a request and the router's DHCP server answers — the **DORA** handshake: **D**iscover → **O**ffer → **R**equest → **A**cknowledge.",
+        "It receives an **IP** (`192.168.1.10`), a **subnet mask** (`/24` — who is *local*), a **default gateway** (`192.168.1.1` — where everything else goes), **DNS servers**, and a **lease** (e.g. 24 h).",
+        "Servers shouldn't rely on this: a changing IP breaks DNS records. Use static IPs, DHCP reservations, or cloud addresses that stay fixed."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "router"
+      ],
+      "focus": [
+        "laptop"
+      ],
+      "nodeSub": {
+        "laptop": "0.0.0.0 → 192.168.1.10"
+      },
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request",
+          "label": "DISCOVER (broadcast)"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "switch",
+          "kind": "response",
+          "label": "OFFER 192.168.1.10"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        },
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request",
+          "label": "REQUEST"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "switch",
+          "kind": "response",
+          "label": "ACK · lease 24h"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "—",
+        "ttl": "—"
+      },
+      "goodToKnow": "See `169.254.x.x` on your machine? DHCP failed and the OS gave itself a link-local address — no gateway, no internet."
+    },
+    {
+      "kind": "concept",
+      "title": "Same network: switches and ARP",
+      "body": [
+        "To print, the laptop checks: is `192.168.1.20` inside my `/24`? **Yes** — so it's local and no router is needed.",
+        "But Ethernet and Wi-Fi deliver frames to **MAC addresses** (48-bit hardware IDs like `3C:22:FB:9A:41:D7`), not IPs. So the laptop broadcasts an **ARP** question: *“who has 192.168.1.20?”* The printer replies with its MAC.",
+        "The **switch** (Layer 2) learns which MAC sits on which port and from then on sends frames only there."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "printer"
+      ],
+      "focus": [
+        "switch"
+      ],
+      "nodeSub": {
+        "laptop": "192.168.1.10"
+      },
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request",
+          "label": "ARP who has .20?"
+        },
+        {
+          "from": "switch",
+          "to": "printer",
+          "kind": "request"
+        },
+        {
+          "from": "printer",
+          "to": "switch",
+          "kind": "response",
+          "label": "I do — 3C:22:FB…"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "LAN",
+        "ttl": "—"
+      },
+      "keyIdea": "IP addresses get a packet to the right *network*. MAC addresses get a frame to the right *device on that network*."
+    },
+    {
+      "kind": "concept",
+      "title": "Different network: the router",
+      "body": [
+        "`142.250.80.46` is **not** in `192.168.1.0/24`, so the laptop sends the packet to its **default gateway** — the router — wrapped in a frame addressed to the *router's* MAC.",
+        "A **router** (Layer 3) reads the destination IP and looks up its **routing table**: the most specific matching prefix wins; `0.0.0.0/0` (the *default route*) catches everything else and points to the ISP.",
+        "Each router along the way repeats this: unwrap the frame, read the IP, pick the next hop, re-wrap with a new MAC."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "router",
+        "isp"
+      ],
+      "focus": [
+        "router"
+      ],
+      "nodeSub": {
+        "laptop": "192.168.1.10"
+      },
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request",
+          "label": "dst 142.250.80.46"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request",
+          "label": "default route"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "1 · gateway",
+        "ttl": "64 → 63"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "NAT: many private IPs, one public IP",
+      "body": [
+        "`192.168.x.x`, `10.x.x.x` and `172.16–31.x.x` are **private** ranges — the internet won't route them. Your whole office shares one public IP, say `203.0.113.5`.",
+        "The router does **NAT**: it rewrites the source `192.168.1.10:54321` → `203.0.113.5:40001` and remembers that mapping. Google replies to `:40001`, the router looks it up and forwards it back to the laptop.",
+        "The same idea in the cloud: servers sit in private subnets and reach the internet through a **NAT gateway**; the internet can't start a connection to them."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "router",
+        "isp",
+        "server"
+      ],
+      "focus": [
+        "router"
+      ],
+      "nodeSub": {
+        "router": "192.168.1.10:54321 ↔ 203.0.113.5:40001"
+      },
+      "flows": [
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request",
+          "label": "src 203.0.113.5:40001"
+        },
+        {
+          "from": "isp",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "isp",
+          "kind": "response"
+        },
+        {
+          "from": "isp",
+          "to": "router",
+          "kind": "response",
+          "label": "to :40001"
+        },
+        {
+          "from": "router",
+          "to": "switch",
+          "kind": "response"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "ip": "203.0.113.5 (public)",
+        "hop": "NAT",
+        "ttl": "63"
+      },
+      "code": {
+        "title": "Finding the real client IP behind proxies",
+        "note": "Behind a load balancer or Nginx, the TCP source address is the proxy. The original IP travels in `X-Forwarded-For` — trust it only when your own proxy set it.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const express = require(\"express\");",
+              "const app = express();",
+              "",
+              "// Without this, req.ip is the load balancer's private IP (e.g. 10.0.0.12).",
+              "// \"trust proxy\" = 1 → trust exactly ONE hop (our own LB / Nginx) to set",
+              "// X-Forwarded-For. Never trust it blindly: clients can send a fake one.",
+              "app.set(\"trust proxy\", 1);",
+              "",
+              "app.get(\"/whoami\", (req, res) => {",
+              "  // X-Forwarded-For: <client>, <proxy1>, <proxy2> — Express picks the right one",
+              "  res.json({ ip: req.ip, chain: req.ips });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot (application.yml)",
+            "lines": [
+              "# application.yml — Spring Boot behind a load balancer / Nginx",
+              "server:",
+              "  # Read X-Forwarded-For / X-Forwarded-Proto set by the proxy, so",
+              "  # request.getRemoteAddr() and request.isSecure() reflect the real client.",
+              "  forward-headers-strategy: native   # or \"framework\" for ForwardedHeaderFilter",
+              "  tomcat:",
+              "    remoteip:",
+              "      # Only these proxy IPs are trusted to set the headers.",
+              "      internal-proxies: 10\\.0\\.\\d{1,3}\\.\\d{1,3}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# FastAPI / Starlette behind a proxy: let Uvicorn read X-Forwarded-* headers",
+              "#   uvicorn main:app --proxy-headers --forwarded-allow-ips=\"10.0.0.0/8\"",
+              "from fastapi import FastAPI, Request",
+              "",
+              "app = FastAPI()",
+              "",
+              "@app.get(\"/whoami\")",
+              "async def whoami(request: Request):",
+              "    # With --proxy-headers this is the real client IP, not the LB's.",
+              "    return {\"ip\": request.client.host}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Inside a packet",
+      "body": [
+        "**IP header** (20 B): source and destination IP, protocol, and **TTL**.  **TCP header** (20 B): source and destination **port**, sequence and ACK numbers.  **Payload**: your HTTP bytes.",
+        "**MTU** = 1500 bytes on Ethernet, so at most 1460 bytes of payload per packet. A 1 MB response is ~720 packets, numbered by TCP and reassembled in order.",
+        "**TTL** starts at 64 and drops by 1 at every router; at 0 the packet is discarded. That stops packets looping forever — and `traceroute` uses it to map each hop."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "printer",
+        "router",
+        "isp",
+        "server"
+      ],
+      "focus": [
+        "isp"
+      ],
+      "flows": [
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request",
+          "label": "TTL 63"
+        },
+        {
+          "from": "isp",
+          "to": "server",
+          "kind": "request",
+          "label": "TTL 52"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "isp",
+          "text": "12 hops · 42 ms",
+          "tone": "violet"
+        }
+      ],
+      "metrics": {
+        "ip": "203.0.113.5",
+        "hop": "12",
+        "ttl": "52"
+      },
+      "goodToKnow": "Ports pick the program on a machine: 22 SSH, 53 DNS, 80/443 HTTP(S), 5432 Postgres, 6379 Redis, 3306 MySQL, 27017 MongoDB. Databases and Redis should never be reachable from the internet."
+    },
+    {
+      "kind": "problem",
+      "title": "“It works on my machine” — but not for my friend",
+      "body": [
+        "You run your app on `localhost:3000` and send a teammate at home the link `http://203.0.113.5:3000`. It just spins."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "router",
+        "isp"
+      ],
+      "warn": [
+        "router"
+      ],
+      "nodeSub": {
+        "laptop": "192.168.1.10:3000"
+      },
+      "flows": [
+        {
+          "from": "isp",
+          "to": "router",
+          "kind": "miss",
+          "label": "→ :3000 ?"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "router",
+          "text": "no NAT mapping → dropped",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "—",
+        "ttl": "—"
+      },
+      "quiz": {
+        "question": "Why can't the internet reach your laptop?",
+        "options": [
+          {
+            "text": "Port 3000 is blocked by Google",
+            "why": "Google isn't involved at all."
+          },
+          {
+            "text": "NAT only maps connections that started from inside; nothing maps :3000 to your laptop",
+            "correct": true,
+            "why": "Right. Inbound needs a port-forward, a tunnel like ngrok, or a real deployment."
+          },
+          {
+            "text": "localhost is too slow",
+            "why": "Speed isn't the issue — the packets never reach you."
+          }
+        ]
+      },
+      "answer": [
+        "Run a tunnel: `ngrok http 3000` opens an *outbound* connection from your laptop and gives you a public HTTPS URL that forwards through it — no router config needed. For anything real, deploy behind a public load balancer."
+      ]
+    },
+    {
+      "kind": "problem",
+      "title": "Small requests work, big uploads hang",
+      "body": [
+        "After connecting to the company VPN, API calls work — but uploading a 2 MB file times out every time.",
+        "The VPN wraps every packet in its own ~60-byte header. A full 1500-byte packet becomes 1560 bytes: too big for the next link. It's dropped, often *silently*."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "router",
+        "isp",
+        "server"
+      ],
+      "warn": [
+        "isp"
+      ],
+      "nodeSub": {
+        "router": "VPN tunnel +60 B"
+      },
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request",
+          "label": "1500 B"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "miss",
+          "label": "1560 B > MTU"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "isp",
+          "text": "packet too big — dropped",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ip": "10.8.0.4 (VPN)",
+        "hop": "3",
+        "ttl": "61"
+      },
+      "quiz": {
+        "question": "What's the fix?",
+        "options": [
+          {
+            "text": "Retry the upload",
+            "why": "It will fail identically — every large packet is still too big."
+          },
+          {
+            "text": "Lower the tunnel interface MTU (e.g. 1420) so packets fit after wrapping",
+            "correct": true,
+            "why": "Yes. Leave room for the VPN header and full-size packets get through."
+          },
+          {
+            "text": "Switch to UDP",
+            "why": "The size problem is the same for UDP datagrams."
+          }
+        ]
+      },
+      "answer": [
+        "`ip link set dev wg0 mtu 1420` (WireGuard), or enable MSS clamping on the VPN gateway so TCP itself negotiates smaller segments."
+      ]
+    },
+    {
+      "kind": "solution",
+      "title": "Debugging the network like a pro",
+      "body": [
+        "**“Connection refused”** — the packet arrived, but *nothing is listening* on that port (app down, wrong port, bound to 127.0.0.1 only).",
+        "**“Connection timed out”** — packets are being **silently dropped**: a firewall or security group, wrong route, or wrong IP.",
+        "**“ECONNRESET”** — the other side closed the connection mid-way: crash, idle timeout, TLS failure."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "printer",
+        "router",
+        "isp",
+        "server"
+      ],
+      "focus": [
+        "laptop"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request"
+        },
+        {
+          "from": "isp",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "isp",
+          "kind": "response"
+        },
+        {
+          "from": "isp",
+          "to": "router",
+          "kind": "response"
+        },
+        {
+          "from": "router",
+          "to": "switch",
+          "kind": "response"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "12",
+        "ttl": "52"
+      },
+      "code": {
+        "title": "Network debugging commands",
+        "note": "Work from the bottom up: do I have an IP → does DNS resolve → is the host reachable → is the port open → does HTTP answer.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// The same checks from code — handy inside a container with no tools.",
+              "const dns = require(\"dns\").promises;",
+              "const net = require(\"net\");",
+              "",
+              "async function probe(host, port) {",
+              "  const { address } = await dns.lookup(host);          // DNS works?",
+              "  await new Promise((resolve, reject) => {",
+              "    const s = net.connect({ host: address, port, timeout: 3000 });",
+              "    s.on(\"connect\", () => { s.end(); resolve(); });      // port open",
+              "    s.on(\"timeout\", () => reject(new Error(\"timed out → firewall / route\")));",
+              "    s.on(\"error\", (e) => reject(new Error(e.code)));    // ECONNREFUSED → nothing listening",
+              "  });",
+              "  return `${host} (${address}):${port} reachable`;",
+              "}",
+              "",
+              "probe(\"db.internal\", 5432).then(console.log, (e) => console.error(e.message));"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# 1. My addresses and routes",
+              "ip addr show                 # every interface and its IP (Windows: ipconfig)",
+              "ip route show                # routing table; \"default via ...\" = gateway",
+              "curl ifconfig.me             # my PUBLIC IP as the internet sees it (after NAT)",
+              "",
+              "# 2. DNS",
+              "dig api.example.com +short   # what does the name resolve to?",
+              "dig @1.1.1.1 api.example.com # ask a specific resolver",
+              "",
+              "# 3. Reachability, hop by hop",
+              "ping -c 3 8.8.8.8            # ICMP round trip (may be blocked by firewalls)",
+              "traceroute api.example.com   # every router on the path (TTL = 1, 2, 3, ...)",
+              "",
+              "# 4. Is the port open?",
+              "nc -zv 10.0.1.45 5432        # \"succeeded\" vs \"refused\" vs hangs (= firewall)",
+              "ss -tlnp                     # what is listening on THIS machine, and which process",
+              "lsof -i :3000                # who owns port 3000? (Windows: netstat -ano | findstr :3000)",
+              "",
+              "# 5. The full HTTP conversation",
+              "curl -v https://api.example.com/health   # DNS, connect, TLS, headers, status",
+              "",
+              "# 6. Watch real packets",
+              "sudo tcpdump -i any host 10.0.1.45 and port 5432"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**DHCP** gives IP, mask, gateway, DNS.  **ARP** turns a local IP into a MAC; **switches** forward by MAC inside a network.  **Routers** forward by IP between networks using routing tables; `0.0.0.0/0` is the default route.",
+        "**NAT** lets private IPs share one public IP — and blocks unsolicited inbound traffic.  **Ports** pick the program.  **MTU** 1500 / MSS 1460; tunnels shrink it.  **TTL** prevents loops and powers traceroute."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "printer",
+        "router",
+        "isp",
+        "server"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request"
+        },
+        {
+          "from": "isp",
+          "to": "server",
+          "kind": "request"
+        },
+        {
+          "from": "server",
+          "to": "isp",
+          "kind": "response"
+        },
+        {
+          "from": "isp",
+          "to": "router",
+          "kind": "response"
+        },
+        {
+          "from": "router",
+          "to": "switch",
+          "kind": "response"
+        },
+        {
+          "from": "switch",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "ip": "192.168.1.10",
+        "hop": "12",
+        "ttl": "52"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Your service can't reach the database in prod. How do you debug it?”",
+      "body": [
+        "A practical networking question — they want a methodical, layer-by-layer approach, not guesses."
+      ],
+      "show": [
+        "laptop",
+        "switch",
+        "printer",
+        "router",
+        "isp",
+        "server"
+      ],
+      "warn": [
+        "server"
+      ],
+      "nodeSub": {
+        "server": "db.internal:5432"
+      },
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "switch",
+          "kind": "request"
+        },
+        {
+          "from": "switch",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "isp",
+          "kind": "request"
+        },
+        {
+          "from": "isp",
+          "to": "server",
+          "kind": "miss",
+          "label": "timed out"
+        }
+      ],
+      "answer": [
+        "I go bottom-up. First the exact error: *refused* means the host answered but nothing listens on 5432 — DB down or bound to localhost. *Timed out* means packets are dropped — almost always a security group, NACL, or route.",
+        "Then: does the hostname resolve to the IP I expect (`dig`, private DNS zone)? Is the port reachable from the app's subnet (`nc -zv`)? Does the DB's security group allow 5432 *from the app's security group or subnet CIDR*? For a NACL, are the ephemeral return ports allowed, since NACLs are stateless?",
+        "Then routing: are both subnets in the same VPC or peered, with a route between them? Finally TLS and credentials. If small queries work but big result sets hang, I'd suspect MTU on a VPN or peering link."
+      ]
+    }
+  ]
+}

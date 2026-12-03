@@ -1,0 +1,901 @@
+{
+  "id": "race-conditions",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Distributed Systems",
+  "title": "Add-to-Cart Race Conditions",
+  "subtitle": "Two tabs, one cart, three API pods. Quantities go missing, items appear twice, and a single-use coupon gets used twice. Find each race and close it with the smallest correct tool.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Read-modify-write and atomic increments",
+      "step": 2
+    },
+    {
+      "text": "Check-then-insert and unique constraints",
+      "step": 4
+    },
+    {
+      "text": "Single-use resources with conditional writes",
+      "step": 6
+    },
+    {
+      "text": "Distributed locks — and why they need fencing tokens",
+      "step": 8
+    },
+    {
+      "text": "Races in the UI",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "expected",
+      "label": "Expected"
+    },
+    {
+      "id": "actual",
+      "label": "Actual"
+    },
+    {
+      "id": "tool",
+      "label": "Fix"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "tabA",
+      "label": "Tab A",
+      "icon": "laptop",
+      "x": 110,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "tabB",
+      "label": "Tab B",
+      "icon": "laptop",
+      "x": 110,
+      "y": 430,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "Cart API",
+      "sub": "3 pods",
+      "icon": "server",
+      "x": 420,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "icon": "bolt",
+      "x": 760,
+      "y": 130,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "PostgreSQL",
+      "sub": "cart_items · coupons",
+      "icon": "database",
+      "x": 760,
+      "y": 430,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "tabA",
+      "to": "api"
+    },
+    {
+      "from": "tabB",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "redis",
+      "optional": true
+    },
+    {
+      "from": "api",
+      "to": "db"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Clicked Add three times, cart says 2",
+      "body": [
+        "The cart has 1 pair of shoes. The user clicks **Add** in two tabs at the same moment. Each request — on a different pod — reads `quantity = 1`, adds one in code, and writes `quantity = 2`.",
+        "Final quantity: **2**. Expected: **3**. One increment silently vanished."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request",
+          "label": "+1"
+        },
+        {
+          "from": "tabB",
+          "to": "api",
+          "kind": "request",
+          "label": "+1"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "A reads 1"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "B reads 1"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "both write 2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "qty 2 (lost +1)",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "expected": "3",
+        "actual": "2",
+        "tool": "?"
+      },
+      "quiz": {
+        "question": "What's the root cause?",
+        "options": [
+          {
+            "text": "Read-modify-write: the new value is computed from a read that's stale by the time of the write",
+            "correct": true,
+            "why": "Yes. Between the read and the write, another request changed the row."
+          },
+          {
+            "text": "The database is eventually consistent",
+            "why": "PostgreSQL is strongly consistent; the app introduced the race."
+          },
+          {
+            "text": "Two tabs shouldn't be allowed",
+            "why": "Users will always have multiple tabs, devices and double clicks."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Let the database do the arithmetic",
+      "body": [
+        "Replace read → compute → write with a **single atomic statement**: `SET quantity = quantity + 1`. The database applies concurrent increments one after the other under its row lock — none can be lost.",
+        "For a Redis-backed cart, `HINCRBY cart:42 shoe-9 1` is atomic in the same way."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "qty = qty + 1"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "qty = qty + 1"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response",
+          "label": "3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "qty 3 ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "expected": "3",
+        "actual": "3",
+        "tool": "atomic update"
+      },
+      "code": {
+        "title": "Atomic increments",
+        "note": "The new value is computed inside the database, from the current committed value.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Prisma: { increment } compiles to \"quantity = quantity + 1\"",
+              "const item = await prisma.cartItem.update({",
+              "  where: { cartId_productId: { cartId, productId } },",
+              "  data: { quantity: { increment: 1 } },",
+              "});",
+              "",
+              "// Redis-backed cart: HINCRBY is atomic on the server",
+              "const qty = await redis.hincrby(`cart:${userId}`, productId, 1);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Data JPA: a modifying query instead of load → setQuantity(q + 1) → save",
+              "@Modifying",
+              "@Query(\"update CartItem c set c.quantity = c.quantity + :delta where c.cartId = :cartId and c.productId = :productId\")",
+              "int addQuantity(@Param(\"cartId\") long cartId, @Param(\"productId\") long productId, @Param(\"delta\") int delta);"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Wrong: app reads quantity, adds 1 in code, writes it back",
+              "-- Right: one statement, no gap between read and write",
+              "UPDATE cart_items",
+              "SET    quantity = quantity + 1, updated_at = now()",
+              "WHERE  cart_id = $1 AND product_id = $2",
+              "RETURNING quantity;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The same product, twice in the cart",
+      "body": [
+        "The *first* add of a product does: `SELECT` the cart row → none → `INSERT` a new row with quantity 1.",
+        "Two near-simultaneous first adds both see “none” and both insert. The cart now shows **two separate lines** for the same shoes, and the total is computed over both."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "A: SELECT → none"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "B: SELECT → none"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "2 × INSERT"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "duplicate rows",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "expected": "1 line, qty 2",
+        "actual": "2 lines",
+        "tool": "?"
+      },
+      "quiz": {
+        "question": "What guarantees there's only ever one row per cart and product?",
+        "options": [
+          {
+            "text": "A unique constraint on (cart_id, product_id), with an upsert",
+            "correct": true,
+            "why": "Yes — the database rejects the second insert, and the upsert turns it into an increment."
+          },
+          {
+            "text": "Checking more carefully in code",
+            "why": "Any check in code has a gap before the insert."
+          },
+          {
+            "text": "A periodic job that merges duplicates",
+            "why": "Cleans up after the fact; totals are wrong until it runs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Unique constraint + upsert",
+      "body": [
+        "Declare the rule in the schema: `UNIQUE (cart_id, product_id)`. Then use one **upsert** statement: insert the row, or — if it already exists — increment it. Concurrent first-adds become one row with quantity 2.",
+        "General rule: **check-then-act in application code is a race**. Push the rule into a constraint or a single conditional statement."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "INSERT … ON CONFLICT DO UPDATE"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "INSERT … ON CONFLICT DO UPDATE"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response",
+          "label": "1 row, qty 2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "UNIQUE (cart, product)",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "expected": "1 line, qty 2",
+        "actual": "1 line, qty 2",
+        "tool": "constraint + upsert"
+      },
+      "code": {
+        "title": "Insert-or-increment in one statement",
+        "note": "`EXCLUDED` refers to the row you tried to insert.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "# SQLAlchemy (PostgreSQL dialect) upsert",
+              "from sqlalchemy.dialects.postgresql import insert",
+              "",
+              "stmt = insert(CartItem).values(cart_id=cart_id, product_id=product_id, quantity=qty)",
+              "stmt = stmt.on_conflict_do_update(",
+              "    index_elements=[CartItem.cart_id, CartItem.product_id],",
+              "    set_={\"quantity\": CartItem.quantity + stmt.excluded.quantity},",
+              ")",
+              "session.execute(stmt)"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "ALTER TABLE cart_items ADD CONSTRAINT cart_items_one_per_product UNIQUE (cart_id, product_id);",
+              "",
+              "INSERT INTO cart_items (cart_id, product_id, quantity)",
+              "VALUES ($1, $2, $3)",
+              "ON CONFLICT (cart_id, product_id)",
+              "DO UPDATE SET quantity   = cart_items.quantity + EXCLUDED.quantity,",
+              "              updated_at = now()",
+              "RETURNING quantity;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A single-use coupon, used twice",
+      "body": [
+        "`FIRST100` gives ₹100 off a user's first order, once. Checkout checks *“has this user redeemed it?”* → no → applies the discount → records the redemption.",
+        "The user checks out in two tabs at once. Both checks pass before either records anything — two orders, two discounts. Scripted, attackers do this hundreds of times in parallel."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request",
+          "label": "checkout + FIRST100"
+        },
+        {
+          "from": "tabB",
+          "to": "api",
+          "kind": "request",
+          "label": "checkout + FIRST100"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "A: not redeemed ✓"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "B: not redeemed ✓"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "redeemed ×2",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "expected": "1 redemption",
+        "actual": "2",
+        "tool": "?"
+      },
+      "quiz": {
+        "question": "How do you enforce “once per user” under concurrency?",
+        "options": [
+          {
+            "text": "Insert a redemption row with a unique (coupon, user) constraint inside the order's transaction",
+            "correct": true,
+            "why": "Yes — the second insert fails, rolling back that order's discount."
+          },
+          {
+            "text": "Lock the coupon in a Redis lock for every checkout",
+            "why": "Works but is heavier than needed — the database can enforce this rule itself."
+          },
+          {
+            "text": "Check again just before committing",
+            "why": "Still check-then-act."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Make the write itself conditional",
+      "body": [
+        "Record the redemption **as part of** the order transaction, with `UNIQUE (coupon_id, user_id)`. The second checkout's insert hits the constraint, its transaction rolls back, and the user sees *“coupon already used”*.",
+        "For limited stock (*first 1,000 users*), use a conditional update: `UPDATE coupons SET used = used + 1 WHERE id = $1 AND used < max_uses` — zero rows updated means it's gone."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "A: INSERT redemption ✓"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "B: unique violation → rollback"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "1 redemption",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "expected": "1 redemption",
+        "actual": "1",
+        "tool": "conditional write"
+      },
+      "code": {
+        "title": "Redemption inside the order transaction",
+        "note": "Error 23505 is PostgreSQL's unique_violation — translate it into a friendly message.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "async function checkout(userId, cart, couponCode) {",
+              "  try {",
+              "    return await db.tx(async (t) => {",
+              "      const order = await t.one(\"INSERT INTO orders (user_id, total) VALUES ($1, $2) RETURNING id\", [userId, cart.total]);",
+              "      if (couponCode) {",
+              "        const coupon = await t.one(\"SELECT id, discount FROM coupons WHERE code = $1\", [couponCode]);",
+              "        // UNIQUE (coupon_id, user_id): a concurrent second redemption fails here",
+              "        await t.none(\"INSERT INTO coupon_redemptions (coupon_id, user_id, order_id) VALUES ($1, $2, $3)\",",
+              "          [coupon.id, userId, order.id]);",
+              "        await t.none(\"UPDATE orders SET discount = $2 WHERE id = $1\", [order.id, coupon.discount]);",
+              "      }",
+              "      return order;",
+              "    });",
+              "  } catch (err) {",
+              "    if (err.code === \"23505\") throw new UserError(\"This coupon has already been used.\");",
+              "    throw err;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE coupon_redemptions (",
+              "  coupon_id bigint NOT NULL REFERENCES coupons(id),",
+              "  user_id   bigint NOT NULL,",
+              "  order_id  bigint NOT NULL,",
+              "  PRIMARY KEY (coupon_id, user_id)          -- once per user, enforced by the database",
+              ");",
+              "",
+              "-- Limited quantity: atomic \"take one if any left\"",
+              "UPDATE coupons SET used = used + 1",
+              "WHERE  id = $1 AND used < max_uses",
+              "RETURNING used;                             -- no row → sold out"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "When the database can't guard it",
+      "body": [
+        "Abandoned-cart reminders are sent by a scheduled job on all 3 pods. Each pod finds carts idle for 24 h and calls an external **WhatsApp API**. Customers get the same reminder **three times**.",
+        "The side effect is outside your database, so there's no constraint to lean on. The team adds a Redis lock — and still sees occasional duplicates when a pod pauses for a long garbage collection."
+      ],
+      "show": [
+        "api",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "api"
+      ],
+      "nodeSub": {
+        "api": "3 pods run the job"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "find idle carts"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request",
+          "label": "lock acquired (10 s)"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "miss",
+          "label": "GC pause 12 s → lock expired"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "2 pods think they hold it",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "expected": "1 message",
+        "actual": "3 → 2",
+        "tool": "lock?"
+      },
+      "quiz": {
+        "question": "Why can a lock with an expiry still let two workers act?",
+        "options": [
+          {
+            "text": "The holder can pause past the expiry; another worker takes the lock while the first still believes it has it",
+            "correct": true,
+            "why": "Yes. A lock with a TTL is a lease, and leases can expire under you. The resource must reject stale holders."
+          },
+          {
+            "text": "Redis is unreliable",
+            "why": "Even a perfect lock service has this problem with expiring locks."
+          },
+          {
+            "text": "The TTL was too short",
+            "why": "Any TTL can be exceeded by a long enough pause."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Locks with tokens — and fencing",
+      "body": [
+        "Acquire with `SET key token NX PX 30000` (only if absent, with expiry) and release with a script that deletes **only if the token is still yours** — never delete someone else's lock.",
+        "Because a lock can expire under you, pass a **fencing token** — an ever-increasing number issued with each lock — to the thing you're protecting, which rejects any token lower than the highest it has seen. Simplest of all: make the action idempotent (*reminder for cart 42, day 3* as a unique key), so a duplicate does nothing."
+      ],
+      "show": [
+        "api",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request",
+          "label": "SET NX PX + token 57"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "send if token ≥ 57"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "hit",
+          "label": "stale token 56 rejected"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "fenced",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "expected": "1 message",
+        "actual": "1",
+        "tool": "lock + fencing"
+      },
+      "code": {
+        "title": "A safe Redis lock",
+        "note": "For leader election and long-held locks, prefer a consensus system (etcd, ZooKeeper) or a DB advisory lock.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { randomUUID } from \"node:crypto\";",
+              "",
+              "// Release only if we still own it: compare and delete atomically in Lua",
+              "const RELEASE = `",
+              "  if redis.call(\"GET\", KEYS[1]) == ARGV[1] then",
+              "    return redis.call(\"DEL\", KEYS[1])",
+              "  end",
+              "  return 0",
+              "`;",
+              "",
+              "export async function withLock(name, ttlMs, fn) {",
+              "  const token = randomUUID();",
+              "  // NX: only if no one holds it · PX: auto-expire so a crashed holder can't block forever",
+              "  const ok = await redis.set(`lock:${name}`, token, \"NX\", \"PX\", ttlMs);",
+              "  if (!ok) return { skipped: true };",
+              "",
+              "  const fence = await redis.incr(`fence:${name}`);   // monotonically increasing per lock",
+              "  try {",
+              "    return await fn(fence);                           // pass the fence to whatever you write",
+              "  } finally {",
+              "    await redis.eval(RELEASE, 1, `lock:${name}`, token);",
+              "  }",
+              "}",
+              "",
+              "// The protected write rejects stale holders",
+              "await withLock(\"cart-reminders\", 30_000, (fence) =>",
+              "  db.none(`UPDATE jobs SET last_fence = $1, ran_at = now()",
+              "           WHERE name = 'cart-reminders' AND last_fence < $1`, [fence]));"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Races in the UI",
+      "body": [
+        "The browser races too. The user taps **+** three times; responses arrive out of order and the slow first response (*qty 2*) overwrites the fast last one (*qty 4*). Search-as-you-type shows results for an old query.",
+        "Fixes: have the server return the authoritative value (or a **version**) and ignore responses older than what's displayed; **abort** superseded requests; for counters, send **deltas** (`+1`) not absolute values; apply optimistic updates and reconcile with the server's answer."
+      ],
+      "show": [
+        "tabA",
+        "api"
+      ],
+      "focus": [
+        "tabA"
+      ],
+      "flows": [
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request",
+          "label": "+1 (v5)"
+        },
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request",
+          "label": "+1 (v6)"
+        },
+        {
+          "from": "api",
+          "to": "tabA",
+          "kind": "response",
+          "label": "v6: qty 4"
+        },
+        {
+          "from": "api",
+          "to": "tabA",
+          "kind": "miss",
+          "label": "v5 arrives late → ignored"
+        }
+      ],
+      "metrics": {
+        "expected": "4",
+        "actual": "4",
+        "tool": "versioned responses"
+      },
+      "code": {
+        "title": "Ignore stale responses",
+        "note": "The server's `version` (or updated_at) decides which response is newest — not arrival order.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { useRef, useState } from \"react\";",
+              "",
+              "export function QuantityStepper({ productId, initial }) {",
+              "  const [item, setItem] = useState(initial);         // { quantity, version }",
+              "  const latest = useRef(initial.version);",
+              "",
+              "  async function add(delta) {",
+              "    setItem((i) => ({ ...i, quantity: i.quantity + delta }));   // optimistic",
+              "    const res = await fetch(`/api/cart/${productId}`, {",
+              "      method: \"PATCH\",",
+              "      headers: { \"Content-Type\": \"application/json\" },",
+              "      body: JSON.stringify({ delta }),                 // send the change, not the total",
+              "    });",
+              "    const server = await res.json();                   // { quantity, version }",
+              "    if (server.version > latest.current) {             // only newer answers may win",
+              "      latest.current = server.version;",
+              "      setItem(server);",
+              "    }",
+              "  }",
+              "  return <button onClick={() => add(1)}>+ {item.quantity}</button>;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Read-modify-write** → atomic statements (`qty = qty + 1`, `HINCRBY`).  **Check-then-insert** → unique constraint + upsert.  **Single-use or limited resources** → conditional writes and unique rows inside the transaction.",
+        "**Side effects outside the DB** → idempotency keys, or a lock with an owner token *and* a fencing token.  **UI races** → deltas, versions and aborting stale requests.  Prefer the database's guarantees over locks you build yourself."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "tabB",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "expected": "correct",
+        "actual": "correct",
+        "tool": "smallest that works"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Two requests update the same cart at once. What can go wrong?”",
+      "body": [
+        "Name the race patterns and give the precise fix for each — then mention distributed locks with their caveat."
+      ],
+      "show": [
+        "tabA",
+        "tabB",
+        "api",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "tabA",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "tabB",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "The classic is a lost update from read-modify-write: both read quantity 1 and both write 2. I'd make it a single atomic statement — `SET quantity = quantity + 1` — or `HINCRBY` in Redis.",
+        "Second, check-then-insert: two first-adds both see no row and insert duplicates. A unique constraint on cart and product plus an `INSERT … ON CONFLICT DO UPDATE` fixes it. Third, single-use resources like coupons: record the redemption in the order's transaction with a unique key, or use a conditional update like `WHERE used < max_uses`.",
+        "When the side effect is outside the database, I'd first make it idempotent with a unique key. If I need mutual exclusion, a Redis lock with `SET NX PX` and an owner token released by a compare-and-delete script — plus a fencing token, because a lock can expire while its holder is paused.",
+        "On the client, I'd send deltas, version responses and ignore stale ones so out-of-order replies can't overwrite newer state."
+      ]
+    }
+  ]
+}

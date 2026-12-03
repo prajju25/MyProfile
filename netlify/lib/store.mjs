@@ -41,28 +41,40 @@ export const isAuthorized = (req) => {
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
+const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
+const PROFILE_LISTS = ["skills", "workHistory", "education", "certifications", "accomplishments", "interests"];
+
+const validateProfile = (data) => {
+  const p = isObject(data) && Array.isArray(data.data) ? data.data[0] : null;
+  if (!isObject(p)) return "Profile must look like { data: [ { ... } ] }";
+  if (!isNonEmptyString(p.name)) return "Profile name is required";
+  const bad = PROFILE_LISTS.find((key) => p[key] !== undefined && !Array.isArray(p[key]));
+  return bad ? `Profile ${bad} must be a list` : null;
+};
+
+const validateApp = (app, index, seenIds) => {
+  if (!isObject(app)) return `App #${index + 1} is not an object`;
+  if (typeof app.id !== "string" || !/^[a-z0-9-]+$/.test(app.id)) {
+    return `App #${index + 1} needs an id using lowercase letters, numbers and dashes`;
+  }
+  if (seenIds.has(app.id)) return `Duplicate app id "${app.id}"`;
+  seenIds.add(app.id);
+  return isNonEmptyString(app.name) ? null : `App "${app.id}" needs a name`;
+};
+
+const validateApps = (data) => {
+  if (!Array.isArray(data)) return "Apps must be a list";
+  const seenIds = new Set();
+  for (const [i, app] of data.entries()) {
+    const problem = validateApp(app, i, seenIds);
+    if (problem) return problem;
+  }
+  return null;
+};
+
+const VALIDATORS = { profile: validateProfile, apps: validateApps };
+
 export const validateDoc = (doc, data) => {
-  if (doc === "profile") {
-    const p = isObject(data) && Array.isArray(data.data) ? data.data[0] : null;
-    if (!isObject(p)) return "Profile must look like { data: [ { ... } ] }";
-    if (typeof p.name !== "string" || !p.name.trim()) return "Profile name is required";
-    for (const key of ["skills", "workHistory", "education", "certifications", "accomplishments", "interests"]) {
-      if (p[key] !== undefined && !Array.isArray(p[key])) return `Profile ${key} must be a list`;
-    }
-    return null;
-  }
-  if (doc === "apps") {
-    if (!Array.isArray(data)) return "Apps must be a list";
-    const ids = new Set();
-    for (const [i, app] of data.entries()) {
-      if (!isObject(app)) return `App #${i + 1} is not an object`;
-      if (typeof app.id !== "string" || !/^[a-z0-9-]+$/.test(app.id))
-        return `App #${i + 1} needs an id using lowercase letters, numbers and dashes`;
-      if (ids.has(app.id)) return `Duplicate app id "${app.id}"`;
-      ids.add(app.id);
-      if (typeof app.name !== "string" || !app.name.trim()) return `App "${app.id}" needs a name`;
-    }
-    return null;
-  }
-  return "Unknown document";
+  const validate = VALIDATORS[doc];
+  return validate ? validate(data) : "Unknown document";
 };

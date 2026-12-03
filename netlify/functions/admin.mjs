@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   DOCS,
   HISTORY_LIMIT,
@@ -81,7 +82,7 @@ const actions = {
     if (!ext || typeof dataBase64 !== "string") return json({ error: "Only JPEG, PNG or WebP images" }, 415);
     const bytes = Buffer.from(dataBase64, "base64");
     if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return json({ error: "Image must be under 3 MB" }, 413);
-    const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const key = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}.${ext}`; // unguessable upload key
     await mediaStore().set(key, bytes, { metadata: { contentType } });
     return json({ ok: true, url: `/api/media/${key}` });
   },

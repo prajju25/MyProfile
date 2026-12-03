@@ -1,0 +1,887 @@
+{
+  "id": "cache-aside",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Caching & Performance",
+  "title": "Cache-Aside & Invalidation",
+  "subtitle": "Big Billion Day: 50,000 requests a minute for the same phone. Add a cache in ten lines — then spend the rest of the lesson on the two hard parts: stale prices and the stampede at midnight.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "caseId": "flipkart-sale",
+  "learn": [
+    {
+      "text": "The cache-aside read path: hit, miss, fill",
+      "step": 2
+    },
+    {
+      "text": "Why you delete the key on write instead of updating it",
+      "step": 4
+    },
+    {
+      "text": "The race that still leaves stale data — and the safety net",
+      "step": 5
+    },
+    {
+      "text": "Cache stampedes: locks, jitter and early refresh",
+      "step": 7
+    },
+    {
+      "text": "Write-through, write-behind and friends",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "hit",
+      "label": "Hit rate"
+    },
+    {
+      "id": "dbqps",
+      "label": "DB queries/s"
+    },
+    {
+      "id": "latency",
+      "label": "p95"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Shoppers",
+      "sub": "50k req/min",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "seller",
+      "label": "Pricing team",
+      "sub": "updates price",
+      "icon": "user",
+      "x": 110,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "Product service",
+      "sub": "Node.js × 6",
+      "icon": "server",
+      "x": 390,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "sub": "cache",
+      "icon": "bolt",
+      "x": 670,
+      "y": 130,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "MySQL",
+      "sub": "products",
+      "icon": "database",
+      "x": 670,
+      "y": 450,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "app"
+    },
+    {
+      "from": "seller",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "redis"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The database melts at 12:00",
+      "body": [
+        "The sale opens. Every shopper refreshes the same product page; each request runs the same `SELECT … JOIN …` for the phone's details, price and specs.",
+        "That data changes maybe once an hour — but MySQL is answering it **830 times a second**. CPU 95%, p95 latency 1.9 s, and checkout queries (which really need the DB) start timing out."
+      ],
+      "show": [
+        "users",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "SELECT product 42"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "CPU 95%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "0%",
+        "dbqps": "830",
+        "latency": "1.9 s"
+      },
+      "quiz": {
+        "question": "The same rarely-changing data is read 830×/s. What's the cheapest fix?",
+        "options": [
+          {
+            "text": "Add read replicas",
+            "why": "Helps, but you're still running the same query 830 times a second — just on more machines."
+          },
+          {
+            "text": "Keep the result in memory (Redis) and reuse it",
+            "correct": true,
+            "why": "Yes — a cache turns 830 identical queries into roughly one per TTL."
+          },
+          {
+            "text": "Make the query faster with an index",
+            "why": "Worth checking, but even a 2 ms query × 830/s is a lot of wasted work."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cache-aside: check, fall back, fill",
+      "body": [
+        "**Cache-aside** (lazy loading): the *application* manages the cache. Read the key from Redis → **hit**: return it. **Miss**: query the DB, write the result to Redis **with a TTL**, return it.",
+        "Only data that's actually requested gets cached, and if Redis dies the app still works (slower) by reading the DB. Hit rate climbs to 99.6%; MySQL drops to ~3 queries a second."
+      ],
+      "show": [
+        "users",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit",
+          "label": "GET product:42 → HIT"
+        },
+        {
+          "from": "redis",
+          "to": "app",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "users",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "hit": "99.6%",
+        "dbqps": "3",
+        "latency": "18 ms"
+      },
+      "code": {
+        "title": "The cache-aside read path",
+        "note": "Always set a TTL — it's your safety net when invalidation misses something.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const TTL_SECONDS = 300;   // 5 minutes",
+              "",
+              "async function getProduct(id) {",
+              "  const key = `product:${id}`;",
+              "",
+              "  const cached = await redis.get(key);          // 1. try the cache",
+              "  if (cached) return JSON.parse(cached);         //    HIT → ~1 ms",
+              "",
+              "  const product = await db.products.findById(id);  // 2. MISS → go to the database",
+              "  if (!product) return null;",
+              "",
+              "  // 3. Fill the cache. \"EX\" sets the expiry in seconds in the same command.",
+              "  await redis.set(key, JSON.stringify(product), \"EX\", TTL_SECONDS);",
+              "  return product;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring's cache abstraction implements cache-aside for you.",
+              "// application.yml:  spring.cache.type: redis",
+              "//                   spring.cache.redis.time-to-live: 5m",
+              "@Service",
+              "class ProductService {",
+              "",
+              "    // First call: runs the method and stores the result under \"products::42\".",
+              "    // Next calls with the same id: returned from Redis, method body never runs.",
+              "    @Cacheable(cacheNames = \"products\", key = \"#id\")",
+              "    public ProductDto get(long id) {",
+              "        return repo.findById(id).map(ProductDto::from).orElseThrow();",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import json",
+              "import redis.asyncio as redis",
+              "",
+              "r = redis.Redis()",
+              "TTL = 300",
+              "",
+              "async def get_product(pid: int):",
+              "    key = f\"product:{pid}\"",
+              "    if (cached := await r.get(key)) is not None:      # HIT",
+              "        return json.loads(cached)",
+              "",
+              "    product = await db.fetch_product(pid)              # MISS → database",
+              "    if product is None:",
+              "        return None",
+              "    await r.set(key, json.dumps(product), ex=TTL)      # fill with expiry",
+              "    return product"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The price changed — the page didn't",
+      "body": [
+        "At 12:20 the pricing team drops the phone from ₹19,999 to ₹17,999. The database updates instantly…",
+        "…but the cached copy says ₹19,999 for up to **5 more minutes**. Shoppers see the old price, then a different total at checkout. Support tickets pour in."
+      ],
+      "show": [
+        "users",
+        "seller",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "seller",
+          "to": "app",
+          "kind": "request",
+          "label": "price → ₹17,999"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "UPDATE"
+        },
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit",
+          "label": "₹19,999 (stale)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "stale for ≤ 5 min",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "99.6%",
+        "dbqps": "3",
+        "latency": "18 ms"
+      },
+      "quiz": {
+        "question": "After updating the DB, what should you do to the cache?",
+        "options": [
+          {
+            "text": "SET the new value into the cache too",
+            "why": "Tempting, but two concurrent updates can write to the cache in the opposite order and leave the *older* value cached."
+          },
+          {
+            "text": "DELETE the key, so the next read loads fresh data",
+            "correct": true,
+            "why": "Yes. Deleting is idempotent and order doesn't matter — the next reader repopulates from the source of truth."
+          },
+          {
+            "text": "Wait for the TTL",
+            "why": "That's the bug we're fixing."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Write to the DB, then delete the key",
+      "body": [
+        "On every write: **update the database first, then `DEL` the cache key**. The next read misses and loads the new price.",
+        "Why not update the cached value? Two admins save at once: A writes DB → B writes DB → B sets cache → **A sets cache** — the cache now holds A's *older* value until the TTL. Deleting has no such ordering problem.",
+        "Why DB first? If you delete first, a reader can sneak in between, load the *old* DB row and cache it again."
+      ],
+      "show": [
+        "users",
+        "seller",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "seller",
+          "to": "app",
+          "kind": "request",
+          "label": "price → ₹17,999"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "1. UPDATE"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "2. DEL product:42"
+        },
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "miss → load fresh"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "users",
+          "text": "₹17,999 ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "hit": "99.5%",
+        "dbqps": "4",
+        "latency": "19 ms"
+      },
+      "code": {
+        "title": "Invalidate on write",
+        "note": "Delete *every* key derived from this row — product page, listing pages, search snippets — or keep a list of them.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "async function updatePrice(id, price) {",
+              "  await db.products.update(id, { price });   // 1. source of truth first",
+              "",
+              "  // 2. then invalidate. DEL is safe to repeat and order-independent.",
+              "  await redis.del(`product:${id}`, `product-card:${id}`);",
+              "",
+              "  // Other app instances may also hold an in-process copy — tell them.",
+              "  await redis.publish(\"invalidate\", `product:${id}`);",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Service",
+              "class ProductService {",
+              "",
+              "    // Runs the method (DB update), then evicts \"products::<id>\" from Redis.",
+              "    // Eviction happens after the method returns successfully.",
+              "    @CacheEvict(cacheNames = \"products\", key = \"#id\")",
+              "    @Transactional",
+              "    public void updatePrice(long id, BigDecimal price) {",
+              "        repo.updatePrice(id, price);",
+              "    }",
+              "}",
+              "// Caveat: with @Transactional the evict may run before COMMIT is visible to",
+              "// other readers. For strict ordering, evict in an @TransactionalEventListener(AFTER_COMMIT)."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "async def update_price(pid: int, price: int):",
+              "    async with db.transaction():",
+              "        await db.execute(\"UPDATE products SET price=$1 WHERE id=$2\", price, pid)",
+              "    # after COMMIT — otherwise a reader could re-cache the old row",
+              "    await r.delete(f\"product:{pid}\", f\"product-card:{pid}\")"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The race that's left — and the safety net",
+      "body": [
+        "One rare race survives: reader **R** misses and loads the *old* row → writer **W** updates the DB and deletes the key → **R** finishes and caches the old row it loaded earlier. Stale until the TTL.",
+        "It needs a slow read overlapping a write, so it's rare — but at Flipkart scale *rare* happens daily. Defences, in increasing effort:",
+        "**Always keep a TTL** (bounds the damage).  **Delayed double delete** — delete again ~1 s after the write.  **Versioned keys** (`product:42:v17`) bumped on each write.  **Change-data-capture** — invalidate from the DB's binlog so no code path is forgotten."
+      ],
+      "show": [
+        "users",
+        "seller",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "R: read old row"
+        },
+        {
+          "from": "seller",
+          "to": "app",
+          "kind": "request",
+          "label": "W: update"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "W: DEL"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "R: SET old row"
+        }
+      ],
+      "metrics": {
+        "hit": "99.5%",
+        "dbqps": "4",
+        "latency": "19 ms"
+      },
+      "keyIdea": "Invalidation keeps the cache *mostly* right. The TTL guarantees it's *never wrong for long*. Use both."
+    },
+    {
+      "kind": "problem",
+      "title": "Midnight: the stampede",
+      "body": [
+        "The flash sale starts at 00:00. The hottest product's key expires at 00:00:03 — and in that instant **3,000 requests** all miss at once.",
+        "All 3,000 run the same heavy query against MySQL simultaneously. It takes 4 s under that load, so even more requests pile up behind them. This is a **cache stampede** (a.k.a. thundering herd, dog-piling)."
+      ],
+      "show": [
+        "users",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "MISS ×3000"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "same query ×3000"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "3,000 identical queries",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "0% (for 4 s)",
+        "dbqps": "3,000",
+        "latency": "4.2 s"
+      },
+      "quiz": {
+        "question": "How many of those 3,000 requests actually need to hit the database?",
+        "options": [
+          {
+            "text": "All of them — they all missed",
+            "why": "They all missed the *same key*. One load would answer everyone."
+          },
+          {
+            "text": "One — the rest should wait for it, or get the slightly stale value",
+            "correct": true,
+            "why": "Exactly. Coalesce the misses."
+          },
+          {
+            "text": "None — just raise the TTL",
+            "why": "A longer TTL delays the stampede; it doesn't prevent it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Coalesce, jitter, refresh early",
+      "body": [
+        "**Lock / single-flight**: the first request to miss takes a short Redis lock (`SET lock:product:42 NX PX 5000`) and rebuilds the value; others briefly wait and re-read, or serve the previous value.",
+        "**TTL jitter**: `300 ± 30 s` instead of exactly 300, so keys written together don't all expire together.",
+        "**Refresh ahead / stale-while-revalidate**: keep serving the old value and rebuild it in the background *before* it expires. For the sale's top 100 products, **pre-warm** the cache before midnight."
+      ],
+      "show": [
+        "users",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "handshake",
+          "label": "SET lock NX"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "1 query"
+        },
+        {
+          "from": "db",
+          "to": "app",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "SET + jittered TTL"
+        },
+        {
+          "from": "app",
+          "to": "users",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "1 query",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "hit": "99.9%",
+        "dbqps": "1",
+        "latency": "22 ms"
+      },
+      "code": {
+        "title": "Stampede protection",
+        "note": "Two layers: coalesce concurrent misses inside one process, and a Redis lock across all instances.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const inFlight = new Map();          // key → Promise, per process (\"single-flight\")",
+              "",
+              "const jitter = (base) => base + Math.floor(Math.random() * base * 0.1);   // +0–10%",
+              "",
+              "async function getProductSafe(id) {",
+              "  const key = `product:${id}`;",
+              "  const cached = await redis.get(key);",
+              "  if (cached) return JSON.parse(cached);",
+              "",
+              "  // Same process already loading this key? Share its promise.",
+              "  if (inFlight.has(key)) return inFlight.get(key);",
+              "",
+              "  const load = (async () => {",
+              "    // NX = only set if absent; PX = auto-expire in 5 s so a crash can't hold it forever.",
+              "    const gotLock = await redis.set(`lock:${key}`, \"1\", \"NX\", \"PX\", 5000);",
+              "    if (!gotLock) {",
+              "      await new Promise((r) => setTimeout(r, 50));   // someone else is loading — wait briefly",
+              "      const again = await redis.get(key);",
+              "      if (again) return JSON.parse(again);           // their result is ready",
+              "    }",
+              "    try {",
+              "      const product = await db.products.findById(id);",
+              "      await redis.set(key, JSON.stringify(product), \"EX\", jitter(300));",
+              "      return product;",
+              "    } finally {",
+              "      await redis.del(`lock:${key}`);",
+              "    }",
+              "  })();",
+              "",
+              "  inFlight.set(key, load);",
+              "  try { return await load; } finally { inFlight.delete(key); }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Caffeine (in-process) refreshes hot entries in the background:",
+              "// after 4 min a read triggers an async reload, but callers keep getting the",
+              "// old value instantly — no request ever waits on a miss for a hot key.",
+              "LoadingCache<Long, ProductDto> local = Caffeine.newBuilder()",
+              "    .maximumSize(10_000)",
+              "    .refreshAfterWrite(Duration.ofMinutes(4))   // refresh-ahead",
+              "    .expireAfterWrite(Duration.ofMinutes(5))",
+              "    .build(id -> loadFromRedisOrDb(id));",
+              "",
+              "// For Spring @Cacheable, sync = true lets only ONE thread per key compute",
+              "// a missing value; the others block and then get that result.",
+              "@Cacheable(cacheNames = \"products\", key = \"#id\", sync = true)",
+              "public ProductDto get(long id) { return repo.findById(id).map(ProductDto::from).orElseThrow(); }"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import asyncio, json, random",
+              "",
+              "locks: dict[str, asyncio.Lock] = {}",
+              "",
+              "async def get_product_safe(pid: int):",
+              "    key = f\"product:{pid}\"",
+              "    if (cached := await r.get(key)) is not None:",
+              "        return json.loads(cached)",
+              "",
+              "    lock = locks.setdefault(key, asyncio.Lock())   # one loader per key in this process",
+              "    async with lock:",
+              "        if (cached := await r.get(key)) is not None:   # filled while we waited",
+              "            return json.loads(cached)",
+              "        product = await db.fetch_product(pid)",
+              "        ttl = 300 + random.randint(0, 30)              # jitter: don't expire in lockstep",
+              "        await r.set(key, json.dumps(product), ex=ttl)",
+              "        return product"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The other caching patterns",
+      "body": [
+        "**Read-through** — the cache library loads from the DB itself on a miss (`@Cacheable`, Caffeine `LoadingCache`). Same idea as cache-aside, less code.",
+        "**Write-through** — every write goes to cache *and* DB synchronously. Reads are always warm; writes are slower; you cache things nobody reads.  **Write-behind** — write to the cache, flush to the DB later in batches. Very fast writes, but data is lost if the cache dies first — counters and analytics only.",
+        "**Negative caching** — cache *“not found”* briefly too, or bots requesting random IDs go straight to the DB.  **Hot keys** — one key read 100k×/s can overload a single Redis shard; add a tiny in-process cache (L1) in front."
+      ],
+      "show": [
+        "users",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "hit": "99.9%",
+        "dbqps": "1",
+        "latency": "18 ms"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Read:** cache → miss → DB → set with TTL.  **Write:** DB first, then `DEL` (never `SET`).  **TTL** is the safety net for the races invalidation can't catch.",
+        "**Stampedes:** single-flight + Redis `SET NX` lock, TTL jitter, refresh-ahead, pre-warm before known spikes.  **Extras:** negative caching, L1 for hot keys, write-through/behind only when their trade-offs fit."
+      ],
+      "show": [
+        "users",
+        "seller",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit"
+        },
+        {
+          "from": "seller",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "DEL"
+        }
+      ],
+      "metrics": {
+        "hit": "99.9%",
+        "dbqps": "1",
+        "latency": "18 ms"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you keep the cache consistent with the database?”",
+      "body": [
+        "A classic. Show the write ordering, the remaining race, and stampede handling."
+      ],
+      "show": [
+        "users",
+        "seller",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "seller",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "UPDATE"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "DEL"
+        },
+        {
+          "from": "users",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit"
+        }
+      ],
+      "answer": [
+        "I use cache-aside with a TTL on every key. Reads check Redis, fall back to the DB on a miss and populate the cache. Writes update the database first and then delete the key — not update it — because deletes are idempotent and immune to two writers racing.",
+        "There's still a rare race where a slow reader caches a row it loaded before a concurrent write. The TTL bounds that; for stricter data I'd add a delayed second delete, versioned keys, or drive invalidation from CDC on the binlog so no write path is missed.",
+        "For hot keys I prevent stampedes with single-flight plus a short `SET NX` lock, jittered TTLs, and refresh-ahead so popular items never actually expire under load — and I pre-warm before known spikes like a sale.",
+        "And I decide per data type how stale is acceptable: product descriptions can lag minutes; inventory and price at checkout always read the source of truth."
+      ]
+    }
+  ]
+}

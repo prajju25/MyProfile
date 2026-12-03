@@ -13,7 +13,7 @@ type Scene = {
 const scenes = new Set<Scene>();
 let ticking = false;
 
-const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
 const measure = () => {
   ticking = false;

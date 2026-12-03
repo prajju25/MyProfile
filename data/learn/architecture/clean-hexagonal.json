@@ -1,0 +1,969 @@
+{
+  "id": "clean-hexagonal",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "Clean & Hexagonal Architecture",
+  "subtitle": "Discount rules live inside an Express handler next to SQL and payment-SDK calls: tests need a real database and a payment sandbox, and changing providers touches 60 files. Put the business core in the middle and keep frameworks at the edges.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "The dependency rule",
+      "step": 2
+    },
+    {
+      "text": "Driving and driven ports",
+      "step": 3
+    },
+    {
+      "text": "Thin controllers, mapping repositories",
+      "step": 4
+    },
+    {
+      "text": "Swapping an adapter",
+      "step": 6
+    },
+    {
+      "text": "Testing the core with fakes",
+      "step": 7
+    },
+    {
+      "text": "When it's overkill",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "imports",
+      "label": "Framework imports in core"
+    },
+    {
+      "id": "tests",
+      "label": "Test suite"
+    },
+    {
+      "id": "swap",
+      "label": "Provider switch"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rest",
+      "label": "REST controller",
+      "sub": "driving adapter",
+      "icon": "globe",
+      "x": 130,
+      "y": 150,
+      "tone": "cyan"
+    },
+    {
+      "id": "consumer",
+      "label": "Kafka consumer",
+      "sub": "driving adapter",
+      "icon": "flow",
+      "x": 130,
+      "y": 410,
+      "tone": "cyan"
+    },
+    {
+      "id": "core",
+      "label": "Application core",
+      "sub": "use cases + domain",
+      "icon": "grid",
+      "x": 450,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "repo",
+      "label": "Postgres adapter",
+      "sub": "driven adapter",
+      "icon": "database",
+      "x": 780,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "pay",
+      "label": "Payment adapter",
+      "sub": "driven adapter",
+      "icon": "shield",
+      "x": 830,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "mail",
+      "label": "Email adapter",
+      "sub": "driven adapter",
+      "icon": "mail",
+      "x": 780,
+      "y": 440,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "rest",
+      "to": "core"
+    },
+    {
+      "from": "consumer",
+      "to": "core"
+    },
+    {
+      "from": "core",
+      "to": "repo"
+    },
+    {
+      "from": "core",
+      "to": "pay"
+    },
+    {
+      "from": "core",
+      "to": "mail"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Business rules welded to the framework",
+      "body": [
+        "`POST /orders` is a 900-line Express handler: it reads `req.body`, runs Prisma queries, applies coupon and loyalty rules, calls the Stripe SDK and sends email — all inline. The same rules are copy-pasted into the Kafka consumer that handles reorders.",
+        "Testing a discount rule needs a database, a Stripe sandbox and an SMTP stub; the suite takes **25 minutes** and flakes. Moving to a different payment provider means touching **60 files**."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "warn": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "rules + SQL + SDK calls mixed"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request",
+          "label": "req, res everywhere"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request",
+          "label": "raw Prisma"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request",
+          "label": "Stripe SDK inline"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "core",
+          "text": "can't test in isolation",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "imports": "express, prisma, stripe",
+        "tests": "25 min, flaky",
+        "swap": "60 files"
+      },
+      "quiz": {
+        "question": "What change makes the business rules testable and the providers swappable?",
+        "options": [
+          {
+            "text": "Move the rules into a core that depends only on interfaces it defines; frameworks and SDKs implement those interfaces at the edges",
+            "correct": true,
+            "why": "Yes — the dependency rule: infrastructure depends on the core, never the other way round."
+          },
+          {
+            "text": "Mock every library in tests",
+            "why": "Tests become a mirror of the implementation and break on every refactor."
+          },
+          {
+            "text": "Split the handler into smaller functions in the same file",
+            "why": "Smaller pieces, same dependencies on Express, Prisma and Stripe."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The dependency rule",
+      "body": [
+        "Clean Architecture draws concentric layers: **domain** (entities, rules) → **application** (use cases) → **interface adapters** (controllers, repositories) → **frameworks and drivers** (Express, Prisma, Kafka, SDKs). Source-code dependencies point **inward only**.",
+        "The inner layers define the interfaces they need (`OrderRepository`, `PaymentGateway`); the outer layers implement them, and a composition root wires them together. The core never imports a framework — it can run in a test, a CLI or a Lambda unchanged."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "focus": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "imports nothing outside"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request",
+          "label": "depends on core"
+        },
+        {
+          "from": "repo",
+          "to": "core",
+          "kind": "response",
+          "label": "implements core's port"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "—",
+        "swap": "—"
+      },
+      "code": {
+        "title": "Layout that makes the rule visible",
+        "note": "If `domain/` or `application/` ever imports from `adapters/`, the rule is broken.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// domain/order.ts — plain TypeScript: no Express, no Prisma, no Stripe",
+              "export class Order {",
+              "  private status: \"DRAFT\" | \"PLACED\" = \"DRAFT\";",
+              "  private readonly events: DomainEvent[] = [];",
+              "",
+              "  constructor(readonly id: string, readonly customerId: string, private readonly lines: OrderLine[]) {}",
+              "",
+              "  total(): Money {",
+              "    return this.lines.reduce((sum, l) => sum.plus(l.price.times(l.qty)), Money.zero(\"INR\"));",
+              "  }",
+              "",
+              "  place(discount: Discount): void {",
+              "    if (this.lines.length === 0) throw new DomainError(\"cannot place an empty order\");",
+              "    if (this.status !== \"DRAFT\") throw new DomainError(`order is ${this.status}`);",
+              "    this.status = \"PLACED\";",
+              "    this.events.push({ type: \"OrderPlaced\", orderId: this.id, total: discount.apply(this.total()) });",
+              "  }",
+              "",
+              "  pullEvents(): DomainEvent[] {",
+              "    return this.events.splice(0);",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "label": "Folder layout",
+            "lines": [
+              "src/",
+              "├── domain/                    # entities, value objects, domain errors — no imports from outside",
+              "│   ├── order.ts",
+              "│   └── money.ts",
+              "├── application/               # use cases + the ports they need",
+              "│   ├── place-order.ts",
+              "│   └── ports.ts               # OrderRepository, PaymentGateway, Notifier (interfaces)",
+              "├── adapters/",
+              "│   ├── in/                    # driving: HTTP controllers, Kafka consumers, CLI",
+              "│   │   ├── http-orders.ts",
+              "│   │   └── kafka-reorders.ts",
+              "│   └── out/                   # driven: Postgres, payment provider, email",
+              "│       ├── prisma-order-repository.ts",
+              "│       ├── stripe-payment-gateway.ts",
+              "│       └── ses-notifier.ts",
+              "└── main.ts                    # composition root: create adapters, inject into use cases"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Ports and adapters",
+      "body": [
+        "Hexagonal architecture (Alistair Cockburn) says the same thing with a different picture: the core talks to the world only through **ports**. **Driving ports** are how the world calls the app (`PlaceOrder`). **Driven ports** are what the app needs from the world (`OrderRepository`, `PaymentGateway`, `Notifier`).",
+        "**Adapters** plug into ports: an HTTP controller and a Kafka consumer both drive the same use case; Postgres, a payment provider and an email service sit behind driven ports. The use case orchestrates; the domain decides."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "focus": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "PlaceOrder use case"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request",
+          "label": "PlaceOrder"
+        },
+        {
+          "from": "consumer",
+          "to": "core",
+          "kind": "request",
+          "label": "PlaceOrder"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request",
+          "label": "OrderRepository"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request",
+          "label": "PaymentGateway"
+        },
+        {
+          "from": "core",
+          "to": "mail",
+          "kind": "request",
+          "label": "Notifier"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "—",
+        "swap": "—"
+      },
+      "code": {
+        "title": "The use case and its ports",
+        "note": "Ports are written in the core's language (Money, Order), not in any provider's terms.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// application/ports.ts — driven ports, defined by the core",
+              "export interface OrderRepository {",
+              "  findDraft(id: string): Promise<Order | null>;",
+              "  save(order: Order): Promise<void>;",
+              "}",
+              "export interface PaymentGateway {",
+              "  charge(orderId: string, amount: Money, method: PaymentMethodToken): Promise<{ paymentId: string }>;",
+              "}",
+              "export interface Notifier {",
+              "  orderConfirmed(customerId: string, orderId: string): Promise<void>;",
+              "}",
+              "",
+              "// application/place-order.ts — the driving port's implementation",
+              "export class PlaceOrder {",
+              "  constructor(",
+              "    private readonly orders: OrderRepository,",
+              "    private readonly payments: PaymentGateway,",
+              "    private readonly notifier: Notifier,",
+              "    private readonly discounts: DiscountPolicy,       // domain service",
+              "  ) {}",
+              "",
+              "  async execute(cmd: { orderId: string; customerId: string; method: PaymentMethodToken }) {",
+              "    const order = await this.orders.findDraft(cmd.orderId);",
+              "    if (!order) throw new NotFound(\"order\");",
+              "",
+              "    order.place(this.discounts.for(cmd.customerId)); // business rules live in the domain",
+              "    const { paymentId } = await this.payments.charge(order.id, order.total(), cmd.method);",
+              "    await this.orders.save(order);",
+              "    await this.notifier.orderConfirmed(cmd.customerId, order.id);",
+              "    return { orderId: order.id, paymentId };",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Same shape in Spring — note: the core has no Spring annotations",
+              "public interface PaymentGateway {                          // application.port.out",
+              "    PaymentId charge(OrderId orderId, Money amount, PaymentMethodToken method);",
+              "}",
+              "",
+              "public final class PlaceOrderService implements PlaceOrderUseCase {   // application.service",
+              "    private final OrderRepository orders;",
+              "    private final PaymentGateway payments;",
+              "    private final Notifier notifier;",
+              "",
+              "    public PlaceOrderService(OrderRepository orders, PaymentGateway payments, Notifier notifier) {",
+              "        this.orders = orders;",
+              "        this.payments = payments;",
+              "        this.notifier = notifier;",
+              "    }",
+              "",
+              "    @Override",
+              "    public PlacedOrder place(PlaceOrderCommand cmd) {",
+              "        Order order = orders.findDraft(cmd.orderId()).orElseThrow(() -> new NotFound(\"order\"));",
+              "        order.place();",
+              "        PaymentId paymentId = payments.charge(order.id(), order.total(), cmd.method());",
+              "        orders.save(order);",
+              "        notifier.orderConfirmed(order.customerId(), order.id());",
+              "        return new PlacedOrder(order.id(), paymentId);",
+              "    }",
+              "}",
+              "",
+              "// Composition root: Spring wires adapters to ports",
+              "@Configuration",
+              "class Wiring {",
+              "    @Bean PlaceOrderUseCase placeOrder(OrderRepository o, PaymentGateway p, Notifier n) {",
+              "        return new PlaceOrderService(o, p, n);",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Adapters: thin at the edges",
+      "body": [
+        "A **driving adapter** translates a protocol into a use-case call and back: parse and validate the HTTP request, call `PlaceOrder`, map results and domain errors to status codes. No business rules.",
+        "A **driven adapter** implements a port with real technology and **maps** between the domain model and the outside shape — DB rows, provider payloads. ORM entities and SDK types never cross into the core."
+      ],
+      "show": [
+        "rest",
+        "core",
+        "repo"
+      ],
+      "focus": [
+        "rest",
+        "repo"
+      ],
+      "nodeSub": {
+        "rest": "HTTP ↔ command",
+        "repo": "row ↔ Order"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request",
+          "label": "PlaceOrder command"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request",
+          "label": "save(Order)"
+        },
+        {
+          "from": "repo",
+          "to": "core",
+          "kind": "response",
+          "label": "Order (domain)"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "—",
+        "swap": "—"
+      },
+      "code": {
+        "title": "A controller and a repository adapter",
+        "note": "Domain errors are mapped to HTTP in one place, so the core never knows about status codes.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// adapters/in/http-orders.ts — driving adapter",
+              "export const ordersRouter = (placeOrder: PlaceOrder) =>",
+              "  Router().post(\"/orders/:id/place\", authenticate, async (req, res) => {",
+              "    const body = PlaceOrderBody.parse(req.body);          // validate input at the edge (zod)",
+              "    try {",
+              "      const result = await placeOrder.execute({",
+              "        orderId: req.params.id, customerId: req.user.sub, method: body.paymentMethod,",
+              "      });",
+              "      res.status(201).json(result);",
+              "    } catch (err) {",
+              "      if (err instanceof NotFound) return res.status(404).json({ error: err.message });",
+              "      if (err instanceof DomainError) return res.status(422).json({ error: err.message });",
+              "      throw err;",
+              "    }",
+              "  });",
+              "",
+              "// adapters/out/prisma-order-repository.ts — driven adapter",
+              "export class PrismaOrderRepository implements OrderRepository {",
+              "  constructor(private readonly db: PrismaClient) {}",
+              "",
+              "  async findDraft(id: string) {",
+              "    const row = await this.db.order.findFirst({ where: { id, status: \"DRAFT\" }, include: { lines: true } });",
+              "    return row ? OrderMapper.toDomain(row) : null;      // Prisma types stop here",
+              "  }",
+              "",
+              "  async save(order: Order) {",
+              "    const data = OrderMapper.toRow(order);",
+              "    await this.db.order.update({ where: { id: data.id }, data });",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// adapters/out/persistence — JPA entity stays out of the domain",
+              "@Entity @Table(name = \"orders\")",
+              "class OrderJpaEntity {",
+              "    @Id UUID id;",
+              "    String status;",
+              "    long totalPaise;",
+              "    @OneToMany(mappedBy = \"order\", cascade = CascadeType.ALL) List<OrderLineJpaEntity> lines;",
+              "}",
+              "",
+              "@Repository",
+              "class JpaOrderRepository implements OrderRepository {     // implements the core's port",
+              "    private final SpringDataOrders jpa;",
+              "",
+              "    JpaOrderRepository(SpringDataOrders jpa) { this.jpa = jpa; }",
+              "",
+              "    @Override",
+              "    public Optional<Order> findDraft(OrderId id) {",
+              "        return jpa.findByIdAndStatus(id.value(), \"DRAFT\").map(OrderMapper::toDomain);",
+              "    }",
+              "",
+              "    @Override",
+              "    public void save(Order order) {",
+              "        jpa.save(OrderMapper.toEntity(order));",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Switching payment providers",
+      "body": [
+        "The business wants UPI and lower fees, so payments must move to a different provider for Indian customers while the old one stays for international cards.",
+        "In the old codebase this was a quarter-long project. Now the core depends only on `PaymentGateway`."
+      ],
+      "show": [
+        "rest",
+        "core",
+        "pay"
+      ],
+      "focus": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "provider A today"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request",
+          "label": "PaymentGateway.charge"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "fast",
+        "swap": "?"
+      },
+      "quiz": {
+        "question": "What has to change to add the new provider?",
+        "options": [
+          {
+            "text": "A new adapter that implements PaymentGateway, plus wiring that chooses an adapter per customer region — the use case and domain don't change",
+            "correct": true,
+            "why": "Yes — the change stays at the edge, and the core's tests still pass untouched."
+          },
+          {
+            "text": "The PlaceOrder use case, to call the new SDK",
+            "why": "Then the core depends on a provider again."
+          },
+          {
+            "text": "Every controller that takes payments",
+            "why": "Controllers call the use case; they never knew which provider was used."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Swap the adapter, not the core",
+      "body": [
+        "Write `RazorpayPaymentGateway implements PaymentGateway`; map `Money` to paise and the provider's response to a `paymentId`. A small **routing adapter** picks the gateway by region — still behind the same port.",
+        "Run the same **contract tests** against both adapters (sandbox mode) so they behave identically from the core's point of view. Total change: 2 new files and the wiring."
+      ],
+      "show": [
+        "rest",
+        "core",
+        "pay"
+      ],
+      "focus": [
+        "pay"
+      ],
+      "nodeSub": {
+        "pay": "IN → Razorpay · else Stripe"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request",
+          "label": "PaymentGateway.charge"
+        },
+        {
+          "from": "pay",
+          "to": "core",
+          "kind": "response",
+          "label": "paymentId"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pay",
+          "text": "core untouched",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "fast",
+        "swap": "2 files + wiring"
+      },
+      "code": {
+        "title": "Two adapters behind one port",
+        "note": "Provider types (orders, intents, paise vs. cents) stay inside each adapter.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "export class RazorpayPaymentGateway implements PaymentGateway {",
+              "  constructor(private readonly rzp: Razorpay) {}",
+              "",
+              "  async charge(orderId: string, amount: Money, method: PaymentMethodToken) {",
+              "    const rzpOrder = await this.rzp.orders.create({",
+              "      amount: amount.toMinorUnits(),          // paise",
+              "      currency: amount.currency,",
+              "      receipt: orderId,",
+              "    });",
+              "    return { paymentId: rzpOrder.id };",
+              "  }",
+              "}",
+              "",
+              "export class StripePaymentGateway implements PaymentGateway {",
+              "  constructor(private readonly stripe: Stripe) {}",
+              "",
+              "  async charge(orderId: string, amount: Money, method: PaymentMethodToken) {",
+              "    const intent = await this.stripe.paymentIntents.create(",
+              "      { amount: amount.toMinorUnits(), currency: amount.currency.toLowerCase(), payment_method: method, confirm: true },",
+              "      { idempotencyKey: `order-${orderId}` },",
+              "    );",
+              "    return { paymentId: intent.id };",
+              "  }",
+              "}",
+              "",
+              "// Still a PaymentGateway: the core can't tell there are two providers",
+              "export class RegionalPaymentGateway implements PaymentGateway {",
+              "  constructor(private readonly india: PaymentGateway, private readonly global: PaymentGateway) {}",
+              "",
+              "  charge(orderId: string, amount: Money, method: PaymentMethodToken) {",
+              "    return (amount.currency === \"INR\" ? this.india : this.global).charge(orderId, amount, method);",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Testing the core with fakes",
+      "body": [
+        "Because the core only needs ports, tests can plug in **fakes** — an in-memory repository, a gateway that records charges — and exercise every business rule in **milliseconds**, with no database, network or mocking library.",
+        "Adapters get their own focused **integration tests** against real infrastructure (Testcontainers for Postgres, provider sandboxes). The result is a wide base of fast core tests and a thin layer of slower adapter tests."
+      ],
+      "show": [
+        "core"
+      ],
+      "focus": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "300 tests · 1.8 s"
+      },
+      "metrics": {
+        "imports": "0",
+        "tests": "1.8 s core + 40 s adapters",
+        "swap": "2 files + wiring"
+      },
+      "code": {
+        "title": "Fast core tests, real adapter tests",
+        "note": "Fakes are real implementations of the ports, so tests check behaviour, not which methods were called.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "TypeScript",
+            "lines": [
+              "// place-order.test.ts — node:test, no DB, no network",
+              "import { test } from \"node:test\";",
+              "import assert from \"node:assert/strict\";",
+              "",
+              "class InMemoryOrders implements OrderRepository {",
+              "  constructor(private readonly rows = new Map<string, Order>()) {}",
+              "  async findDraft(id: string) { return this.rows.get(id) ?? null; }",
+              "  async save(order: Order) { this.rows.set(order.id, order); }",
+              "}",
+              "",
+              "class RecordingGateway implements PaymentGateway {",
+              "  charges: Money[] = [];",
+              "  async charge(_id: string, amount: Money) { this.charges.push(amount); return { paymentId: \"pay_1\" }; }",
+              "}",
+              "",
+              "test(\"loyal customers get 10% off\", async () => {",
+              "  const orders = new InMemoryOrders(new Map([[\"o1\", anOrder({ total: \"1000.00\" })]]));",
+              "  const gateway = new RecordingGateway();",
+              "  const placeOrder = new PlaceOrder(orders, gateway, new NoopNotifier(), new LoyaltyDiscount([\"c1\"]));",
+              "",
+              "  await placeOrder.execute({ orderId: \"o1\", customerId: \"c1\", method: \"tok_test\" });",
+              "",
+              "  assert.equal(gateway.charges[0].toString(), \"INR 900.00\");",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Adapter integration test against a real Postgres in Docker",
+              "@Testcontainers",
+              "@DataJpaTest",
+              "@Import(JpaOrderRepository.class)",
+              "@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)",
+              "class JpaOrderRepositoryTest {",
+              "",
+              "    @Container @ServiceConnection",
+              "    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(\"postgres:16\");",
+              "",
+              "    @Autowired JpaOrderRepository repository;",
+              "",
+              "    @Test",
+              "    void savesAndLoadsAnOrderRoundTrip() {",
+              "        Order order = Orders.draftWithTwoLines();",
+              "        repository.save(order);",
+              "",
+              "        Order loaded = repository.findDraft(order.id()).orElseThrow();",
+              "",
+              "        assertThat(loaded.total()).isEqualTo(order.total());   // mapping preserved the aggregate",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "When it's overkill — and how to enforce it when it isn't",
+      "body": [
+        "Ports and mappers cost code. A thin CRUD service with no real rules (an admin API over a table) gains little; a simple layered or **vertical-slice** structure is fine. Use the full pattern where **business rules are rich**, **integrations change**, or the logic must be reused across entry points.",
+        "Don't create an interface for every class — only at real boundaries (persistence, external services, messaging). And enforce the dependency rule with tooling; conventions erode under deadline pressure."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "focus": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "rich rules → worth it"
+      },
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "imports": "0 (enforced in CI)",
+        "tests": "1.8 s core",
+        "swap": "2 files + wiring"
+      },
+      "code": {
+        "title": "Fail the build when the core imports infrastructure",
+        "note": "dependency-cruiser for TypeScript; ArchUnit (or Spring Modulith) does the same for Java.",
+        "snippets": [
+          {
+            "lang": "node",
+            "label": "dependency-cruiser",
+            "lines": [
+              "// .dependency-cruiser.cjs",
+              "module.exports = {",
+              "  forbidden: [",
+              "    {",
+              "      name: \"core-must-not-depend-on-adapters\",",
+              "      severity: \"error\",",
+              "      from: { path: \"^src/(domain|application)/\" },",
+              "      to: { path: \"^src/adapters/\" },",
+              "    },",
+              "    {",
+              "      name: \"core-must-not-import-frameworks\",",
+              "      severity: \"error\",",
+              "      from: { path: \"^src/(domain|application)/\" },",
+              "      to: { path: \"node_modules/(express|@prisma|stripe|razorpay|kafkajs)\" },",
+              "    },",
+              "  ],",
+              "};",
+              "// CI: npx depcruise src --config .dependency-cruiser.cjs"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@AnalyzeClasses(packages = \"com.shop.orders\")",
+              "class HexagonalRules {",
+              "    @ArchTest",
+              "    static final ArchRule layers = onionArchitecture()",
+              "        .domainModels(\"..domain..\")",
+              "        .applicationServices(\"..application..\")",
+              "        .adapter(\"http\", \"..adapters.in.http..\")",
+              "        .adapter(\"persistence\", \"..adapters.out.persistence..\")",
+              "        .adapter(\"payments\", \"..adapters.out.payments..\");",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Dependency rule**: dependencies point inward; the domain and use cases import nothing from frameworks.  The core defines **ports** — driving (use cases) and driven (repositories, gateways, notifiers); **adapters** implement them at the edges and map to and from external shapes.",
+        "Payoffs: rules tested in milliseconds with **fakes**, infrastructure swapped by adding an adapter, the same use case behind HTTP, Kafka or CLI.  Use it where rules are rich and integrations change; enforce it with architecture tests."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "consumer",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "mail",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "imports": "0",
+        "tests": "1.8 s core",
+        "swap": "2 files + wiring"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “What's hexagonal architecture and why would you use it?”",
+      "body": [
+        "Define it precisely, show the benefit with an example, and admit the cost."
+      ],
+      "show": [
+        "rest",
+        "consumer",
+        "core",
+        "repo",
+        "pay",
+        "mail"
+      ],
+      "flows": [
+        {
+          "from": "rest",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "consumer",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "repo",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "pay",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Hexagonal architecture, or ports and adapters, puts the business logic in a core that has no dependency on frameworks, databases or external services. The core defines ports: driving ports are the use cases the outside world calls, and driven ports are interfaces for what the core needs, like an order repository or a payment gateway. Adapters implement those ports — an HTTP controller or Kafka consumer on the driving side, Postgres or a payment provider on the driven side. It's the same dependency rule as Clean Architecture: dependencies point inward.",
+        "The benefits are concrete. Business rules can be tested in milliseconds with in-memory fakes. Infrastructure can change without touching the core — adding a second payment provider becomes a new adapter and some wiring. And the same use case can be driven from REST, messaging or a batch job.",
+        "Adapters still get integration tests against real infrastructure, for example with Testcontainers, and I'd enforce the dependency rule with ArchUnit or dependency-cruiser in CI.",
+        "The cost is extra interfaces and mapping code, so I'd use it where the domain logic is rich or integrations are likely to change, and keep simple CRUD services simple."
+      ]
+    }
+  ]
+}

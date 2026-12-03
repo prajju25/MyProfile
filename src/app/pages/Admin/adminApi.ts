@@ -1,5 +1,11 @@
 import { ADMIN_API } from "../../Constants/ApiConstant";
 import type { ContentDoc } from "../../hooks/useContent";
+import type { ProfileObject } from "../../Interface/ProfileObject";
+import type { AppsObject } from "../../Interface/AppsObject";
+
+/** The two editable documents and the shape each one is stored in. */
+export type ProfileDoc = { data: Array<ProfileObject> };
+export type AdminDocs = { profile: ProfileDoc; apps: Array<AppsObject> };
 
 const PASSWORD_KEY = "pk-admin-password";
 
@@ -26,7 +32,7 @@ export const rememberPassword = (password: string) => {
   }
 };
 
-export const callAdmin = async <T = any>(
+export const callAdmin = async <T = unknown>(
   password: string,
   action: string,
   payload: Record<string, unknown> = {}
@@ -59,13 +65,13 @@ export type HistoryVersion = { key: string; savedAt: string };
 
 export const adminApi = (password: string) => ({
   verify: () => callAdmin(password, "verify"),
-  load: (doc: ContentDoc) => callAdmin<{ data: any; source: DocSource }>(password, "load", { doc }),
+  load: <K extends ContentDoc>(doc: K) => callAdmin<{ data: AdminDocs[K]; source: DocSource }>(password, "load", { doc }),
   save: (doc: ContentDoc, data: unknown) =>
     callAdmin<{ savedAt: string }>(password, "save", { doc, data }),
   history: (doc: ContentDoc) =>
     callAdmin<{ versions: Array<HistoryVersion> }>(password, "history", { doc }),
-  restore: (doc: ContentDoc, key: string) =>
-    callAdmin<{ data: any }>(password, "restore", { doc, key }),
+  restore: <K extends ContentDoc>(doc: K, key: string) =>
+    callAdmin<{ data: AdminDocs[K] }>(password, "restore", { doc, key }),
   upload: (contentType: string, dataBase64: string) =>
     callAdmin<{ url: string }>(password, "upload", { contentType, dataBase64 }),
 });
@@ -107,9 +113,13 @@ export const downloadJson = (filename: string, data: unknown) => {
   URL.revokeObjectURL(url);
 };
 
-export const slugify = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
+/** Trims leading/trailing dashes without a backtracking-prone regex. */
+const trimDashes = (s: string) => {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === "-") start++;
+  while (end > start && s[end - 1] === "-") end--;
+  return s.slice(start, end);
+};
+
+export const slugify = (text: string) => trimDashes(text.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 40);

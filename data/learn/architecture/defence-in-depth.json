@@ -1,0 +1,786 @@
+{
+  "id": "defence-in-depth",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "Defence in Depth & DDoS",
+  "subtitle": "“We have a WAF” — until an injection slips past it in a JSON body, and a botnet floods the login page the same week. Build layers so no single failure is fatal.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why one control is never enough",
+      "step": 1
+    },
+    {
+      "text": "The layers, edge to data",
+      "step": 2
+    },
+    {
+      "text": "Stopping injection: validation, parameters, least privilege",
+      "step": 3
+    },
+    {
+      "text": "Stopping XSS: encoding, CSP and headers",
+      "step": 4
+    },
+    {
+      "text": "The three kinds of DDoS and where to absorb them",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "layers",
+      "label": "Layers"
+    },
+    {
+      "id": "attack",
+      "label": "Attack"
+    },
+    {
+      "id": "impact",
+      "label": "Impact"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Customers",
+      "icon": "laptop",
+      "x": 110,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "bots",
+      "label": "Attacker / botnet",
+      "icon": "user",
+      "x": 110,
+      "y": 450,
+      "tone": "pink"
+    },
+    {
+      "id": "edge",
+      "label": "CDN edge",
+      "sub": "DDoS · WAF · bots",
+      "icon": "cloud",
+      "x": 370,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "App servers",
+      "sub": "private subnet",
+      "icon": "server",
+      "x": 630,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "isolated subnet",
+      "icon": "database",
+      "x": 880,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "siem",
+      "label": "Logs & alerts",
+      "sub": "detect + respond",
+      "icon": "flow",
+      "x": 630,
+      "y": 460,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "edge"
+    },
+    {
+      "from": "bots",
+      "to": "edge"
+    },
+    {
+      "from": "edge",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "app",
+      "to": "siem",
+      "optional": true
+    },
+    {
+      "from": "edge",
+      "to": "siem",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The WAF was the only wall",
+      "body": [
+        "The team's security plan was a **web application firewall** in front of the app. An attacker sends a SQL injection inside a nested JSON field the WAF rules don't inspect.",
+        "The app concatenates it into a query, the database user is the schema owner with access to every table, and nothing alerts. **Two million customer records** leave over a weekend."
+      ],
+      "show": [
+        "bots",
+        "edge",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "request",
+          "label": "{\"filter\":{\"name\":\"x' OR 1=1--\"}}"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "miss",
+          "label": "passed WAF"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "string-built SQL"
+        },
+        {
+          "from": "db",
+          "to": "app",
+          "kind": "response",
+          "label": "all rows"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "2 M records dumped",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "layers": "1",
+        "attack": "SQL injection",
+        "impact": "data breach"
+      },
+      "quiz": {
+        "question": "How many separate failures made this breach possible?",
+        "options": [
+          {
+            "text": "Several: WAF bypass, string-built SQL, an over-privileged DB user, and no detection",
+            "correct": true,
+            "why": "Right — any one of the missing layers would have stopped or exposed it. That's the point of defence in depth."
+          },
+          {
+            "text": "One — the WAF missed it",
+            "why": "The WAF is the first of several things that should have caught it."
+          },
+          {
+            "text": "None — injections can't be prevented",
+            "why": "Parameterised queries prevent them completely."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Layers that fail independently",
+      "body": [
+        "**Edge** — DDoS absorption, WAF, bot management, rate limits.  **Network** — private subnets, security groups, only the load balancer is public.  **Transport** — TLS everywhere, mTLS between services.",
+        "**Application** — authentication and authorisation on every endpoint, input validation, parameterised queries, output encoding, security headers.  **Data** — least-privileged DB users, encryption at rest, backups you've restored.  **Detection** — logs, alerts and a response plan.",
+        "Each layer assumes the one in front of it has failed."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "focus": [
+        "edge",
+        "app",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "siem",
+          "kind": "request",
+          "label": "audit events"
+        }
+      ],
+      "metrics": {
+        "layers": "6",
+        "attack": "—",
+        "impact": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Injection: validate, parameterise, least privilege",
+      "body": [
+        "**Validate at the boundary** with a schema: types, lengths, allowed values — reject anything else with 400.  **Parameterise every query**: values are sent separately from the SQL text, so input can never become code.",
+        "**Least privilege**: the app's DB user can `SELECT/INSERT/UPDATE` only its own tables — no `DROP`, no access to other schemas. Even a successful injection would reach far less."
+      ],
+      "show": [
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "focus": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "request",
+          "label": "x' OR 1=1--"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "edge",
+          "kind": "miss",
+          "label": "400 invalid input"
+        },
+        {
+          "from": "app",
+          "to": "siem",
+          "kind": "request",
+          "label": "alert: injection attempt"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "rejected at the boundary",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "layers": "3 of 6",
+        "attack": "SQL injection",
+        "impact": "none"
+      },
+      "code": {
+        "title": "Schema validation + parameterised queries",
+        "note": "The `$1` placeholder sends the value separately from the SQL — the database never parses it as code.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { z } from \"zod\";",
+              "",
+              "const SearchQuery = z.object({",
+              "  name: z.string().trim().min(1).max(100),",
+              "  status: z.enum([\"active\", \"blocked\"]).optional(),",
+              "  limit: z.coerce.number().int().min(1).max(100).default(20),",
+              "});",
+              "",
+              "app.get(\"/customers\", async (req, res) => {",
+              "  const parsed = SearchQuery.safeParse(req.query);",
+              "  if (!parsed.success) return res.status(400).json({ error: \"invalid_input\" });",
+              "  const { name, status, limit } = parsed.data;",
+              "",
+              "  // Parameterised: values travel separately from the SQL text",
+              "  const { rows } = await db.query(",
+              "    \"SELECT id, name, city FROM customers WHERE name ILIKE $1 AND ($2::text IS NULL OR status = $2) LIMIT $3\",",
+              "    [`%${name}%`, status ?? null, limit]",
+              "  );",
+              "  res.json(rows);",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Bean Validation at the boundary",
+              "public record CustomerSearch(",
+              "    @NotBlank @Size(max = 100) String name,",
+              "    @Pattern(regexp = \"active|blocked\") String status,",
+              "    @Min(1) @Max(100) int limit) {}",
+              "",
+              "@GetMapping(\"/customers\")",
+              "List<CustomerView> search(@Valid CustomerSearch q) {        // 400 automatically if invalid",
+              "    // Named parameters — never string concatenation",
+              "    return jdbc.query(",
+              "        \"SELECT id, name, city FROM customers WHERE name ILIKE :name LIMIT :limit\",",
+              "        Map.of(\"name\", \"%\" + q.name() + \"%\", \"limit\", q.limit()),",
+              "        CustomerView.MAPPER);",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- A role with only what the app needs",
+              "CREATE ROLE app_rw LOGIN PASSWORD '…';",
+              "GRANT CONNECT ON DATABASE shop TO app_rw;",
+              "GRANT USAGE ON SCHEMA public TO app_rw;",
+              "GRANT SELECT, INSERT, UPDATE ON customers, orders, carts TO app_rw;   -- no DELETE, no DDL",
+              "REVOKE ALL ON payments_ledger FROM app_rw;                           -- separate service owns this",
+              "",
+              "-- Row-level security as a further layer for multi-tenant tables",
+              "ALTER TABLE orders ENABLE ROW LEVEL SECURITY;",
+              "CREATE POLICY tenant_isolation ON orders",
+              "  USING (tenant_id = current_setting('app.tenant_id')::uuid);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "XSS: encode output, restrict scripts",
+      "body": [
+        "A product review contains `<script>` that steals session data. Layers: **encode output** — React escapes `{text}` automatically; never inject raw HTML, and sanitise with DOMPurify when you must.",
+        "**Content Security Policy** tells the browser which scripts may run at all — an injected inline script is refused even if encoding fails. Add **HttpOnly** cookies (script can't read them), `X-Content-Type-Options`, `frame-ancestors` against clickjacking, and **HSTS**."
+      ],
+      "show": [
+        "users",
+        "edge",
+        "app"
+      ],
+      "focus": [
+        "users"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "edge",
+          "kind": "response",
+          "label": "CSP + security headers"
+        },
+        {
+          "from": "edge",
+          "to": "users",
+          "kind": "response",
+          "label": "script blocked by CSP"
+        }
+      ],
+      "metrics": {
+        "layers": "4 of 6",
+        "attack": "stored XSS",
+        "impact": "none"
+      },
+      "code": {
+        "title": "Encoding and security headers",
+        "note": "Start CSP in report-only mode to find what would break, then enforce.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import helmet from \"helmet\";",
+              "import { randomBytes } from \"node:crypto\";",
+              "",
+              "app.use((req, res, next) => {",
+              "  res.locals.nonce = randomBytes(16).toString(\"base64\");   // fresh per response",
+              "  next();",
+              "});",
+              "",
+              "app.use(helmet({",
+              "  contentSecurityPolicy: {",
+              "    directives: {",
+              "      defaultSrc: [\"'self'\"],",
+              "      scriptSrc: [\"'self'\", (req, res) => `'nonce-${res.locals.nonce}'`],  // only our tagged scripts",
+              "      objectSrc: [\"'none'\"],",
+              "      frameAncestors: [\"'none'\"],          // can't be framed → no clickjacking",
+              "      upgradeInsecureRequests: [],",
+              "    },",
+              "  },",
+              "  strictTransportSecurity: { maxAge: 31536000, includeSubDomains: true, preload: true },",
+              "  referrerPolicy: { policy: \"strict-origin-when-cross-origin\" },",
+              "}));"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// Safe: React escapes text content — \"<script>\" is shown as text, not run",
+              "function Review({ review }) {",
+              "  return <p className=\"review\">{review.text}</p>;",
+              "}",
+              "",
+              "// When rich HTML is unavoidable, sanitise it first",
+              "import DOMPurify from \"dompurify\";",
+              "",
+              "function RichDescription({ html }) {",
+              "  const clean = DOMPurify.sanitize(html, { ALLOWED_TAGS: [\"b\", \"i\", \"em\", \"strong\", \"ul\", \"li\", \"p\", \"a\"] });",
+              "  // The prop name is deliberately scary: only ever pass sanitised HTML here",
+              "  return <div dangerouslySetInnerHTML={{ __html: clean }} />;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "1.2 million requests a second",
+      "body": [
+        "During a sale, a botnet of 80,000 IPs hammers `POST /login` and the search API — **1.2 M requests/s**. Autoscaling adds 200 pods in ten minutes; every one is saturated, the database connection pool is exhausted, and the cloud bill climbs.",
+        "Real customers get timeouts."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db"
+      ],
+      "warn": [
+        "app",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "request",
+          "label": "HTTP flood"
+        },
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "miss",
+          "label": "1.2 M req/s"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "pool exhausted"
+        },
+        {
+          "from": "users",
+          "to": "edge",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "200 pods, all at 100%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "layers": "5 of 6",
+        "attack": "L7 HTTP flood",
+        "impact": "outage + cost"
+      },
+      "quiz": {
+        "question": "Where should this traffic be stopped?",
+        "options": [
+          {
+            "text": "At the edge, before it reaches the origin: rate limits, bot challenges, caching, and an origin only the CDN can reach",
+            "correct": true,
+            "why": "Yes — the edge has far more capacity than any origin, and stopping it there costs the origin nothing."
+          },
+          {
+            "text": "Autoscale harder",
+            "why": "More pods means more targets and a bigger bill; the botnet scales cheaper than you do."
+          },
+          {
+            "text": "Block each attacking IP by hand",
+            "why": "80,000 IPs that rotate every few minutes."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Three kinds of DDoS",
+      "body": [
+        "**Volumetric (L3/L4)** — floods of UDP or amplified DNS/NTP replies measured in Tbps. Only a large anycast network (Cloudflare, AWS Shield, Akamai) can absorb it; your servers never should see it.",
+        "**Protocol (L4)** — SYN floods and **Slowloris** (opening connections and sending headers painfully slowly to tie up workers). Fix with SYN cookies, connection limits and short header/body timeouts.",
+        "**Application (L7)** — requests that look real but are expensive: logins, searches, checkout. Fix with per-IP/ASN/account rate limits, bot challenges, caching and making expensive endpoints cheaper."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app"
+      ],
+      "focus": [
+        "edge"
+      ],
+      "metrics": {
+        "layers": "—",
+        "attack": "L3/L4 · L4 · L7",
+        "impact": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Absorb at the edge, harden the origin",
+      "body": [
+        "The CDN's anycast network spreads the flood across hundreds of locations. **Edge rate limits** (e.g. 10 login attempts/min per IP) and **bot challenges** on suspicious traffic drop 99% of it; cacheable pages are served from the edge.",
+        "The **origin only accepts traffic from the CDN's IP ranges** (or a secret header / mTLS), so attackers can't bypass the edge. Origin-side limits and timeouts are the last guard."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "focus": [
+        "edge"
+      ],
+      "flows": [
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "miss",
+          "label": "challenged / 429"
+        },
+        {
+          "from": "users",
+          "to": "edge",
+          "kind": "hit",
+          "label": "served"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request",
+          "label": "clean traffic only"
+        },
+        {
+          "from": "edge",
+          "to": "siem",
+          "kind": "request",
+          "label": "attack metrics"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "edge",
+          "text": "99.2% dropped",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "layers": "6",
+        "attack": "L7 HTTP flood",
+        "impact": "none"
+      },
+      "code": {
+        "title": "Origin hardening in Nginx",
+        "note": "`limit_req` uses a leaky bucket per key; `burst` allows short spikes without rejecting them.",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "# Only the CDN may reach the origin (keep this list updated from the CDN's published ranges)",
+              "geo $from_cdn {",
+              "  default        0;",
+              "  173.245.48.0/20 1;",
+              "  103.21.244.0/22 1;",
+              "}",
+              "",
+              "# Per-client limits — the client IP is taken from the CDN's header (real_ip module)",
+              "limit_req_zone $binary_remote_addr zone=login:10m  rate=10r/m;",
+              "limit_req_zone $binary_remote_addr zone=api:10m    rate=20r/s;",
+              "limit_conn_zone $binary_remote_addr zone=conns:10m;",
+              "",
+              "server {",
+              "  listen 443 ssl;",
+              "",
+              "  # Slowloris: don't wait long for slow clients",
+              "  client_header_timeout 10s;",
+              "  client_body_timeout   10s;",
+              "  keepalive_timeout     15s;",
+              "  limit_conn conns 20;",
+              "",
+              "  if ($from_cdn = 0) { return 403; }",
+              "",
+              "  location = /api/login {",
+              "    limit_req zone=login burst=5 nodelay;",
+              "    limit_req_status 429;",
+              "    proxy_pass http://app;",
+              "  }",
+              "  location /api/ {",
+              "    limit_req zone=api burst=40 nodelay;",
+              "    proxy_pass http://app;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Detect, respond, recover",
+      "body": [
+        "Prevention eventually fails, so plan for it: centralised **logs** of auth failures, 4xx/5xx spikes and denied requests; **alerts** on anomalies (a user downloading 10,000 records, a new admin account); a written **runbook** for incidents.",
+        "On the data layer: **encryption at rest**, keys in a KMS, secrets in a vault (never in code), and **backups you've actually restored** — the last line against ransomware and mistakes."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "focus": [
+        "siem"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "siem",
+          "kind": "request",
+          "label": "auth failures, anomalies"
+        },
+        {
+          "from": "edge",
+          "to": "siem",
+          "kind": "request",
+          "label": "WAF + rate-limit events"
+        }
+      ],
+      "metrics": {
+        "layers": "6",
+        "attack": "—",
+        "impact": "contained"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "No single control is enough; build **independent layers**: edge, network, transport, application, data, detection.  Injection: schema validation, **parameterised queries**, least-privileged DB users.  XSS: output encoding, sanitising, **CSP**, HttpOnly cookies and security headers.",
+        "DDoS comes as volumetric, protocol and application floods — **absorb at the edge** with anycast, rate limits and bot challenges, lock the origin to the CDN, and keep timeouts short.  Log, alert and practise recovery."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "siem",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "layers": "6",
+        "attack": "—",
+        "impact": "contained"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you secure a public web application?”",
+      "body": [
+        "Walk the layers from the outside in, with one concrete control for each."
+      ],
+      "show": [
+        "users",
+        "bots",
+        "edge",
+        "app",
+        "db",
+        "siem"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "bots",
+          "to": "edge",
+          "kind": "miss"
+        },
+        {
+          "from": "edge",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd design for defence in depth, assuming each layer can fail. At the edge, a CDN with DDoS protection, a WAF with managed rules, bot management and rate limits on expensive endpoints like login and search — and the origin only accepts traffic from the CDN.",
+        "In the network, only the load balancer is public; app servers sit in private subnets and the database in an isolated one, with security groups allowing only the traffic each tier needs. TLS everywhere, mTLS between services.",
+        "In the application: authentication and authorisation on every endpoint, schema validation at the boundary, parameterised queries, output encoding with a strict CSP, HttpOnly SameSite cookies and security headers. The database user has least privilege, data is encrypted at rest, secrets live in a vault.",
+        "Finally, detection and recovery: centralised logs, alerts on anomalies, an incident runbook and regularly tested backups."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,628 @@
+{
+  "id": "flipkart-sale",
+  "kind": "case",
+  "track": "architecture",
+  "module": "Real-World Problems",
+  "title": "Flipkart Big Billion Day Product Page",
+  "subtitle": "Midnight. Ten million people open the same phone's page within minutes. It must load in 150 ms, show a believable price and stock — and never sell more phones than exist.",
+  "minutes": 12,
+  "level": "Advanced",
+  "lessonIds": [
+    "cache-aside",
+    "cdn-headers"
+  ],
+  "learn": [
+    {
+      "text": "Split one page into layers with different freshness needs",
+      "step": 3
+    },
+    {
+      "text": "Reserve stock atomically so you never oversell",
+      "step": 5
+    },
+    {
+      "text": "Survive a cold cache at a known spike time",
+      "step": 7
+    },
+    {
+      "text": "Answer a flash-sale design question end to end",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "edge",
+      "label": "Edge hit"
+    },
+    {
+      "id": "p95",
+      "label": "p95"
+    },
+    {
+      "id": "oversold",
+      "label": "Oversold"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Shoppers",
+      "sub": "10 M at 00:00",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "cdn",
+      "label": "CDN edge",
+      "sub": "Akamai / CloudFront",
+      "icon": "cloud",
+      "x": 330,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "Product service",
+      "sub": "autoscaled",
+      "icon": "server",
+      "x": 560,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "warmer",
+      "label": "Pre-warm job",
+      "sub": "runs 23:50",
+      "icon": "flow",
+      "x": 560,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "redis",
+      "label": "Redis cluster",
+      "sub": "details + stock",
+      "icon": "bolt",
+      "x": 800,
+      "y": 120,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "Inventory DB",
+      "sub": "source of truth",
+      "icon": "database",
+      "x": 800,
+      "y": 460,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "redis"
+    },
+    {
+      "from": "app",
+      "to": "db"
+    },
+    {
+      "from": "warmer",
+      "to": "redis",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "You own the product page for the sale's hero phone: **5,000 units** at ₹9,999. Traffic goes from 2k to **400k requests a second** at 00:00.",
+        "Targets: page **p95 under 150 ms**, a price that's never wrong at checkout, stock that looks honest, and **zero overselling**. The DB can safely handle ~5k queries a second."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "edge": "—",
+        "p95": "—",
+        "oversold": "—"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Cache the whole page?",
+      "body": [
+        "The quickest idea: cache the entire product page at the CDN for 60 s. Hit rate would be superb.",
+        "But the page mixes very different data: images and specs (change never), description and reviews summary (change hourly), **price** (can change during the sale), **stock** (changes every millisecond)."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "metrics": {
+        "edge": "?",
+        "p95": "?",
+        "oversold": "?"
+      },
+      "quiz": {
+        "question": "What's the right caching strategy for this page?",
+        "options": [
+          {
+            "text": "Cache everything for 60 s",
+            "why": "Stock and price would be up to a minute wrong — customers would add items that are long gone."
+          },
+          {
+            "text": "Cache nothing; it's too dynamic",
+            "why": "400k req/s straight to the origin and DB would collapse instantly."
+          },
+          {
+            "text": "Split it: long-cache the static parts, short-cache details, and fetch stock and price live from a fast store",
+            "correct": true,
+            "why": "Yes — each piece gets the freshness it needs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Layered caching",
+      "body": [
+        "**Images, JS, CSS** — hashed filenames, `max-age=1 year, immutable` at the CDN.  **Page shell + specs** — CDN with `s-maxage=300, stale-while-revalidate=60`: the edge answers 99% of requests.",
+        "**Price + stock** — a tiny separate API call (`/pdp/42/live`, ~200 bytes) served from **Redis**, with a 1–2 s CDN micro-cache so 400k req/s become a few hundred per edge location.",
+        "The DB only sees cache misses and actual orders."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "cdn",
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "page shell HIT"
+        },
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "request",
+          "label": "/live (1 s micro-cache)"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit",
+          "label": "price + stock"
+        }
+      ],
+      "metrics": {
+        "edge": "99.2%",
+        "p95": "60 ms",
+        "oversold": "—"
+      },
+      "code": {
+        "title": "Headers per layer",
+        "note": "`s-maxage` applies only to shared caches (the CDN); `max-age` applies to the browser.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Static, content-hashed assets: cache \"forever\" — the URL changes on deploy.",
+              "app.use(\"/static\", express.static(\"dist\", { immutable: true, maxAge: \"1y\" }));",
+              "",
+              "// Page shell + specs: CDN keeps 5 min, then serves stale for 60 s while refetching.",
+              "app.get(\"/p/:slug\", (req, res) => {",
+              "  res.set(\"Cache-Control\", \"public, max-age=0, s-maxage=300, stale-while-revalidate=60\");",
+              "  res.send(renderShell(req.params.slug));",
+              "});",
+              "",
+              "// Live price + stock: a 1-second CDN micro-cache. At 400k req/s that turns",
+              "// into ~1 origin request per second per edge location.",
+              "app.get(\"/pdp/:id/live\", async (req, res) => {",
+              "  const [price, stock] = await redis.mget(`price:${req.params.id}`, `stock:${req.params.id}`);",
+              "  res.set(\"Cache-Control\", \"public, max-age=0, s-maxage=1\");",
+              "  res.json({ price: Number(price), inStock: Number(stock) > 0, low: Number(stock) < 50 });",
+              "});"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "5,000 phones, 9,000 orders",
+      "body": [
+        "At 00:02 the warehouse reports 9,000 paid orders for 5,000 phones.",
+        "Checkout did `SELECT stock` → *“> 0, ok”* → create order → `UPDATE stock = stock - 1`. Thousands of requests read *“stock = 1”* in the same millisecond, all decided they could buy, and all wrote."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "SELECT stock → 1"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "SELECT stock → 1"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss",
+          "label": "UPDATE stock-1"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "stock = -4,000",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "edge": "99.2%",
+        "p95": "60 ms",
+        "oversold": "4,000"
+      },
+      "quiz": {
+        "question": "What's the fundamental bug?",
+        "options": [
+          {
+            "text": "Check-then-act isn't atomic — the check and the decrement must be one operation",
+            "correct": true,
+            "why": "Yes. Read-then-write under concurrency is a race; make it a single atomic step."
+          },
+          {
+            "text": "The database is too slow",
+            "why": "Even a fast DB has the same race."
+          },
+          {
+            "text": "The cache showed the wrong stock",
+            "why": "Display staleness is fine; the *reservation* must be exact."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Atomic reservation",
+      "body": [
+        "Reserve with a **single atomic operation** that checks *and* decrements: in Redis a small Lua script (Redis runs it without interruption); in SQL `UPDATE … SET stock = stock - 1 WHERE id = ? AND stock > 0` and check that one row changed.",
+        "Redis absorbs the burst at hundreds of thousands of ops/s; each successful reservation is then written to the DB (via a queue) as the real order. Unpaid reservations expire after 10 minutes and return their unit."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request",
+          "label": "EVAL reserve"
+        },
+        {
+          "from": "redis",
+          "to": "app",
+          "kind": "response",
+          "label": "OK (4,812 left)"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request",
+          "label": "order (queued)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "redis",
+          "text": "never below 0",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "edge": "99.2%",
+        "p95": "60 ms",
+        "oversold": "0"
+      },
+      "code": {
+        "title": "Check-and-decrement in one step",
+        "note": "Either version is safe under any amount of concurrency.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Redis executes a Lua script atomically: no other command runs in between.",
+              "const RESERVE = `",
+              "  local left = tonumber(redis.call('GET', KEYS[1]) or '0')",
+              "  if left <= 0 then return -1 end            -- sold out",
+              "  return redis.call('DECR', KEYS[1])         -- reserve one, return what's left",
+              "`;",
+              "",
+              "async function reserve(productId, userId) {",
+              "  const left = await redis.eval(RESERVE, 1, `stock:${productId}`);",
+              "  if (left < 0) return { ok: false, reason: \"SOLD_OUT\" };",
+              "",
+              "  // Hold for 10 minutes; a sweeper returns expired holds with INCR.",
+              "  await redis.set(`hold:${productId}:${userId}`, \"1\", \"EX\", 600);",
+              "  await orderQueue.add(\"create-order\", { productId, userId });   // DB write, async",
+              "  return { ok: true, left };",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Data JPA: atomic conditional update, returns rows affected.",
+              "@Modifying",
+              "@Query(\"UPDATE Inventory i SET i.stock = i.stock - 1 WHERE i.productId = :id AND i.stock > 0\")",
+              "int reserveOne(@Param(\"id\") long productId);",
+              "",
+              "@Transactional",
+              "public Order buy(long productId, long userId) {",
+              "    if (inventoryRepo.reserveOne(productId) == 0) throw new SoldOutException();",
+              "    return orderRepo.save(Order.pending(productId, userId));   // same transaction",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Database-only version: the WHERE makes it atomic.",
+              "UPDATE inventory",
+              "SET    stock = stock - 1",
+              "WHERE  product_id = 42",
+              "AND    stock > 0;            -- 0 rows updated ⇒ sold out, don't create the order",
+              "",
+              "-- With a CHECK constraint as a final guard:",
+              "ALTER TABLE inventory ADD CONSTRAINT stock_non_negative CHECK (stock >= 0);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "23:59:59 — every cache is cold",
+      "body": [
+        "The sale page went live at midnight, so nothing was cached: the first wave all **missed** the CDN and Redis together, piling 400k requests onto the origin before the caches filled. Pods autoscale in ~90 s — far too late."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "redis",
+        "db"
+      ],
+      "warn": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "miss",
+          "label": "400k req/s"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "CPU 100% · 5xx",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "edge": "0% (cold)",
+        "p95": "6 s",
+        "oversold": "0"
+      },
+      "quiz": {
+        "question": "The spike time is known weeks in advance. What do you do?",
+        "options": [
+          {
+            "text": "Rely on autoscaling",
+            "why": "It reacts in minutes; the spike takes seconds."
+          },
+          {
+            "text": "Pre-warm caches, pre-scale capacity, and shield the origin before 00:00",
+            "correct": true,
+            "why": "Yes — a known spike is a planning problem, not a reaction problem."
+          },
+          {
+            "text": "Lower all TTLs",
+            "why": "That makes it worse — more misses."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Pre-warm, pre-scale, shield",
+      "body": [
+        "**23:50** — a job loads the top 500 sale products into Redis and requests their pages through the CDN so every region's edge is warm. Pods are **scaled out ahead of time** (scheduled scaling), not by CPU alarms.",
+        "**Origin shield** — CDN edges ask one regional shield cache instead of the origin, so a miss costs 1 origin request, not 300. **Request collapsing** at the edge merges identical concurrent misses.",
+        "**Waiting room** for checkout — admit buyers at the rate the payment flow can handle and show everyone else a fair queue position."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "warmer",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "warmer"
+      ],
+      "flows": [
+        {
+          "from": "warmer",
+          "to": "redis",
+          "kind": "request",
+          "label": "23:50 pre-load"
+        },
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "HIT"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "request",
+          "label": "shielded misses only"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "edge": "99.5%",
+        "p95": "70 ms",
+        "oversold": "0"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the product page for a flash sale”",
+      "body": [
+        "Structure the answer: classify the data, cache by layer, make stock reservation correct, and plan for the spike."
+      ],
+      "show": [
+        "users",
+        "cdn",
+        "app",
+        "warmer",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "warmer",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "users",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd split the page by how fresh each part must be. Static assets are immutable at the CDN for a year. The HTML shell and specs are cached at the edge with `s-maxage` plus `stale-while-revalidate`. Price and stock come from a tiny live endpoint backed by Redis, with a one-second CDN micro-cache.",
+        "Correctness lives in reservation, not display. Stock is decremented atomically — a Redis Lua check-and-decrement or a conditional `UPDATE … WHERE stock > 0` — with holds that expire if unpaid, and the database remains the source of truth through queued order writes.",
+        "For the spike I wouldn't trust autoscaling: scheduled pre-scaling, cache pre-warming at 23:50, an origin shield with request collapsing, and a waiting room in front of checkout so payments run at a sustainable rate.",
+        "Then I'd load-test the exact midnight curve and watch hit rates, p95 and oversell count on a live dashboard."
+      ]
+    }
+  ]
+}

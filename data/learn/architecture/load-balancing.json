@@ -1,0 +1,761 @@
+{
+  "id": "load-balancing",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Scalability & Reliability",
+  "title": "Load-Balancing Algorithms",
+  "subtitle": "Three servers, one load balancer — and still one server melts while another idles. Pick the algorithm that matches your traffic, notice dead servers fast, and keep deploys invisible.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "L4 vs L7 load balancers",
+      "step": 2
+    },
+    {
+      "text": "Round robin, weights, least connections",
+      "step": 3
+    },
+    {
+      "text": "Power of two random choices",
+      "step": 4
+    },
+    {
+      "text": "Health checks: active, passive, readiness",
+      "step": 6
+    },
+    {
+      "text": "Sticky sessions, draining and slow start",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "s1",
+      "label": "Server 1"
+    },
+    {
+      "id": "s2",
+      "label": "Server 2"
+    },
+    {
+      "id": "s3",
+      "label": "Server 3"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "clients",
+      "label": "Clients",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "lb",
+      "label": "Load balancer",
+      "icon": "split",
+      "x": 410,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "s1",
+      "label": "Server 1",
+      "sub": "8 vCPU",
+      "icon": "server",
+      "x": 750,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "s2",
+      "label": "Server 2",
+      "sub": "8 vCPU",
+      "icon": "server",
+      "x": 750,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "s3",
+      "label": "Server 3",
+      "sub": "2 vCPU (older)",
+      "icon": "server",
+      "x": 750,
+      "y": 460,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "clients",
+      "to": "lb"
+    },
+    {
+      "from": "lb",
+      "to": "s1"
+    },
+    {
+      "from": "lb",
+      "to": "s2"
+    },
+    {
+      "from": "lb",
+      "to": "s3"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Equal turns, unequal servers",
+      "body": [
+        "The load balancer uses **round robin**: 1 → 2 → 3 → 1… Every server gets a third of the requests.",
+        "But server 3 has a quarter of the CPU, and some requests are 2-second report exports while most take 20 ms. Server 3 queues up and hits **100% CPU** with p99 at 8 s, while servers 1 and 2 sit at 35%."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "clients",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request",
+          "label": "⅓"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "request",
+          "label": "⅓"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "miss",
+          "label": "⅓ — overloaded"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s3",
+          "text": "CPU 100% · p99 8 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "s1": "35%",
+        "s2": "35%",
+        "s3": "100%"
+      },
+      "quiz": {
+        "question": "What should the balancer take into account?",
+        "options": [
+          {
+            "text": "Each server's capacity and how busy it is right now",
+            "correct": true,
+            "why": "Yes — weights for capacity, and live load (open connections) for uneven request costs."
+          },
+          {
+            "text": "Only the order of servers",
+            "why": "That's round robin — it assumes identical servers and identical requests."
+          },
+          {
+            "text": "The client's IP address",
+            "why": "That's about stickiness, not balance."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Layer 4 vs layer 7",
+      "body": [
+        "An **L4** balancer (AWS NLB, IPVS) routes **TCP/UDP connections** by IP and port without reading HTTP. Very fast, millions of connections, preserves client IPs — but every request on a long-lived connection goes to the same server.",
+        "An **L7** balancer (Nginx, Envoy, HAProxy, AWS ALB) terminates HTTP/TLS and routes **each request**: by path (`/api` vs `/static`), header or cookie, with retries, timeouts and per-request balancing. Most web stacks use both: L4 at the edge, L7 in front of services."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "lb": "L4: connections · L7: requests"
+      },
+      "metrics": {
+        "s1": "—",
+        "s2": "—",
+        "s3": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Weights and least connections",
+      "body": [
+        "**Weighted round robin** gives servers traffic in proportion to capacity: weights 4 : 4 : 1.  **Least connections** sends each request to the server with the fewest in-flight requests, so a server stuck on slow exports naturally receives less.",
+        "Combine them (*weighted least connections*) and load evens out. Variants: **least response time** (lowest recent latency) and **random**."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "lb": "weighted least_conn"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request",
+          "label": "4 parts"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "request",
+          "label": "4 parts"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request",
+          "label": "1 part"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s3",
+          "text": "CPU 60%",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "s1": "62%",
+        "s2": "60%",
+        "s3": "60%"
+      },
+      "code": {
+        "title": "Algorithms in Nginx",
+        "note": "`least_conn` respects `weight`; `max_fails`/`fail_timeout` add passive health checking.",
+        "snippets": [
+          {
+            "lang": "nginx",
+            "lines": [
+              "upstream api {",
+              "  least_conn;                                   # fewest active requests wins",
+              "  server api-1:8080 weight=4 max_fails=3 fail_timeout=30s;",
+              "  server api-2:8080 weight=4 max_fails=3 fail_timeout=30s;",
+              "  server api-3:8080 weight=1 max_fails=3 fail_timeout=30s;   # smaller machine",
+              "  server api-backup:8080 backup;                # only when all others are down",
+              "  keepalive 64;                                 # reuse upstream connections",
+              "}",
+              "",
+              "server {",
+              "  listen 443 ssl;",
+              "  location /api/ {",
+              "    proxy_pass http://api;",
+              "    proxy_http_version 1.1;",
+              "    proxy_set_header Connection \"\";             # needed for upstream keepalive",
+              "    proxy_next_upstream error timeout http_502 http_503;   # retry another server",
+              "    proxy_next_upstream_tries 2;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The power of two random choices",
+      "body": [
+        "At scale there are **many** balancers (or client-side balancing in every service), each with a slightly stale view of load. If all of them send to “the least loaded server”, they all pick the **same** one at once — a herd.",
+        "Instead: pick **two servers at random** and send to the less loaded of the two. It almost matches perfect least-loaded balancing, needs no global coordination, and never stampedes. Envoy, gRPC and HAProxy use it."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "lb": "sample 2 → pick lighter"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request",
+          "label": "candidate (12 active)"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request",
+          "label": "candidate (4 active) ✓"
+        }
+      ],
+      "metrics": {
+        "s1": "60%",
+        "s2": "61%",
+        "s3": "58%"
+      },
+      "code": {
+        "title": "P2C in a few lines",
+        "note": "Works with any load signal: active requests, recent latency (EWMA), or both.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Client-side load balancing: power of two random choices",
+              "export function pickBackend(backends) {",
+              "  const a = backends[Math.floor(Math.random() * backends.length)];",
+              "  let b = backends[Math.floor(Math.random() * backends.length)];",
+              "  if (backends.length > 1) while (b === a) b = backends[Math.floor(Math.random() * backends.length)];",
+              "  // Fewer in-flight requests, normalised by weight, wins",
+              "  return a.active / a.weight <= b.active / b.weight ? a : b;",
+              "}",
+              "",
+              "export async function call(backends, path) {",
+              "  const target = pickBackend(backends.filter((x) => x.healthy));",
+              "  target.active++;",
+              "  try {",
+              "    return await fetch(`http://${target.host}${path}`, { signal: AbortSignal.timeout(2000) });",
+              "  } finally {",
+              "    target.active--;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Server 2 is down — and still getting traffic",
+      "body": [
+        "Server 2's process hangs after a memory leak. The machine is up and its port still accepts connections, but every request times out.",
+        "The balancer keeps sending it a third of the traffic: **33% of requests fail** until someone notices and removes it by hand."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "s2"
+      ],
+      "nodeSub": {
+        "s2": "hung (port open)"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "miss",
+          "label": "timeout"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s2",
+          "text": "33% of requests fail",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "s1": "60%",
+        "s2": "hung",
+        "s3": "58%"
+      },
+      "quiz": {
+        "question": "How should the balancer find out?",
+        "options": [
+          {
+            "text": "Probe a health endpoint regularly and watch real request failures, removing servers that fail",
+            "correct": true,
+            "why": "Yes — active health checks plus passive (outlier) detection."
+          },
+          {
+            "text": "Ping the machine",
+            "why": "The machine answers pings; the app is the thing that's broken."
+          },
+          {
+            "text": "Wait for an alert and remove it manually",
+            "why": "Minutes of errors for every incident."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Health checks that mean something",
+      "body": [
+        "**Active checks**: the balancer calls `GET /health/ready` every few seconds; two failures → out of rotation, a few successes → back in.  **Passive checks / outlier ejection**: servers returning errors or timeouts on real traffic are ejected temporarily.",
+        "Split **liveness** (*is the process alive? restart if not*) from **readiness** (*can it serve now?*). Readiness may check critical dependencies — but carefully: if one shared database blip fails *every* server's check, the balancer removes them all."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "s2": "out of rotation"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "miss",
+          "label": "/health/ready → timeout ×2"
+        },
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "lb",
+          "text": "s2 ejected in 6 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "s1": "78%",
+        "s2": "removed",
+        "s3": "75%"
+      },
+      "code": {
+        "title": "Liveness and readiness endpoints",
+        "note": "Keep checks cheap and time-boxed — they run thousands of times an hour.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "let shuttingDown = false;",
+              "process.on(\"SIGTERM\", () => { shuttingDown = true; });    // see draining, next steps",
+              "",
+              "// Liveness: is the event loop responsive? (restart the container if not)",
+              "app.get(\"/health/live\", (_req, res) => res.status(200).send(\"ok\"));",
+              "",
+              "// Readiness: should the load balancer send us traffic right now?",
+              "app.get(\"/health/ready\", async (_req, res) => {",
+              "  if (shuttingDown) return res.status(503).send(\"draining\");",
+              "  try {",
+              "    // Time-boxed check of the one dependency we truly can't work without",
+              "    await Promise.race([db.query(\"SELECT 1\"), sleep(500).then(() => { throw new Error(\"db slow\"); })]);",
+              "    res.status(200).send(\"ready\");",
+              "  } catch {",
+              "    res.status(503).send(\"not ready\");",
+              "  }",
+              "});"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Kubernetes: the Service only routes to pods whose readiness probe passes",
+              "readinessProbe:",
+              "  httpGet: { path: /health/ready, port: 8080 }",
+              "  periodSeconds: 5",
+              "  failureThreshold: 2        # 2 failures → removed from endpoints",
+              "livenessProbe:",
+              "  httpGet: { path: /health/live, port: 8080 }",
+              "  periodSeconds: 10",
+              "  failureThreshold: 3        # 3 failures → container restarted"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Sticky sessions, uneven and fragile",
+      "body": [
+        "Login sessions live in each server's memory, so the balancer uses `ip_hash` to keep each client on one server.",
+        "A large customer's whole office sits behind **one NAT IP** — all 3,000 employees land on server 1. And every deploy or crash of a server **logs out** everyone pinned to it."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "s1"
+      ],
+      "nodeSub": {
+        "lb": "ip_hash",
+        "s1": "3,000 users (one office)"
+      },
+      "flows": [
+        {
+          "from": "clients",
+          "to": "lb",
+          "kind": "request",
+          "label": "same NAT IP"
+        },
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "miss",
+          "label": "everyone → server 1"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s1",
+          "text": "hot spot",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "s1": "95%",
+        "s2": "20%",
+        "s3": "15%"
+      },
+      "quiz": {
+        "question": "What's the better fix?",
+        "options": [
+          {
+            "text": "Make servers stateless: keep sessions in Redis or in signed tokens, then balance freely",
+            "correct": true,
+            "why": "Yes — any server can serve any request, so balancing, scaling and deploys get simple."
+          },
+          {
+            "text": "Hash on the user agent instead",
+            "why": "Still uneven, still loses sessions on restart."
+          },
+          {
+            "text": "Use bigger servers",
+            "why": "Postpones the hot spot; doesn't fix logouts."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Stateless servers; stickiness only when it earns its keep",
+      "body": [
+        "Move session state to **Redis** (or signed JWT cookies). Any server can handle any request; the balancer goes back to least connections.",
+        "Keep affinity only where it pays — WebSocket connections, or per-user in-memory caches — and use **consistent hashing on a user id**, not the IP, so adding or removing a server only moves a slice of users.",
+        "For deploys, use **connection draining** (stop sending new requests, let in-flight ones finish) and **slow start** (ramp a new server's share up over a minute while its caches warm)."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeSub": {
+        "lb": "least_conn · drain 30 s · slow start"
+      },
+      "flows": [
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "s1": "55%",
+        "s2": "54%",
+        "s3": "52%"
+      },
+      "code": {
+        "title": "Graceful shutdown: drain before exit",
+        "note": "Fail readiness first, wait for the balancer to notice, then stop accepting and finish in-flight requests.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "process.on(\"SIGTERM\", async () => {",
+              "  shuttingDown = true;                    // /health/ready now returns 503",
+              "  await sleep(10_000);                    // give the LB time to stop sending new requests",
+              "  server.close(async () => {              // stop accepting; wait for in-flight requests",
+              "    await db.end();",
+              "    process.exit(0);",
+              "  });",
+              "  setTimeout(() => process.exit(1), 30_000).unref();   // hard stop if something hangs",
+              "});"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Don't let the balancer be the weak point",
+      "body": [
+        "A single balancer is a single point of failure. Run them **in pairs or clusters** (cloud LBs do this for you) behind a virtual IP, DNS with multiple records, or **anycast**.",
+        "Across regions, a **global load balancer** — GeoDNS or anycast — sends users to the nearest healthy region and fails over when one goes down. Inside the cluster, Kubernetes Services and service meshes balance between pods with the same algorithms."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "metrics": {
+        "s1": "55%",
+        "s2": "54%",
+        "s3": "52%"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**L4** balances connections; **L7** balances requests and can route by path or header.  **Round robin** assumes equal servers and requests; **weights** fix capacity; **least connections** fixes uneven request cost; **power of two choices** scales it without herding.",
+        "**Health checks**: active readiness probes plus passive outlier ejection; separate liveness from readiness.  Keep servers **stateless**; if you need affinity, hash on user id.  **Drain** before shutdown, **slow-start** new servers, and run balancers redundantly."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "clients",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "s1": "55%",
+        "s2": "54%",
+        "s3": "52%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Which load-balancing algorithm would you use?”",
+      "body": [
+        "It depends — so say on what, and cover health and deploys too."
+      ],
+      "show": [
+        "clients",
+        "lb",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "clients",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s1",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s2",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "s3",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "It depends on the servers and the requests. Round robin is fine for identical servers with uniform, short requests. If capacities differ I'd add weights; if request durations vary — some 20 ms, some 2 s — least connections, since it naturally sends less to a busy server. With many balancers, power-of-two-random-choices gets nearly the same result without everyone herding onto one server.",
+        "I'd use an L7 balancer for HTTP APIs to get per-request balancing, path routing, timeouts and retries, with an L4 balancer at the edge if needed.",
+        "Health matters as much as the algorithm: active readiness checks to remove servers that can't serve, passive outlier ejection on real errors, and separate liveness for restarts — careful that readiness doesn't fail everywhere on one shared dependency blip.",
+        "I'd keep servers stateless so no stickiness is needed, use connection draining and slow start for deploys, and run the balancers themselves redundantly."
+      ]
+    }
+  ]
+}

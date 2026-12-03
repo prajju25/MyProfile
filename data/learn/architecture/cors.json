@@ -1,0 +1,772 @@
+{
+  "id": "cors",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "CORS Preflight",
+  "subtitle": "Your React app calls your own API and the console screams “blocked by CORS policy”. Understand what the browser is protecting, what the preflight asks, and how a careless fix opens a real hole.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What an origin is and what the same-origin policy blocks",
+      "step": 2
+    },
+    {
+      "text": "Simple requests vs preflighted requests",
+      "step": 3
+    },
+    {
+      "text": "Cutting preflight latency",
+      "step": 5
+    },
+    {
+      "text": "The reflected-origin vulnerability",
+      "step": 6
+    },
+    {
+      "text": "What CORS does not protect",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "origin",
+      "label": "Origin"
+    },
+    {
+      "id": "preflight",
+      "label": "Preflight"
+    },
+    {
+      "id": "verdict",
+      "label": "Browser verdict"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "spa",
+      "label": "app.shop.in",
+      "sub": "React app",
+      "icon": "laptop",
+      "x": 110,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "evil",
+      "label": "evil.example",
+      "sub": "attacker's page",
+      "icon": "user",
+      "x": 110,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "same-origin policy",
+      "icon": "shield",
+      "x": 410,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "api.shop.in",
+      "sub": "REST API",
+      "icon": "server",
+      "x": 750,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "curl",
+      "label": "curl / server",
+      "sub": "no browser",
+      "icon": "flow",
+      "x": 750,
+      "y": 470,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "spa",
+      "to": "browser"
+    },
+    {
+      "from": "evil",
+      "to": "browser",
+      "optional": true
+    },
+    {
+      "from": "browser",
+      "to": "api"
+    },
+    {
+      "from": "curl",
+      "to": "api",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“Blocked by CORS policy”",
+      "body": [
+        "The React app on `https://app.shop.in` calls `fetch('https://api.shop.in/cart', { credentials: 'include' })`. The network tab shows the API **answered 200** — yet the console says *“has been blocked by CORS policy”* and the code gets nothing.",
+        "A teammate adds `Access-Control-Allow-Origin: *`. Now the error says the wildcard isn't allowed with credentials."
+      ],
+      "show": [
+        "spa",
+        "browser",
+        "api"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "spa",
+          "to": "browser",
+          "kind": "request",
+          "label": "fetch /cart"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "Origin: app.shop.in"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response",
+          "label": "200 (no CORS headers)"
+        },
+        {
+          "from": "browser",
+          "to": "spa",
+          "kind": "miss",
+          "label": "blocked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "response hidden from JS",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "origin": "cross-origin",
+        "preflight": "—",
+        "verdict": "blocked"
+      },
+      "quiz": {
+        "question": "Who is blocking the response?",
+        "options": [
+          {
+            "text": "The browser — the server responded, but didn't say this origin may read it",
+            "correct": true,
+            "why": "Yes. CORS is enforced by the browser on behalf of the user; the server only opts in with headers."
+          },
+          {
+            "text": "The API server's firewall",
+            "why": "The server returned 200 — it didn't block anything."
+          },
+          {
+            "text": "React",
+            "why": "React never sees the response; the browser withholds it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Origins and the same-origin policy",
+      "body": [
+        "An **origin** is *scheme + host + port*. `https://app.shop.in` and `https://api.shop.in` are **different origins** (different host), as are `http://` vs `https://` and `:3000` vs `:8080`.",
+        "The **same-origin policy** lets a page *send* requests anywhere, but stops its JavaScript from *reading* cross-origin responses — otherwise any site you visit could read your bank account through your logged-in cookies. **CORS** is how a server says *“this other origin may read my responses”*."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "evil",
+          "to": "browser",
+          "kind": "request",
+          "label": "fetch bank data"
+        },
+        {
+          "from": "browser",
+          "to": "evil",
+          "kind": "miss",
+          "label": "can't read it"
+        }
+      ],
+      "metrics": {
+        "origin": "scheme + host + port",
+        "preflight": "—",
+        "verdict": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Simple requests and preflights",
+      "body": [
+        "**Simple** requests — `GET`/`HEAD`/`POST` with only basic headers and a form-like `Content-Type` — go straight out with an `Origin` header; the browser checks `Access-Control-Allow-Origin` on the response.",
+        "Anything else — `PUT`/`DELETE`, `Content-Type: application/json`, an `Authorization` header — first triggers a **preflight**: an `OPTIONS` request asking *“may app.shop.in send a DELETE with these headers?”*. Only if the answer allows it does the browser send the real request."
+      ],
+      "show": [
+        "spa",
+        "browser",
+        "api"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "handshake",
+          "label": "OPTIONS (preflight)"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response",
+          "label": "204 + Allow-* headers"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "DELETE /cart/7"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response",
+          "label": "200 + Allow-Origin"
+        },
+        {
+          "from": "browser",
+          "to": "spa",
+          "kind": "hit",
+          "label": "readable ✓"
+        }
+      ],
+      "metrics": {
+        "origin": "cross-origin",
+        "preflight": "OPTIONS first",
+        "verdict": "allowed"
+      },
+      "code": {
+        "title": "The preflight conversation",
+        "note": "Allow-Credentials: true requires an exact origin — never `*`.",
+        "snippets": [
+          {
+            "lang": "http",
+            "lines": [
+              "# 1. Preflight, sent automatically by the browser",
+              "OPTIONS /cart/7 HTTP/1.1",
+              "Host: api.shop.in",
+              "Origin: https://app.shop.in",
+              "Access-Control-Request-Method: DELETE",
+              "Access-Control-Request-Headers: content-type, x-csrf-token",
+              "",
+              "HTTP/1.1 204 No Content",
+              "Access-Control-Allow-Origin: https://app.shop.in      # exact origin (required with credentials)",
+              "Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE",
+              "Access-Control-Allow-Headers: content-type, x-csrf-token",
+              "Access-Control-Allow-Credentials: true                # cookies may be sent and read",
+              "Access-Control-Max-Age: 7200                          # browser may cache this answer (seconds)",
+              "Vary: Origin                                          # caches must key responses by Origin",
+              "",
+              "# 2. The actual request",
+              "DELETE /cart/7 HTTP/1.1",
+              "Origin: https://app.shop.in",
+              "Cookie: session=…",
+              "",
+              "HTTP/1.1 200 OK",
+              "Access-Control-Allow-Origin: https://app.shop.in",
+              "Access-Control-Allow-Credentials: true",
+              "Vary: Origin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Every call costs two round trips",
+      "body": [
+        "Every API call sends JSON with an `Authorization` header — so every call is preflighted. On a mobile network with a 250 ms round trip, each click waits **500 ms** before data even starts arriving.",
+        "The CDN logs show half of all API traffic is `OPTIONS`."
+      ],
+      "show": [
+        "spa",
+        "browser",
+        "api"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "handshake",
+          "label": "OPTIONS"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "GET"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "+250 ms per call",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "origin": "cross-origin",
+        "preflight": "every request",
+        "verdict": "slow"
+      },
+      "quiz": {
+        "question": "Which change removes the most preflight cost?",
+        "options": [
+          {
+            "text": "Serve the API from the same origin (app.shop.in/api) — or at least cache preflights with Max-Age",
+            "correct": true,
+            "why": "Yes. Same-origin requests need no CORS at all; Max-Age lets the browser reuse a preflight answer."
+          },
+          {
+            "text": "Retry failed preflights",
+            "why": "They aren't failing; they're just extra round trips."
+          },
+          {
+            "text": "Switch to HTTP/2",
+            "why": "Helps multiplexing, but the preflight still has to complete first."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cache preflights — or avoid cross-origin",
+      "body": [
+        "`Access-Control-Max-Age` lets the browser cache a preflight result per URL (Chrome caps it at 2 hours, Firefox at 24).",
+        "Better: route `/api` through the **same origin** — the CDN or reverse proxy in front of `app.shop.in` forwards `/api/*` to the API. No CORS, no preflights, and cookies can stay `SameSite=Strict`."
+      ],
+      "show": [
+        "spa",
+        "browser",
+        "api"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "nodeSub": {
+        "spa": "app.shop.in/api → proxy"
+      },
+      "flows": [
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "same origin: no preflight"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "1 round trip",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "origin": "same-origin",
+        "preflight": "none",
+        "verdict": "fast"
+      },
+      "code": {
+        "title": "Same-origin API through the edge",
+        "note": "The browser only ever talks to app.shop.in; the proxy forwards to the API privately.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "// Dev server equivalent: Vite proxies /api to the backend, so local dev is same-origin too",
+              "// vite.config.js",
+              "export default {",
+              "  server: {",
+              "    proxy: {",
+              "      \"/api\": {",
+              "        target: \"http://localhost:8080\",",
+              "        changeOrigin: true,                             // rewrite Host header to the target",
+              "        rewrite: (path) => path.replace(/^\\/api/, \"\"),",
+              "      },",
+              "    },",
+              "  },",
+              "};",
+              "",
+              "// App code uses relative URLs — works the same in dev and production",
+              "const cart = await fetch(\"/api/cart\", { credentials: \"same-origin\" }).then((r) => r.json());"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "server {",
+              "  listen 443 ssl;",
+              "  server_name app.shop.in;",
+              "",
+              "  # The React build",
+              "  location / {",
+              "    root /var/www/app;",
+              "    try_files $uri /index.html;",
+              "  }",
+              "",
+              "  # Same origin → no CORS, no preflight",
+              "  location /api/ {",
+              "    proxy_pass http://api-internal:8080/;        # trailing slash strips the /api prefix",
+              "    proxy_set_header Host $host;",
+              "    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+              "    proxy_set_header X-Forwarded-Proto $scheme;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The “fix” that leaks every user's data",
+      "body": [
+        "To make CORS errors go away, someone wrote middleware that copies the request's `Origin` into `Access-Control-Allow-Origin` and adds `Allow-Credentials: true`.",
+        "Now a user visits `evil.example`, whose script calls `api.shop.in/me/orders` with `credentials: 'include'`. The browser attaches the user's cookie, the API **reflects** `evil.example` as allowed — and the attacker's script reads the user's orders and addresses."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "warn": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "evil",
+          "to": "browser",
+          "kind": "request",
+          "label": "fetch /me/orders"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "Origin: evil.example + cookie"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response",
+          "label": "Allow-Origin: evil.example"
+        },
+        {
+          "from": "browser",
+          "to": "evil",
+          "kind": "hit",
+          "label": "data readable"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "evil",
+          "text": "reads private data",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "origin": "reflected",
+        "preflight": "passes",
+        "verdict": "allowed (bad)"
+      },
+      "quiz": {
+        "question": "What's the correct policy?",
+        "options": [
+          {
+            "text": "Allow only an explicit list of trusted origins, matched exactly",
+            "correct": true,
+            "why": "Yes — never reflect arbitrary origins when credentials are allowed."
+          },
+          {
+            "text": "Allow any origin ending in shop.in",
+            "why": "`evilshop.in` and `shop.in.evil.example` pass naive suffix checks."
+          },
+          {
+            "text": "Use * instead",
+            "why": "Browsers won't send credentials with *, so it doesn't leak — but it also doesn't work for cookie-based APIs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "An exact allowlist",
+      "body": [
+        "Compare the `Origin` against a fixed set of full origins. If it matches, echo it back with `Vary: Origin` (so caches don't serve one origin's headers to another); otherwise send **no** CORS headers. Treat `Origin: null` (sandboxed iframes, files) as untrusted.",
+        "Public, cookie-free APIs (open data, public product feeds) may use `*` without credentials."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "focus": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "request",
+          "label": "Origin: evil.example"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response",
+          "label": "no CORS headers"
+        },
+        {
+          "from": "browser",
+          "to": "evil",
+          "kind": "miss",
+          "label": "blocked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "allowlist: 2 origins",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "origin": "allowlisted",
+        "preflight": "passes for app only",
+        "verdict": "blocked for evil"
+      },
+      "code": {
+        "title": "CORS with an exact allowlist",
+        "note": "Keep the list in config per environment; include localhost only in development.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import cors from \"cors\";",
+              "",
+              "const ALLOWED = new Set([\"https://app.shop.in\", \"https://admin.shop.in\"]);",
+              "",
+              "app.use(cors({",
+              "  // Called per request: allow only exact matches. Requests without Origin (curl, server-to-server)",
+              "  // get no CORS headers — they don't need them, since CORS only matters to browsers.",
+              "  origin: (origin, cb) => cb(null, origin !== undefined && ALLOWED.has(origin)),",
+              "  credentials: true,",
+              "  methods: [\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"],",
+              "  allowedHeaders: [\"Content-Type\", \"X-CSRF-Token\"],",
+              "  maxAge: 7200,",
+              "}));",
+              "// The cors package adds \"Vary: Origin\" automatically when origin is dynamic."
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Configuration",
+              "public class CorsConfig {",
+              "    @Bean",
+              "    CorsConfigurationSource corsConfigurationSource() {",
+              "        CorsConfiguration cfg = new CorsConfiguration();",
+              "        cfg.setAllowedOrigins(List.of(\"https://app.shop.in\", \"https://admin.shop.in\"));  // exact",
+              "        cfg.setAllowedMethods(List.of(\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"));",
+              "        cfg.setAllowedHeaders(List.of(\"Content-Type\", \"X-CSRF-Token\"));",
+              "        cfg.setAllowCredentials(true);",
+              "        cfg.setMaxAge(Duration.ofHours(2));",
+              "        UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();",
+              "        src.registerCorsConfiguration(\"/**\", cfg);",
+              "        return src;   // picked up by http.cors(Customizer.withDefaults())",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# FastAPI / Starlette",
+              "from fastapi.middleware.cors import CORSMiddleware",
+              "",
+              "app.add_middleware(",
+              "    CORSMiddleware,",
+              "    allow_origins=[\"https://app.shop.in\", \"https://admin.shop.in\"],   # exact, no regex",
+              "    allow_credentials=True,",
+              "    allow_methods=[\"GET\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"],",
+              "    allow_headers=[\"Content-Type\", \"X-CSRF-Token\"],",
+              "    max_age=7200,",
+              ")"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What CORS does not do",
+      "body": [
+        "CORS doesn't protect your **server**. `curl`, scripts and other servers ignore it completely — every endpoint still needs authentication and authorisation.",
+        "It doesn't stop **CSRF** either: a simple cross-site form `POST` is still *sent* with cookies; CORS only hides the response. Use `SameSite=Lax/Strict` cookies and CSRF tokens for state-changing requests. CORS is a relaxation of a browser rule — configure it as narrowly as possible."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "focus": [
+        "curl"
+      ],
+      "flows": [
+        {
+          "from": "curl",
+          "to": "api",
+          "kind": "request",
+          "label": "no Origin, no CORS check"
+        },
+        {
+          "from": "api",
+          "to": "curl",
+          "kind": "response",
+          "label": "needs real auth"
+        }
+      ],
+      "metrics": {
+        "origin": "—",
+        "preflight": "—",
+        "verdict": "browser-only"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "An origin is scheme + host + port. Browsers let pages send cross-origin requests but not **read** responses unless the server opts in with CORS headers.  Non-simple requests (JSON, `Authorization`, `PUT`/`DELETE`) are **preflighted** with `OPTIONS`.",
+        "Cut preflights with `Max-Age` or by serving the API same-origin.  With credentials, allow an **exact allowlist** and send `Vary: Origin`; never reflect arbitrary origins.  CORS is no substitute for auth or CSRF protection."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "flows": [
+        {
+          "from": "spa",
+          "to": "browser",
+          "kind": "request"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "handshake"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "origin": "allowlisted",
+        "preflight": "cached",
+        "verdict": "correct"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Explain CORS and how you'd configure it”",
+      "body": [
+        "Be precise about who enforces it, what a preflight is, and the dangerous misconfiguration."
+      ],
+      "show": [
+        "spa",
+        "evil",
+        "browser",
+        "api",
+        "curl"
+      ],
+      "flows": [
+        {
+          "from": "spa",
+          "to": "browser",
+          "kind": "request"
+        },
+        {
+          "from": "browser",
+          "to": "api",
+          "kind": "handshake"
+        },
+        {
+          "from": "api",
+          "to": "browser",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "CORS is a browser mechanism that relaxes the same-origin policy. Pages can send cross-origin requests, but their JavaScript can only read the response if the server returns `Access-Control-Allow-Origin` for that origin.",
+        "For non-simple requests — JSON bodies, an `Authorization` header, `PUT` or `DELETE` — the browser first sends an `OPTIONS` preflight asking which methods and headers are allowed, and only then the real request.",
+        "I'd prefer serving the API from the same origin through the CDN or proxy, which avoids CORS and preflights entirely. If it must be cross-origin with cookies, I'd allow an exact list of origins, set `Allow-Credentials`, `Vary: Origin` and a `Max-Age` to cache preflights — and never reflect the request's Origin, which lets any site read users' data.",
+        "And I'd point out that CORS doesn't protect the server or stop CSRF; that still needs authentication, SameSite cookies and CSRF tokens."
+      ]
+    }
+  ]
+}

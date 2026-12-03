@@ -1,0 +1,804 @@
+{
+  "id": "circuit-breaker",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Distributed Systems",
+  "title": "Circuit Breaker & Retry",
+  "subtitle": "The recommendations widget slows down, and twenty minutes later nobody can pay. Stop one sick dependency from taking the whole system with it.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "How one slow dependency cascades",
+      "step": 1
+    },
+    {
+      "text": "Timeouts and deadlines",
+      "step": 2
+    },
+    {
+      "text": "Retries that don't cause a storm",
+      "step": 4
+    },
+    {
+      "text": "Circuit breaker states and fallbacks",
+      "step": 6
+    },
+    {
+      "text": "Bulkheads: isolating resources per dependency",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "checkout",
+      "label": "Checkout success"
+    },
+    {
+      "id": "p99",
+      "label": "Checkout p99"
+    },
+    {
+      "id": "breaker",
+      "label": "Breaker"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Shoppers",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "checkout",
+      "label": "Checkout service",
+      "sub": "200 worker slots",
+      "icon": "server",
+      "x": 410,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "recos",
+      "label": "Recommendations",
+      "sub": "“you may also like”",
+      "icon": "star",
+      "x": 730,
+      "y": 110,
+      "tone": "pink"
+    },
+    {
+      "id": "payment",
+      "label": "Payment gateway",
+      "icon": "idcard",
+      "x": 730,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "inventory",
+      "label": "Inventory",
+      "icon": "grid",
+      "x": 730,
+      "y": 450,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "checkout"
+    },
+    {
+      "from": "checkout",
+      "to": "recos"
+    },
+    {
+      "from": "checkout",
+      "to": "payment"
+    },
+    {
+      "from": "checkout",
+      "to": "inventory"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A widget takes down checkout",
+      "body": [
+        "The checkout page shows “you may also like” from the Recommendations service. Its database gets slow and responses go from 50 ms to **30 seconds**.",
+        "Checkout calls it with **no timeout**. Each request holds one of checkout's 200 worker slots for 30 s; within seconds all 200 are waiting on recommendations. Payment and inventory are perfectly healthy — but checkout can't serve anyone."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "warn": [
+        "recos",
+        "checkout"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "waiting 30 s…"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "waiting…"
+        },
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "miss",
+          "label": "no free workers"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "checkout",
+          "text": "200/200 slots blocked",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "checkout": "3%",
+        "p99": "30 s",
+        "breaker": "none"
+      },
+      "quiz": {
+        "question": "What's the very first protection missing here?",
+        "options": [
+          {
+            "text": "A timeout — never wait longer than the result is worth",
+            "correct": true,
+            "why": "Yes. A recommendation that arrives after 30 s is worthless; give up after ~300 ms."
+          },
+          {
+            "text": "A faster database for recommendations",
+            "why": "Fixes this incident, not the next dependency that slows down."
+          },
+          {
+            "text": "More checkout pods",
+            "why": "They'd all fill up with waiting requests the same way."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Timeouts on every remote call",
+      "body": [
+        "Give each call a timeout based on its value: recommendations **300 ms**, inventory 1 s, payment 10 s. Better still, pass a **deadline** for the whole request down the chain so no service works on a request the user already gave up on.",
+        "Slots are now freed in 300 ms instead of 30 s — checkout survives, though every page still pays a 300 ms penalty while recommendations is sick."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "focus": [
+        "checkout"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "timeout 300 ms"
+        },
+        {
+          "from": "checkout",
+          "to": "payment",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "users",
+          "kind": "response",
+          "label": "page without recos"
+        }
+      ],
+      "metrics": {
+        "checkout": "97%",
+        "p99": "1.1 s",
+        "breaker": "none"
+      },
+      "code": {
+        "title": "Timeouts in practice",
+        "note": "Defaults are often infinite or minutes long — set them explicitly on every client.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// fetch: AbortSignal.timeout aborts the request if it takes longer than 300 ms",
+              "export async function getRecommendations(userId) {",
+              "  try {",
+              "    const res = await fetch(`http://recos/users/${userId}`, { signal: AbortSignal.timeout(300) });",
+              "    return await res.json();",
+              "  } catch {",
+              "    return [];                       // not critical: show the page without them",
+              "  }",
+              "}",
+              "",
+              "// Deadline propagation: pass the remaining time budget downstream",
+              "app.use((req, _res, next) => {",
+              "  req.deadline = Date.now() + 2000;  // whole checkout request: 2 s",
+              "  next();",
+              "});",
+              "const remaining = (req) => Math.max(0, req.deadline - Date.now());",
+              "// fetch(url, { signal: AbortSignal.timeout(Math.min(300, remaining(req))) })"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring RestClient on the JDK HttpClient with explicit timeouts",
+              "HttpClient http = HttpClient.newBuilder()",
+              "    .connectTimeout(Duration.ofMillis(200))",
+              "    .build();",
+              "JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);",
+              "factory.setReadTimeout(Duration.ofMillis(300));     // per-request response timeout",
+              "",
+              "RestClient recos = RestClient.builder()",
+              "    .baseUrl(\"http://recos\")",
+              "    .requestFactory(factory)",
+              "    .build();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import httpx",
+              "",
+              "# Separate connect/read timeouts; httpx raises httpx.TimeoutException",
+              "recos = httpx.AsyncClient(base_url=\"http://recos\", timeout=httpx.Timeout(0.3, connect=0.2))",
+              "",
+              "async def get_recommendations(user_id: str) -> list:",
+              "    try:",
+              "        r = await recos.get(f\"/users/{user_id}\")",
+              "        return r.json()",
+              "    except httpx.HTTPError:",
+              "        return []"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Helpful retries, hurting everyone",
+      "body": [
+        "To ride out blips, every caller now **retries 3 times immediately** on failure. Recommendations, already overloaded at 1,000 requests/s, now receives **4,000/s** — the extra load keeps it from recovering.",
+        "Every client retries at the same moments, in synchronised waves. A short slowdown becomes a long outage: a **retry storm**."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "warn": [
+        "recos"
+      ],
+      "flows": [
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "try 1"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "try 2"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "try 3"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "try 4"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "recos",
+          "text": "load ×4",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "checkout": "95%",
+        "p99": "1.4 s",
+        "breaker": "none"
+      },
+      "quiz": {
+        "question": "Which retry policy is safe?",
+        "options": [
+          {
+            "text": "Few attempts, exponential backoff with random jitter, only for transient errors on idempotent calls",
+            "correct": true,
+            "why": "Yes — spread retries out, cap them, and only retry what can safely be repeated."
+          },
+          {
+            "text": "Retry every 100 ms until it works",
+            "why": "Constant, synchronised hammering on a struggling service."
+          },
+          {
+            "text": "Retry every error including 400s",
+            "why": "A bad request will fail every time; retrying just adds load."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Backoff, jitter and a retry budget",
+      "body": [
+        "Wait longer after each failure — 100 ms, 200 ms, 400 ms — and add **random jitter** so thousands of clients don't retry in lockstep. Retry only **transient** errors (timeouts, 503, connection reset) and only **idempotent** operations (or ones with an idempotency key).",
+        "Cap retries at **one layer** — if every layer of a 4-deep call chain retries 3 times, the bottom gets 3⁴ = 81× load — and keep a **retry budget** (e.g. retries ≤ 10% of requests)."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "focus": [
+        "checkout"
+      ],
+      "flows": [
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "try 1"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "request",
+          "label": "retry after 140 ms"
+        }
+      ],
+      "metrics": {
+        "checkout": "97%",
+        "p99": "1.2 s",
+        "breaker": "none"
+      },
+      "code": {
+        "title": "Retry with full jitter",
+        "note": "“Full jitter”: sleep a random time between 0 and the exponential cap — spreads retries the most.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",
+              "const TRANSIENT = new Set([408, 429, 502, 503, 504]);",
+              "",
+              "export async function withRetry(fn, { attempts = 3, baseMs = 100, maxMs = 2000 } = {}) {",
+              "  for (let i = 0; ; i++) {",
+              "    try {",
+              "      return await fn();",
+              "    } catch (err) {",
+              "      const retryable = err.name === \"TimeoutError\" || TRANSIENT.has(err.status);",
+              "      if (!retryable || i >= attempts - 1) throw err;",
+              "      const cap = Math.min(maxMs, baseMs * 2 ** i);   // 100, 200, 400 … ms",
+              "      await sleep(Math.random() * cap);                // full jitter",
+              "    }",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from tenacity import retry, stop_after_attempt, wait_random_exponential, retry_if_exception_type",
+              "import httpx",
+              "",
+              "@retry(",
+              "    stop=stop_after_attempt(3),",
+              "    wait=wait_random_exponential(multiplier=0.1, max=2),       # jittered exponential backoff",
+              "    retry=retry_if_exception_type((httpx.TimeoutException, httpx.ConnectError)),",
+              "    reraise=True,",
+              ")",
+              "async def fetch_stock(sku: str) -> int:",
+              "    r = await inventory.get(f\"/stock/{sku}\")",
+              "    r.raise_for_status()",
+              "    return r.json()[\"available\"]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Still knocking on a door that won't open",
+      "body": [
+        "Recommendations is now **completely down** for 20 minutes. Every checkout still tries it, waits the full timeout, retries, and fails — 1,000 times a second.",
+        "Users pay a pointless delay, and when recommendations comes back it's immediately flooded by the backlog and falls over again."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "warn": [
+        "recos"
+      ],
+      "nodeSub": {
+        "recos": "DOWN"
+      },
+      "flows": [
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "timeout"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "timeout"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "timeout"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "checkout",
+          "text": "+300 ms on every page",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "checkout": "97%",
+        "p99": "1.2 s",
+        "breaker": "none"
+      },
+      "quiz": {
+        "question": "What should checkout do once it's clear recommendations is down?",
+        "options": [
+          {
+            "text": "Stop calling it for a while, return a fallback instantly, and test occasionally whether it's back",
+            "correct": true,
+            "why": "Yes — that's a circuit breaker."
+          },
+          {
+            "text": "Keep calling; it might come back",
+            "why": "Each call costs time for the user and load for the dependency."
+          },
+          {
+            "text": "Restart checkout",
+            "why": "Checkout isn't the problem."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The circuit breaker",
+      "body": [
+        "Wrap the call in a **breaker** that tracks the recent failure rate. **Closed**: calls pass through. When failures exceed a threshold (say 50% of the last 20 calls) it trips **open**: calls fail *instantly* with a **fallback** — no network call at all.",
+        "After a cool-down (30 s) it goes **half-open** and lets a few trial calls through. Success closes it; failure re-opens it. The dependency gets breathing room, and users get fast pages."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "focus": [
+        "checkout"
+      ],
+      "nodeSub": {
+        "recos": "recovering"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "users",
+          "kind": "response",
+          "label": "fallback: bestsellers (2 ms)"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "request",
+          "label": "half-open probe"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "checkout",
+          "text": "breaker OPEN → fallback",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "checkout": "99.9%",
+        "p99": "380 ms",
+        "breaker": "open → half-open"
+      },
+      "code": {
+        "title": "Breakers with fallbacks",
+        "note": "The fallback must be cheap and local — cached data, a default, or an honest “unavailable”.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import CircuitBreaker from \"opossum\";",
+              "",
+              "const breaker = new CircuitBreaker(fetchRecommendations, {",
+              "  timeout: 300,                    // a call slower than this counts as a failure",
+              "  errorThresholdPercentage: 50,    // trip when ≥ 50% of recent calls fail…",
+              "  volumeThreshold: 20,             // …but only after at least 20 calls in the window",
+              "  resetTimeout: 30_000,            // stay open 30 s, then go half-open",
+              "});",
+              "",
+              "// Served instantly while the breaker is open (and on individual failures)",
+              "breaker.fallback((userId) => cache.get(\"bestsellers\") ?? []);",
+              "",
+              "breaker.on(\"open\", () => metrics.increment(\"breaker.recos.open\"));",
+              "breaker.on(\"close\", () => metrics.increment(\"breaker.recos.close\"));",
+              "",
+              "export const recommendationsFor = (userId) => breaker.fire(userId);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Resilience4j (Spring Boot): config in application.yml, annotation on the call",
+              "@Service",
+              "public class RecommendationClient {",
+              "",
+              "    @CircuitBreaker(name = \"recos\", fallbackMethod = \"bestsellers\")",
+              "    @TimeLimiter(name = \"recos\")",
+              "    public CompletableFuture<List<Product>> forUser(String userId) {",
+              "        return CompletableFuture.supplyAsync(() -> api.recommendations(userId));",
+              "    }",
+              "",
+              "    // Same signature + the exception: called when open or on failure",
+              "    private CompletableFuture<List<Product>> bestsellers(String userId, Throwable t) {",
+              "        return CompletableFuture.completedFuture(cache.bestsellers());",
+              "    }",
+              "}",
+              "",
+              "/* application.yml",
+              "resilience4j.circuitbreaker.instances.recos:",
+              "  sliding-window-size: 20",
+              "  failure-rate-threshold: 50",
+              "  wait-duration-in-open-state: 30s",
+              "  permitted-number-of-calls-in-half-open-state: 3",
+              "resilience4j.timelimiter.instances.recos:",
+              "  timeout-duration: 300ms */"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Bulkheads: don't share one pool",
+      "body": [
+        "Ships have watertight compartments so one leak doesn't sink the vessel. Give each dependency its **own limited pool** of concurrent calls: recommendations may use at most 20 concurrent slots, payment has its own 50.",
+        "If recommendations hangs, it can only ever exhaust *its* 20 — payment and inventory calls keep flowing. Excess calls to a full bulkhead are rejected immediately and fall back."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "focus": [
+        "checkout"
+      ],
+      "nodeSub": {
+        "checkout": "recos ≤ 20 · payment ≤ 50"
+      },
+      "flows": [
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss",
+          "label": "bulkhead full → fallback"
+        },
+        {
+          "from": "checkout",
+          "to": "payment",
+          "kind": "hit",
+          "label": "own pool, unaffected"
+        },
+        {
+          "from": "checkout",
+          "to": "inventory",
+          "kind": "hit",
+          "label": "own pool"
+        }
+      ],
+      "metrics": {
+        "checkout": "99.9%",
+        "p99": "380 ms",
+        "breaker": "closed"
+      },
+      "code": {
+        "title": "A concurrency limit per dependency",
+        "note": "Rejecting instantly when the compartment is full is what protects the rest.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import pLimit from \"p-limit\";",
+              "",
+              "// Each dependency gets its own concurrency compartment",
+              "const bulkheads = {",
+              "  recos: pLimit(20),",
+              "  payment: pLimit(50),",
+              "  inventory: pLimit(40),",
+              "};",
+              "",
+              "export function callIsolated(name, fn, fallback) {",
+              "  const limit = bulkheads[name];",
+              "  // Compartment full: don't queue behind a sick dependency — fall back now",
+              "  if (limit.activeCount + limit.pendingCount >= limit.concurrency) return Promise.resolve(fallback());",
+              "  return limit(fn);",
+              "}",
+              "",
+              "// callIsolated(\"recos\", () => recommendationsFor(user.id), () => []);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Degrade gracefully — but honestly",
+      "body": [
+        "Decide per dependency what “degraded” means: recommendations → bestsellers; reviews → hide the section; search → cached popular results. Users barely notice.",
+        "Some calls have **no safe fallback**. Never pretend a payment succeeded: fail fast with a clear message and keep the cart. Monitor breaker state changes, alert when a breaker stays open, and **load-test** the failure modes — a breaker you've never seen trip may not work."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "focus": [
+        "payment"
+      ],
+      "nodeSub": {
+        "payment": "no fake success"
+      },
+      "metrics": {
+        "checkout": "99.9%",
+        "p99": "380 ms",
+        "breaker": "monitored"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Timeouts** on every remote call, sized to the value of the answer; propagate deadlines.  **Retries**: few, exponential backoff with jitter, transient errors and idempotent calls only, at one layer.  **Circuit breaker**: closed → open (instant fallback) → half-open probes.",
+        "**Bulkheads** give each dependency its own capacity so one can't starve the rest.  **Fallbacks** degrade gracefully where it's safe, and fail clearly where it isn't."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "payment",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "inventory",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "checkout": "99.9%",
+        "p99": "380 ms",
+        "breaker": "closed"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you stop cascading failures between services?”",
+      "body": [
+        "Walk through the four tools in the order you'd apply them, with numbers."
+      ],
+      "show": [
+        "users",
+        "checkout",
+        "recos",
+        "payment",
+        "inventory"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "checkout",
+          "kind": "request"
+        },
+        {
+          "from": "checkout",
+          "to": "recos",
+          "kind": "miss"
+        },
+        {
+          "from": "checkout",
+          "to": "payment",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Cascades happen when callers wait on a slow dependency until their own resources run out. First, timeouts on every remote call sized to the value of the result — a few hundred milliseconds for recommendations — ideally with a deadline propagated through the call chain.",
+        "Second, careful retries: at most two or three, exponential backoff with jitter, only for transient errors and idempotent operations, and at only one layer, otherwise retries multiply load and turn a blip into an outage.",
+        "Third, a circuit breaker around each dependency: when the failure rate crosses a threshold it opens and returns a fallback instantly, then half-opens to probe recovery. Fourth, bulkheads — separate concurrency limits per dependency — so one sick service can only exhaust its own slots.",
+        "Fallbacks should degrade gracefully, like showing bestsellers instead of personalised picks, but critical operations like payment should fail clearly rather than fake success. I'd monitor breaker state and test these failure modes with chaos experiments."
+      ]
+    }
+  ]
+}

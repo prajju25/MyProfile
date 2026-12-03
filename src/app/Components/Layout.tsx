@@ -7,10 +7,14 @@ import BootLoader from "./BootLoader";
 const Layout = (props: { children: React.ReactNode }) => {
   const { pathname } = useLocation();
   const progressRef = useRef<HTMLDivElement>(null);
+  // Lesson pages (/learn/:track/:lesson[/:step]) fill the screen; stepping through
+  // a lesson changes the URL but must not remount the page.
+  const isLesson = /^\/learn\/[^/]+\/[^/]+/.test(pathname);
+  const pageKey = isLesson ? pathname.replace(/\/\d+$/, "") : pathname;
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [pathname]);
+  }, [pageKey]);
 
   // Thin page-progress line under the header.
   useEffect(() => {
@@ -35,7 +39,7 @@ const Layout = (props: { children: React.ReactNode }) => {
   }, []);
 
   return (
-    <div className="deck">
+    <div className={`deck${isLesson ? " fit-screen" : ""}`}>
       <BootLoader />
       <div className="grid-bg" aria-hidden="true" />
       <div className="scan-line" aria-hidden="true" />
@@ -43,7 +47,7 @@ const Layout = (props: { children: React.ReactNode }) => {
         <div ref={progressRef} />
       </div>
       <Header />
-      <main className="site-main page-enter" key={pathname}>
+      <main className="site-main page-enter" key={pageKey}>
         {props.children}
       </main>
       <footer className="site-footer mono">

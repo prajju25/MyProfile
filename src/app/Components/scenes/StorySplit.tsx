@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { prefersReducedMotion, useScrollScene } from "../../hooks/useScrollScene";
+import ProgressDots from "./ProgressDots";
 
 export type StoryStep = { kicker: string; title: string; body: string; tone: string };
 
@@ -60,11 +61,7 @@ const StorySplit = ({ steps, portrait }: { steps: Array<StoryStep>; portrait: st
             <h2 className="story-title">{step.title}</h2>
             <p className="story-body">{step.body}</p>
           </div>
-          <div className="story-dots" aria-hidden="true">
-            {steps.map((s, i) => (
-              <span key={s.title} className={i === active ? "on" : i < active ? "done" : ""} />
-            ))}
-          </div>
+          <ProgressDots ids={steps.map((s) => s.title)} active={active} />
         </div>
       </div>
     </section>

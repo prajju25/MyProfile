@@ -1,0 +1,737 @@
+{
+  "id": "pagination",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "APIs & Communication",
+  "title": "Cursor vs Offset Pagination",
+  "subtitle": "An Instagram-style feed shows the same post twice, and page 50,000 takes 9 seconds. Both bugs come from one innocent line: `OFFSET`.",
+  "minutes": 10,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "How OFFSET pagination works — and where it's fine",
+      "step": 1
+    },
+    {
+      "text": "Why rows shift and duplicate on live data",
+      "step": 2
+    },
+    {
+      "text": "Why deep offsets get slower and slower",
+      "step": 3
+    },
+    {
+      "text": "Cursor (keyset) pagination with a tie-breaker",
+      "step": 4
+    },
+    {
+      "text": "Infinite scroll on the frontend",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "scanned",
+      "label": "Rows scanned"
+    },
+    {
+      "id": "returned",
+      "label": "Returned"
+    },
+    {
+      "id": "time",
+      "label": "Query time"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app",
+      "label": "Feed app",
+      "sub": "infinite scroll",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Feed API",
+      "sub": "GET /posts",
+      "icon": "server",
+      "x": 390,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "db",
+      "label": "posts table",
+      "sub": "50 M rows",
+      "icon": "database",
+      "x": 690,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "writers",
+      "label": "New posts",
+      "sub": "~200 / second",
+      "icon": "user",
+      "x": 690,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "index",
+      "label": "Index",
+      "sub": "(created_at, id)",
+      "icon": "book",
+      "x": 880,
+      "y": 440,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "db"
+    },
+    {
+      "from": "writers",
+      "to": "db"
+    },
+    {
+      "from": "db",
+      "to": "index",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "concept",
+      "title": "The obvious version: page numbers",
+      "body": [
+        "`GET /posts?page=3&limit=10` becomes `ORDER BY created_at DESC LIMIT 10 OFFSET 20`: sort, skip 20 rows, return the next 10.",
+        "Simple to build, and the UI can jump straight to page 7. For an admin table over a few thousand rows that rarely change, this is perfectly fine."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request",
+          "label": "?page=3"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "LIMIT 10 OFFSET 20"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response",
+          "label": "10 rows"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "scanned": "30",
+        "returned": "10",
+        "time": "2 ms"
+      },
+      "code": {
+        "title": "Offset pagination",
+        "note": "Fine for small, mostly static data. Keep reading for why it breaks on feeds.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/admin/posts\", async (req, res) => {",
+              "  const limit = Math.min(Number(req.query.limit) || 20, 100);   // always cap the page size",
+              "  const page = Math.max(Number(req.query.page) || 1, 1);",
+              "  const rows = await db.query(",
+              "    \"SELECT * FROM posts ORDER BY created_at DESC LIMIT $1 OFFSET $2\",",
+              "    [limit, (page - 1) * limit]",
+              "  );",
+              "  res.json({ items: rows, page });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Data JPA: Pageable = offset pagination",
+              "@GetMapping(\"/admin/posts\")",
+              "Page<Post> list(@RequestParam(defaultValue = \"0\") int page) {",
+              "    // PageRequest.of(page, size, sort) → LIMIT size OFFSET page*size",
+              "    return postRepo.findAll(PageRequest.of(page, 20, Sort.by(\"createdAt\").descending()));",
+              "    // Page<T> also runs a COUNT(*) for totalPages — expensive on big tables",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Page 3, 10 per page",
+              "SELECT id, author_id, body, created_at",
+              "FROM posts",
+              "ORDER BY created_at DESC",
+              "LIMIT 10 OFFSET 20;     -- database reads and throws away the first 20 rows"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The same post, twice",
+      "body": [
+        "You're reading page 1 (posts 1–10). While you scroll, **3 new posts** are published at the top.",
+        "You load page 2: `OFFSET 10`. But everything shifted down by 3 — so rows 8, 9 and 10 from page 1 are now rows 11, 12, 13. You see them **again**. If posts are deleted instead, you **skip** some without ever knowing."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "writers"
+      ],
+      "warn": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "writers",
+          "to": "db",
+          "kind": "request",
+          "label": "+3 new posts"
+        },
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request",
+          "label": "?page=2"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "OFFSET 10"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response",
+          "label": "3 duplicates"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "posts 8–10 shown twice",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "scanned": "20",
+        "returned": "10",
+        "time": "2 ms"
+      },
+      "quiz": {
+        "question": "What's the root cause?",
+        "options": [
+          {
+            "text": "The client remembers a position (“skip 10”) instead of *where it stopped*",
+            "correct": true,
+            "why": "Yes. A position is meaningless when rows move; the last item you saw is stable."
+          },
+          {
+            "text": "The database isn't sorted",
+            "why": "It is — sorting is exactly what makes rows shift."
+          },
+          {
+            "text": "The page size is too small",
+            "why": "Any size has the same problem."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Page 50,000 takes 9 seconds",
+      "body": [
+        "A bot (or a very bored user) asks for `page=50000`. That's `OFFSET 999,980` — the database must walk through **a million rows** in order, throw them all away, and return 20.",
+        "Cost grows linearly with the page number. Indexes don't help: you still can't jump to “the millionth row” without counting past the others."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request",
+          "label": "?page=50000"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "OFFSET 999980"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "1,000,000 rows read · 20 kept",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "scanned": "1,000,000",
+        "returned": "20",
+        "time": "9.2 s"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cursors: “give me what comes after this one”",
+      "body": [
+        "Instead of a page number, return a **cursor** that encodes the last item the client saw — its `created_at` and `id`. The next request asks for rows **older than that**:",
+        "`WHERE (created_at, id) < ($ts, $id) ORDER BY created_at DESC, id DESC LIMIT 21`",
+        "With an index on `(created_at, id)` the database **seeks** straight to that spot and reads 21 rows — on page 1 or page 50,000. New posts at the top don't move the cursor, so no duplicates and no skips."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "writers",
+        "index"
+      ],
+      "focus": [
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "writers",
+          "to": "db",
+          "kind": "request",
+          "label": "new posts (ignored)"
+        },
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request",
+          "label": "?cursor=eyJ0cyI6…"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "WHERE (ts,id) < cursor"
+        },
+        {
+          "from": "db",
+          "to": "index",
+          "kind": "hit",
+          "label": "index seek"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response",
+          "label": "items + nextCursor"
+        }
+      ],
+      "metrics": {
+        "scanned": "21",
+        "returned": "20",
+        "time": "3 ms"
+      },
+      "code": {
+        "title": "Cursor (keyset) pagination",
+        "note": "Fetch limit + 1 rows: if the extra row exists, there's a next page. The cursor is opaque base64 so clients don't depend on its format.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const encode = (row) => Buffer.from(JSON.stringify({ ts: row.created_at, id: row.id })).toString(\"base64url\");",
+              "const decode = (c) => JSON.parse(Buffer.from(c, \"base64url\").toString());",
+              "",
+              "app.get(\"/posts\", async (req, res) => {",
+              "  const limit = Math.min(Number(req.query.limit) || 20, 100);",
+              "  const cursor = req.query.cursor ? decode(req.query.cursor) : null;",
+              "",
+              "  // Row-value comparison (ts, id) < (x, y) is \"strictly older than the last item\".",
+              "  // id is the tie-breaker: two posts can share the same created_at.",
+              "  const rows = await db.query(",
+              "    `SELECT id, body, created_at FROM posts",
+              "     WHERE ($1::timestamptz IS NULL OR (created_at, id) < ($1, $2))",
+              "     ORDER BY created_at DESC, id DESC",
+              "     LIMIT $3`,",
+              "    [cursor?.ts ?? null, cursor?.id ?? null, limit + 1]   // +1 to detect a next page",
+              "  );",
+              "",
+              "  const hasNext = rows.length > limit;",
+              "  const items = hasNext ? rows.slice(0, limit) : rows;",
+              "  res.json({ items, nextCursor: hasNext ? encode(items.at(-1)) : null });",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Data JPA (3.1+) supports keyset scrolling natively.",
+              "public interface PostRepo extends JpaRepository<Post, Long> {",
+              "    Window<Post> findFirst20ByOrderByCreatedAtDescIdDesc(ScrollPosition position);",
+              "}",
+              "",
+              "@GetMapping(\"/posts\")",
+              "FeedPage feed(@RequestParam(required = false) String cursor) {",
+              "    // ScrollPosition.keyset() starts at the top; afterwards we rebuild it from the cursor.",
+              "    ScrollPosition pos = cursor == null",
+              "        ? ScrollPosition.keyset()",
+              "        : ScrollPosition.forward(Cursors.decode(cursor));   // {createdAt=..., id=...}",
+              "",
+              "    Window<Post> window = postRepo.findFirst20ByOrderByCreatedAtDescIdDesc(pos);",
+              "    String next = window.hasNext()",
+              "        ? Cursors.encode(((KeysetScrollPosition) window.positionAt(window.size() - 1)).getKeys())",
+              "        : null;",
+              "    return new FeedPage(window.getContent(), next);",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import base64, json",
+              "from fastapi import FastAPI, Query",
+              "",
+              "def encode(row):  return base64.urlsafe_b64encode(json.dumps({\"ts\": row[\"created_at\"].isoformat(), \"id\": row[\"id\"]}).encode()).decode()",
+              "def decode(c):    return json.loads(base64.urlsafe_b64decode(c))",
+              "",
+              "@app.get(\"/posts\")",
+              "async def posts(cursor: str | None = None, limit: int = Query(20, le=100)):",
+              "    c = decode(cursor) if cursor else None",
+              "    rows = await db.fetch(",
+              "        \"\"\"SELECT id, body, created_at FROM posts",
+              "           WHERE $1::timestamptz IS NULL OR (created_at, id) < ($1, $2)",
+              "           ORDER BY created_at DESC, id DESC",
+              "           LIMIT $3\"\"\",",
+              "        c and c[\"ts\"], c and c[\"id\"], limit + 1,       # one extra → is there a next page?",
+              "    )",
+              "    has_next = len(rows) > limit",
+              "    items = rows[:limit]",
+              "    return {\"items\": items, \"next_cursor\": encode(items[-1]) if has_next else None}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- The index that makes every page an index seek, not a scan.",
+              "-- Column order must match the ORDER BY.",
+              "CREATE INDEX CONCURRENTLY idx_posts_feed ON posts (created_at DESC, id DESC);",
+              "",
+              "-- Next page after the post (2024-06-01 20:15:07, id 98123):",
+              "SELECT id, body, created_at",
+              "FROM posts",
+              "WHERE (created_at, id) < ('2024-06-01 20:15:07', 98123)",
+              "ORDER BY created_at DESC, id DESC",
+              "LIMIT 21;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Details that bite",
+      "body": [
+        "**Always include a unique tie-breaker** (`id`) in both the sort and the cursor. Sorting only by `created_at` skips or repeats posts that share a timestamp.",
+        "**Make the cursor opaque** (base64). Clients shouldn't parse it — then you're free to change what's inside.  **Cap `limit`** on the server (e.g. 100) so nobody asks for a million rows.",
+        "**Filters must be part of the query and the index** — `WHERE author_id = ? AND (created_at, id) < …` wants an index on `(author_id, created_at, id)`."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "index"
+      ],
+      "focus": [
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "scanned": "21",
+        "returned": "20",
+        "time": "3 ms"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Infinite scroll on the client",
+      "body": [
+        "The client just keeps the latest `nextCursor` and asks for more when the user nears the bottom. `nextCursor: null` means you've reached the end.",
+        "Bonus: “**N new posts — tap to refresh**” is easy too — ask for posts *newer* than the first one you have."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db"
+      ],
+      "focus": [
+        "app"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request",
+          "label": "?cursor=…"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response",
+          "label": "20 more"
+        }
+      ],
+      "metrics": {
+        "scanned": "21",
+        "returned": "20",
+        "time": "3 ms"
+      },
+      "code": {
+        "title": "Infinite scroll with a cursor",
+        "note": "TanStack Query tracks pages and cursors for you; IntersectionObserver fires when a sentinel element scrolls into view.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { useInfiniteQuery } from \"@tanstack/react-query\";",
+              "import { useEffect, useRef } from \"react\";",
+              "",
+              "export function Feed() {",
+              "  const { data, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({",
+              "    queryKey: [\"feed\"],",
+              "    queryFn: ({ pageParam }) =>",
+              "      fetch(`/posts?limit=20${pageParam ? `&cursor=${pageParam}` : \"\"}`).then((r) => r.json()),",
+              "    initialPageParam: null,",
+              "    getNextPageParam: (last) => last.nextCursor ?? undefined,   // undefined = no more pages",
+              "  });",
+              "",
+              "  // Load the next page when the invisible sentinel at the bottom becomes visible.",
+              "  const sentinel = useRef(null);",
+              "  useEffect(() => {",
+              "    const io = new IntersectionObserver(([entry]) => {",
+              "      if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) fetchNextPage();",
+              "    }, { rootMargin: \"600px\" });          // start loading 600px before the bottom",
+              "    if (sentinel.current) io.observe(sentinel.current);",
+              "    return () => io.disconnect();",
+              "  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);",
+              "",
+              "  const posts = data?.pages.flatMap((p) => p.items) ?? [];",
+              "  return (",
+              "    <>",
+              "      {posts.map((p) => <PostCard key={p.id} post={p} />)}",
+              "      <div ref={sentinel} />",
+              "      {isFetchingNextPage && <Spinner />}",
+              "    </>",
+              "  );",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing",
+      "body": [
+        "**Offset** — admin panels, reports, small or static data, when users really need “jump to page 7” and a total count.",
+        "**Cursor / keyset** — feeds, timelines, chat history, activity logs, public APIs, anything large or constantly changing. You give up “jump to page N” and exact page counts.",
+        "**Total counts** — `COUNT(*)` on 50 M rows is itself slow. Show “1,000+” or use the planner's estimate (`pg_class.reltuples`) if the UI needs a number."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "writers",
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "scanned": "21",
+        "returned": "20",
+        "time": "3 ms"
+      },
+      "keyIdea": "Offset remembers *how many* you've seen. A cursor remembers *which one* you saw last — and only the second survives a changing list."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**OFFSET** is simple and supports page jumps, but rows shift on inserts/deletes (duplicates, skips) and deep pages scan everything before them.",
+        "**Cursor pagination** = `WHERE (sort_key, id) < last_seen ORDER BY … LIMIT n+1` + a matching composite index. Constant time on any page, stable under writes. Opaque cursor, unique tie-breaker, capped limit."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "writers",
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        },
+        {
+          "from": "api",
+          "to": "app",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "scanned": "21",
+        "returned": "20",
+        "time": "3 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you paginate a news feed API?”",
+      "body": [
+        "They want the failure modes of OFFSET and a correct keyset query — including the tie-breaker."
+      ],
+      "show": [
+        "app",
+        "api",
+        "db",
+        "index"
+      ],
+      "flows": [
+        {
+          "from": "app",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "index",
+          "kind": "hit"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "Not with OFFSET. On a feed, new posts shift every row, so offset pages duplicate or skip items, and `OFFSET n` makes the database read and discard n rows — latency grows with depth and it's an easy DoS vector.",
+        "I'd use cursor pagination: order by `(created_at DESC, id DESC)`, where id is a unique tie-breaker, and return an opaque base64 cursor of the last item. The next page queries `WHERE (created_at, id) < (cursor)` with `LIMIT n+1` to detect whether more exist.",
+        "A composite index on `(created_at, id)` — plus any filter columns in front — makes every page an index seek. I'd cap the page size, and skip exact total counts or use estimates. Offset stays for small admin screens where jumping to page N matters."
+      ]
+    }
+  ]
+}

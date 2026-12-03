@@ -1,0 +1,899 @@
+{
+  "id": "frontend-perf",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Caching & Performance",
+  "title": "Frontend Performance",
+  "subtitle": "An admin panel takes 6 seconds to become usable and its search box lags on every keystroke. Fix it the way senior frontend engineers do: measure, then attack the main thread.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Route- and interaction-level code splitting",
+      "step": 2
+    },
+    {
+      "text": "Debounce + cancel to stop request floods",
+      "step": 4
+    },
+    {
+      "text": "Virtualising long lists",
+      "step": 5
+    },
+    {
+      "text": "memo, useMemo, useCallback and useTransition — when they actually help",
+      "step": 6
+    },
+    {
+      "text": "Moving CPU work to a Web Worker",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "js",
+      "label": "JS loaded"
+    },
+    {
+      "id": "tti",
+      "label": "Interactive"
+    },
+    {
+      "id": "input",
+      "label": "Input delay"
+    },
+    {
+      "id": "dom",
+      "label": "DOM nodes"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bundle",
+      "label": "JS bundle",
+      "sub": "4 MB",
+      "icon": "book",
+      "x": 110,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "user",
+      "label": "User",
+      "sub": "typing “iphone”",
+      "icon": "user",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "main",
+      "label": "Main thread",
+      "sub": "JS · layout · paint",
+      "icon": "bolt",
+      "x": 380,
+      "y": 300,
+      "tone": "pink"
+    },
+    {
+      "id": "net",
+      "label": "Network",
+      "sub": "4G",
+      "icon": "cloud",
+      "x": 380,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "Search API",
+      "icon": "server",
+      "x": 650,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "dom",
+      "label": "DOM",
+      "sub": "10,000 rows",
+      "icon": "grid",
+      "x": 650,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "worker",
+      "label": "Web Worker",
+      "sub": "background thread",
+      "icon": "flow",
+      "x": 380,
+      "y": 460,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "bundle",
+      "to": "main"
+    },
+    {
+      "from": "user",
+      "to": "main"
+    },
+    {
+      "from": "main",
+      "to": "net"
+    },
+    {
+      "from": "net",
+      "to": "api"
+    },
+    {
+      "from": "main",
+      "to": "dom"
+    },
+    {
+      "from": "main",
+      "to": "worker",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "6 seconds before anything works",
+      "body": [
+        "The seller admin panel ships **one 4 MB bundle**: every page, the charting library, a PDF exporter and a rich-text editor — even though most sellers only ever open *Orders*.",
+        "On a mid-range phone, downloading, parsing and executing it blocks the main thread for **6 seconds**. Taps do nothing until it finishes."
+      ],
+      "show": [
+        "bundle",
+        "user",
+        "main",
+        "net"
+      ],
+      "warn": [
+        "main"
+      ],
+      "flows": [
+        {
+          "from": "net",
+          "to": "main",
+          "kind": "response",
+          "label": "4 MB JS"
+        },
+        {
+          "from": "bundle",
+          "to": "main",
+          "kind": "request",
+          "label": "parse + execute 4 MB"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "main",
+          "text": "blocked 6 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "js": "4 MB",
+        "tti": "6.1 s",
+        "input": "—",
+        "dom": "—"
+      },
+      "quiz": {
+        "question": "Most users only visit Orders. What should they download?",
+        "options": [
+          {
+            "text": "Only the code for the page they're on — load the rest when needed",
+            "correct": true,
+            "why": "Yes: code splitting. Each route (and heavy feature) becomes its own chunk."
+          },
+          {
+            "text": "Everything, but minified harder",
+            "why": "Minification is already on; it can't remove pages people never open."
+          },
+          {
+            "text": "Everything, but cached",
+            "why": "Helps repeat visits only — the first visit, and every deploy, still pays 6 s."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Split by route and by interaction",
+      "body": [
+        "**Route-level splitting**: each page is a separate chunk via `React.lazy(() => import(...))`. The Orders page loads 280 KB; Analytics' chart library downloads only if someone opens Analytics.",
+        "**Interaction-level splitting**: the 300 KB PDF library is imported *inside the click handler* of “Export PDF”.",
+        "Prefetch likely next routes when the browser is idle or on link hover, so navigation still feels instant."
+      ],
+      "show": [
+        "bundle",
+        "user",
+        "main",
+        "net"
+      ],
+      "focus": [
+        "bundle"
+      ],
+      "nodeSub": {
+        "bundle": "280 KB + lazy chunks"
+      },
+      "flows": [
+        {
+          "from": "net",
+          "to": "main",
+          "kind": "response",
+          "label": "280 KB"
+        },
+        {
+          "from": "bundle",
+          "to": "main",
+          "kind": "request",
+          "label": "orders chunk"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "main",
+          "text": "interactive in 1.4 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "—",
+        "dom": "—"
+      },
+      "code": {
+        "title": "Code splitting in React",
+        "note": "Every dynamic `import()` becomes a separate file the bundler loads on demand.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { lazy, Suspense } from \"react\";",
+              "import { Routes, Route } from \"react-router-dom\";",
+              "",
+              "// Each lazy() call → its own chunk, downloaded the first time it renders.",
+              "const Orders = lazy(() => import(\"./pages/Orders\"));",
+              "const Analytics = lazy(() => import(/* webpackChunkName: \"analytics\" */ \"./pages/Analytics\"));",
+              "const Settings = lazy(() => import(\"./pages/Settings\"));",
+              "",
+              "export function App() {",
+              "  return (",
+              "    // Suspense shows the fallback while a chunk is downloading.",
+              "    <Suspense fallback={<PageSkeleton />}>",
+              "      <Routes>",
+              "        <Route path=\"/orders\" element={<Orders />} />",
+              "        <Route path=\"/analytics\" element={<Analytics />} />",
+              "        <Route path=\"/settings\" element={<Settings />} />",
+              "      </Routes>",
+              "    </Suspense>",
+              "  );",
+              "}",
+              "",
+              "// Interaction-level: the PDF library only downloads when the button is clicked.",
+              "async function exportPdf(rows) {",
+              "  const { jsPDF } = await import(\"jspdf\");   // 300 KB, on demand",
+              "  const doc = new jsPDF();",
+              "  doc.text(`${rows.length} orders`, 10, 10);",
+              "  doc.save(\"orders.pdf\");",
+              "}",
+              "",
+              "// Prefetch on hover so the click feels instant.",
+              "const prefetchAnalytics = () => import(\"./pages/Analytics\");",
+              "<Link to=\"/analytics\" onMouseEnter={prefetchAnalytics}>Analytics</Link>;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Typing “iphone” fires 6 requests and freezes",
+      "body": [
+        "The search box calls the API on **every keystroke** — `i`, `ip`, `iph`… six requests for one word. Responses come back out of order, so sometimes the results for `iph` replace the results for `iphone`.",
+        "Each response re-renders **10,000 rows** into the DOM. Every key press takes ~300 ms of main-thread work; the input visibly lags behind the typing."
+      ],
+      "show": [
+        "user",
+        "main",
+        "net",
+        "api",
+        "dom"
+      ],
+      "warn": [
+        "main",
+        "dom"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "main",
+          "kind": "request",
+          "label": "i · ip · iph · ipho…"
+        },
+        {
+          "from": "main",
+          "to": "net",
+          "kind": "request",
+          "label": "×6 requests"
+        },
+        {
+          "from": "net",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "dom",
+          "kind": "miss",
+          "label": "re-render 10,000 rows"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "main",
+          "text": "300 ms per keystroke",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "300 ms",
+        "dom": "10,000"
+      },
+      "quiz": {
+        "question": "Which fix targets the request flood specifically?",
+        "options": [
+          {
+            "text": "Debounce: send the request only after typing pauses (~300 ms), and cancel the previous one",
+            "correct": true,
+            "why": "Yes — one request per pause, and stale responses can't win."
+          },
+          {
+            "text": "Throttle to one request per second",
+            "why": "Throttling still sends mid-word requests; debounce waits for the user to finish."
+          },
+          {
+            "text": "Cache every prefix",
+            "why": "The cache doesn't stop the flood or the out-of-order responses."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Debounce and cancel",
+      "body": [
+        "**Debounce**: wait until the user stops typing for ~300 ms, then send one request. Six requests become one.",
+        "**Cancel** the previous in-flight request with `AbortController` before sending a new one, so an old, slow response can never overwrite a newer one. (**Throttle** is the cousin for continuous events — scroll, resize — *at most once per N ms*.)"
+      ],
+      "show": [
+        "user",
+        "main",
+        "net",
+        "api",
+        "dom"
+      ],
+      "focus": [
+        "main"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "main",
+          "kind": "request",
+          "label": "iphone"
+        },
+        {
+          "from": "main",
+          "to": "net",
+          "kind": "request",
+          "label": "1 request"
+        },
+        {
+          "from": "net",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "net",
+          "kind": "response"
+        },
+        {
+          "from": "net",
+          "to": "main",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "300 ms",
+        "dom": "10,000"
+      },
+      "code": {
+        "title": "A debounced, cancellable search",
+        "note": "The cleanup function cancels both the pending timer and the in-flight request whenever the query changes.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { useEffect, useState } from \"react\";",
+              "",
+              "export function useSearch(query, delay = 300) {",
+              "  const [results, setResults] = useState([]);",
+              "",
+              "  useEffect(() => {",
+              "    if (!query) return setResults([]);",
+              "    const controller = new AbortController();",
+              "",
+              "    // Debounce: only fire after the user has paused for `delay` ms.",
+              "    const timer = setTimeout(async () => {",
+              "      try {",
+              "        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {",
+              "          signal: controller.signal,        // lets us cancel this request",
+              "        });",
+              "        setResults(await res.json());",
+              "      } catch (err) {",
+              "        if (err.name !== \"AbortError\") throw err;   // aborts are expected, ignore them",
+              "      }",
+              "    }, delay);",
+              "",
+              "    // Runs when query changes (next keystroke) or the component unmounts:",
+              "    // cancel the pending timer AND any request still in flight.",
+              "    return () => {",
+              "      clearTimeout(timer);",
+              "      controller.abort();",
+              "    };",
+              "  }, [query, delay]);",
+              "",
+              "  return results;",
+              "}"
+            ]
+          },
+          {
+            "lang": "browser",
+            "lines": [
+              "// Plain JS helpers (no framework)",
+              "function debounce(fn, ms) {",
+              "  let timer;",
+              "  return (...args) => {",
+              "    clearTimeout(timer);                       // every call resets the countdown",
+              "    timer = setTimeout(() => fn(...args), ms); // runs only after ms of silence",
+              "  };",
+              "}",
+              "",
+              "function throttle(fn, ms) {",
+              "  let last = 0;",
+              "  return (...args) => {",
+              "    const now = Date.now();",
+              "    if (now - last >= ms) {                    // at most once per ms window",
+              "      last = now;",
+              "      fn(...args);",
+              "    }",
+              "  };",
+              "}",
+              "",
+              "input.addEventListener(\"input\", debounce((e) => search(e.target.value), 300));",
+              "window.addEventListener(\"scroll\", throttle(updateStickyHeader, 100), { passive: true });"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Virtualise the list",
+      "body": [
+        "Rendering 10,000 rows creates ~60,000 DOM nodes. Layout and paint get slow, and memory balloons — though only ~20 rows fit on screen.",
+        "**Virtualisation** renders only the visible rows (plus a few extra) and positions them inside a tall spacer that keeps the scrollbar correct. As you scroll, the same ~25 row elements are reused with new data. 100,000 rows cost the same as 25."
+      ],
+      "show": [
+        "user",
+        "main",
+        "net",
+        "api",
+        "dom"
+      ],
+      "focus": [
+        "dom"
+      ],
+      "nodeSub": {
+        "dom": "~25 rows rendered"
+      },
+      "flows": [
+        {
+          "from": "main",
+          "to": "dom",
+          "kind": "request",
+          "label": "render visible rows only"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dom",
+          "text": "60 fps scroll",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "90 ms",
+        "dom": "~150"
+      },
+      "code": {
+        "title": "A virtualised list",
+        "note": "TanStack Virtual computes which rows are visible; you render only those, absolutely positioned.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { useRef } from \"react\";",
+              "import { useVirtualizer } from \"@tanstack/react-virtual\";",
+              "",
+              "export function OrderList({ orders }) {",
+              "  const parentRef = useRef(null);",
+              "",
+              "  const virtualizer = useVirtualizer({",
+              "    count: orders.length,                       // 10,000 — or 1,000,000",
+              "    getScrollElement: () => parentRef.current,",
+              "    estimateSize: () => 56,                     // row height in px",
+              "    overscan: 6,                                // extra rows above/below to avoid blank flashes",
+              "  });",
+              "",
+              "  return (",
+              "    <div ref={parentRef} style={{ height: 600, overflowY: \"auto\" }}>",
+              "      {/* full-height spacer keeps the scrollbar honest */}",
+              "      <div style={{ height: virtualizer.getTotalSize(), position: \"relative\" }}>",
+              "        {virtualizer.getVirtualItems().map((row) => (",
+              "          <div",
+              "            key={row.key}",
+              "            style={{ position: \"absolute\", top: 0, width: \"100%\", transform: `translateY(${row.start}px)` }}",
+              "          >",
+              "            <OrderRow order={orders[row.index]} />",
+              "          </div>",
+              "        ))}",
+              "      </div>",
+              "    </div>",
+              "  );",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Stop wasted re-renders, keep input urgent",
+      "body": [
+        "Every keystroke re-renders the whole page, including expensive filtering and every row. Three tools:",
+        "**`React.memo`** skips re-rendering a component whose props didn't change.  **`useMemo` / `useCallback`** keep the *same* computed value / function between renders, so memoised children see unchanged props.  **`useTransition` / `useDeferredValue`** mark the result update as *non-urgent*: React updates the input first and renders the results when it has time — and abandons a stale render if you keep typing.",
+        "Profile first (React DevTools Profiler). Memoising cheap components only adds overhead."
+      ],
+      "show": [
+        "user",
+        "main",
+        "dom"
+      ],
+      "focus": [
+        "main"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "main",
+          "kind": "request",
+          "label": "keystroke (urgent)"
+        },
+        {
+          "from": "main",
+          "to": "dom",
+          "kind": "request",
+          "label": "results (deferred)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "main",
+          "text": "input 16 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "16 ms",
+        "dom": "~150"
+      },
+      "code": {
+        "title": "memo, useMemo, useCallback, useDeferredValue",
+        "note": "These only help together: memo on the child is useless if the parent passes a new function or object every render.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "import { memo, useCallback, useDeferredValue, useMemo, useState } from \"react\";",
+              "",
+              "// memo: re-render only if props changed (shallow comparison).",
+              "const OrderRow = memo(function OrderRow({ order, onCancel }) {",
+              "  return (",
+              "    <div className=\"row\">",
+              "      {order.id} · {order.total}",
+              "      <button onClick={() => onCancel(order.id)}>Cancel</button>",
+              "    </div>",
+              "  );",
+              "});",
+              "",
+              "export function Orders({ orders }) {",
+              "  const [query, setQuery] = useState(\"\");",
+              "",
+              "  // The input uses `query` (urgent). The list uses a deferred copy that may lag",
+              "  // behind while React keeps typing responsive; stale renders are thrown away.",
+              "  const deferredQuery = useDeferredValue(query);",
+              "",
+              "  // useMemo: recompute the filtered list only when its inputs change.",
+              "  const visible = useMemo(",
+              "    () => orders.filter((o) => o.customer.toLowerCase().includes(deferredQuery.toLowerCase())),",
+              "    [orders, deferredQuery]",
+              "  );",
+              "",
+              "  // useCallback: same function object every render → OrderRow's memo holds.",
+              "  const cancel = useCallback((id) => api.cancel(id), []);",
+              "",
+              "  return (",
+              "    <>",
+              "      <input value={query} onChange={(e) => setQuery(e.target.value)} />",
+              "      <VirtualList items={visible} renderRow={(o) => <OrderRow order={o} onCancel={cancel} />} />",
+              "    </>",
+              "  );",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Heavy CPU work goes to a Web Worker",
+      "body": [
+        "Sellers upload a 100,000-row CSV to bulk-update prices. Parsing and validating it takes 2 s of pure CPU — and JavaScript on the main thread can't paint or respond while it runs.",
+        "A **Web Worker** is a background thread with its own event loop (no DOM access). Send it the file, let it crunch, get the result back as a message. The page keeps scrolling at 60 fps and shows a progress bar."
+      ],
+      "show": [
+        "user",
+        "main",
+        "dom",
+        "worker"
+      ],
+      "focus": [
+        "worker"
+      ],
+      "flows": [
+        {
+          "from": "main",
+          "to": "worker",
+          "kind": "request",
+          "label": "postMessage(file)"
+        },
+        {
+          "from": "worker",
+          "to": "main",
+          "kind": "response",
+          "label": "progress 40%…"
+        },
+        {
+          "from": "worker",
+          "to": "main",
+          "kind": "response",
+          "label": "result"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "16 ms",
+        "dom": "~150"
+      },
+      "code": {
+        "title": "Offloading work to a Web Worker",
+        "note": "Data is copied between threads (structured clone); pass ArrayBuffers as transferables to avoid the copy.",
+        "snippets": [
+          {
+            "lang": "react",
+            "lines": [
+              "// csv.worker.js — runs on a separate thread; no DOM, no React",
+              "self.onmessage = async (e) => {",
+              "  const text = await e.data.file.text();",
+              "  const lines = text.split(\"\\n\");",
+              "  const rows = [];",
+              "  for (let i = 1; i < lines.length; i++) {",
+              "    rows.push(parseAndValidate(lines[i]));",
+              "    if (i % 10_000 === 0) self.postMessage({ progress: i / lines.length });  // report progress",
+              "  }",
+              "  self.postMessage({ done: true, rows });",
+              "};",
+              "",
+              "// Component — the main thread only sends and receives messages",
+              "export function BulkUpload() {",
+              "  const [progress, setProgress] = useState(0);",
+              "  const workerRef = useRef(null);",
+              "",
+              "  useEffect(() => {",
+              "    // new URL(..., import.meta.url) lets the bundler emit the worker as its own file",
+              "    workerRef.current = new Worker(new URL(\"./csv.worker.js\", import.meta.url));",
+              "    workerRef.current.onmessage = (e) => {",
+              "      if (e.data.progress) setProgress(e.data.progress);",
+              "      if (e.data.done) submit(e.data.rows);",
+              "    };",
+              "    return () => workerRef.current.terminate();   // kill the thread on unmount",
+              "  }, []);",
+              "",
+              "  return <input type=\"file\" onChange={(e) => workerRef.current.postMessage({ file: e.target.files[0] })} />;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Measure before and after",
+      "body": [
+        "**Core Web Vitals** (what Google ranks on): **LCP** — main content visible (< 2.5 s); **INP** — response to input (< 200 ms); **CLS** — layout jumping (< 0.1).",
+        "Lab tools (Lighthouse, Chrome DevTools Performance tab, React Profiler) find causes; **real-user monitoring** tells you what customers on real phones experience. Set a **bundle budget** in CI so the 4 MB bundle can't creep back."
+      ],
+      "show": [
+        "bundle",
+        "user",
+        "main",
+        "net",
+        "dom"
+      ],
+      "focus": [
+        "main"
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "16 ms",
+        "dom": "~150"
+      },
+      "code": {
+        "title": "Field metrics and bundle budgets",
+        "note": "Collect vitals from real users; fail the build when the bundle grows past the budget.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// webpack.config.js — fail the production build if bundles exceed the budget",
+              "module.exports = {",
+              "  performance: {",
+              "    hints: \"error\",",
+              "    maxEntrypointSize: 300 * 1024,   // 300 KB for the initial load",
+              "    maxAssetSize: 250 * 1024,        // any single chunk",
+              "  },",
+              "};",
+              "// Find what's big: npx webpack --profile --json > stats.json",
+              "//                  npx webpack-bundle-analyzer stats.json"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "// Report Core Web Vitals from real users (npm install web-vitals)",
+              "import { onCLS, onINP, onLCP } from \"web-vitals\";",
+              "",
+              "function send(metric) {",
+              "  // sendBeacon survives page unload — good for metrics sent as the user leaves",
+              "  navigator.sendBeacon(\"/rum\", JSON.stringify({",
+              "    name: metric.name, value: metric.value, rating: metric.rating, page: location.pathname,",
+              "  }));",
+              "}",
+              "onLCP(send);",
+              "onINP(send);",
+              "onCLS(send);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Load less:** route + interaction code splitting, prefetch on intent, bundle budgets.  **Ask less:** debounce input, throttle scroll, abort stale requests.  **Render less:** virtualise long lists; `memo` + stable props via `useMemo`/`useCallback`, only where the profiler shows waste.  **Block less:** `useTransition`/`useDeferredValue` for non-urgent updates, Web Workers for CPU-heavy work.",
+        "Measure LCP, INP and CLS from real users."
+      ],
+      "show": [
+        "bundle",
+        "user",
+        "main",
+        "net",
+        "api",
+        "dom",
+        "worker"
+      ],
+      "flows": [
+        {
+          "from": "bundle",
+          "to": "main",
+          "kind": "request"
+        },
+        {
+          "from": "user",
+          "to": "main",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "net",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "dom",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "worker",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "js": "280 KB",
+        "tti": "1.4 s",
+        "input": "16 ms",
+        "dom": "~150"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “A page with a big table is slow. How do you fix it?”",
+      "body": [
+        "Lead with measurement, then work through load, network and render — with the specific tool for each."
+      ],
+      "show": [
+        "bundle",
+        "user",
+        "main",
+        "net",
+        "api",
+        "dom",
+        "worker"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "main",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "dom",
+          "kind": "request"
+        },
+        {
+          "from": "main",
+          "to": "worker",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd measure first: Lighthouse and the Performance panel for load and long tasks, the React Profiler for re-renders, and field data for INP and LCP on real devices.",
+        "For load time: route-level code splitting, lazy-loading heavy libraries on interaction, and a bundle budget in CI. For the network: debounced search with `AbortController` so stale responses can't win, and cursor pagination or server-side filtering instead of shipping 10,000 rows.",
+        "For rendering: virtualise the table so only visible rows hit the DOM, memoise rows with stable props, and put the filter update in `useDeferredValue` or a transition so typing stays instant. Anything CPU-heavy — parsing, sorting huge datasets — goes to a Web Worker.",
+        "Then I'd re-measure and keep the numbers on a dashboard so regressions show up."
+      ]
+    }
+  ]
+}

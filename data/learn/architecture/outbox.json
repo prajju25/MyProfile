@@ -1,0 +1,716 @@
+{
+  "id": "outbox",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Distributed Systems",
+  "title": "The Outbox Pattern",
+  "subtitle": "The order is saved, then the service crashes before telling Kafka. No confirmation email, no warehouse pick — and nothing in the logs. Make “save and publish” behave like one action.",
+  "minutes": 12,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why “save, then publish” loses events",
+      "step": 1
+    },
+    {
+      "text": "Writing the event in the same transaction",
+      "step": 3
+    },
+    {
+      "text": "Polling relay vs change data capture",
+      "step": 5
+    },
+    {
+      "text": "At-least-once delivery and idempotent consumers",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "order",
+      "label": "Order saved"
+    },
+    {
+      "id": "event",
+      "label": "Event published"
+    },
+    {
+      "id": "dupes",
+      "label": "Duplicates handled"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "api",
+      "label": "Order API",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "db",
+      "label": "Orders DB",
+      "sub": "orders + outbox",
+      "icon": "database",
+      "x": 420,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "relay",
+      "label": "Outbox relay",
+      "sub": "poller / Debezium",
+      "icon": "flow",
+      "x": 420,
+      "y": 430,
+      "tone": "violet"
+    },
+    {
+      "id": "kafka",
+      "label": "Kafka",
+      "sub": "order-events",
+      "icon": "split",
+      "x": 680,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "consumers",
+      "label": "Consumers",
+      "sub": "email · warehouse",
+      "icon": "mail",
+      "x": 900,
+      "y": 280,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "api",
+      "to": "db"
+    },
+    {
+      "from": "api",
+      "to": "kafka",
+      "optional": true
+    },
+    {
+      "from": "db",
+      "to": "relay",
+      "optional": true
+    },
+    {
+      "from": "relay",
+      "to": "kafka",
+      "optional": true
+    },
+    {
+      "from": "kafka",
+      "to": "consumers"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Saved, but never announced",
+      "body": [
+        "`createOrder` commits the order to PostgreSQL, then calls `kafka.send('OrderPlaced')`.",
+        "At 14:03 the pod is killed by a deploy **between** the two lines. The order exists, but no event was ever sent: no confirmation email, the warehouse never picks it, analytics never counts it. The customer is charged and hears nothing."
+      ],
+      "show": [
+        "api",
+        "db",
+        "kafka",
+        "consumers"
+      ],
+      "warn": [
+        "kafka"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "COMMIT order ✓"
+        },
+        {
+          "from": "api",
+          "to": "kafka",
+          "kind": "miss",
+          "label": "pod killed before send"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "consumers",
+          "text": "never hear about it",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "lost",
+        "dupes": "—"
+      },
+      "quiz": {
+        "question": "What if we publish to Kafka first, then commit?",
+        "options": [
+          {
+            "text": "Then a failed commit leaves an event for an order that doesn't exist",
+            "correct": true,
+            "why": "Exactly — either order of two separate writes can leave them disagreeing."
+          },
+          {
+            "text": "That fixes it",
+            "why": "It just moves the failure: event sent, DB commit fails, warehouse ships a ghost order."
+          },
+          {
+            "text": "Kafka transactions solve it",
+            "why": "They cover Kafka writes, not a PostgreSQL commit as well."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The dual-write problem",
+      "body": [
+        "Writing to **two systems** — a database and a message broker — with no shared transaction can always fail halfway: crash, timeout, network blip, broker outage. Retrying in-process doesn't help if the process itself died.",
+        "The fix is to write to **one** system atomically, and derive the second write from the first, reliably and later."
+      ],
+      "show": [
+        "api",
+        "db",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "api"
+      ],
+      "metrics": {
+        "order": "—",
+        "event": "—",
+        "dupes": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Write the event into an outbox table — same transaction",
+      "body": [
+        "Alongside the `orders` insert, insert a row into an **`outbox`** table — event type, aggregate id, JSON payload — in the **same database transaction**.",
+        "Now they commit or roll back together: no order without its event, no event without its order. Kafka can be down for an hour; the events simply wait in the table."
+      ],
+      "show": [
+        "api",
+        "db",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "orders + outbox (1 tx)"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "INSERT order + outbox row"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response",
+          "label": "COMMIT (atomic)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "both or neither",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "stored",
+        "dupes": "—"
+      },
+      "code": {
+        "title": "Order and event in one transaction",
+        "note": "The outbox row is part of the business transaction — not a separate call that can be skipped.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function createOrder(input) {",
+              "  return prisma.$transaction(async (tx) => {",
+              "    const order = await tx.order.create({ data: input });",
+              "",
+              "    // Same transaction: commits or rolls back together with the order",
+              "    await tx.outbox.create({",
+              "      data: {",
+              "        aggregateType: \"order\",",
+              "        aggregateId: order.id,            // used as the Kafka key → per-order ordering",
+              "        eventType: \"OrderPlaced\",",
+              "        payload: { orderId: order.id, userId: order.userId, total: order.total, items: input.items },",
+              "      },",
+              "    });",
+              "    return order;",
+              "  });",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Service",
+              "@RequiredArgsConstructor",
+              "public class OrderService {",
+              "    private final OrderRepository orders;",
+              "    private final OutboxRepository outbox;",
+              "    private final ObjectMapper json;",
+              "",
+              "    @Transactional   // one DB transaction for both inserts",
+              "    public Order create(CreateOrder cmd) throws JsonProcessingException {",
+              "        Order order = orders.save(Order.from(cmd));",
+              "        outbox.save(new OutboxEvent(",
+              "            \"order\", order.getId().toString(), \"OrderPlaced\",",
+              "            json.writeValueAsString(OrderPlaced.of(order))));",
+              "        return order;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE outbox (",
+              "  id             bigserial   PRIMARY KEY,",
+              "  aggregate_type text        NOT NULL,",
+              "  aggregate_id   text        NOT NULL,",
+              "  event_type     text        NOT NULL,",
+              "  payload        jsonb       NOT NULL,",
+              "  created_at     timestamptz NOT NULL DEFAULT now(),",
+              "  published_at   timestamptz                         -- NULL until the relay sends it",
+              ");",
+              "CREATE INDEX outbox_unpublished ON outbox (id) WHERE published_at IS NULL;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A relay publishes what's in the outbox",
+      "body": [
+        "A separate **relay** process reads unpublished rows in id order, sends them to Kafka, and marks them published. If Kafka is down, it retries; if the relay crashes, it restarts and continues from the unpublished rows.",
+        "With several relay instances, `FOR UPDATE SKIP LOCKED` lets each claim a different batch."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "relay"
+      ],
+      "flows": [
+        {
+          "from": "db",
+          "to": "relay",
+          "kind": "request",
+          "label": "unpublished rows"
+        },
+        {
+          "from": "relay",
+          "to": "kafka",
+          "kind": "request",
+          "label": "OrderPlaced"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "request",
+          "label": "email + warehouse"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published",
+        "dupes": "—"
+      },
+      "code": {
+        "title": "A polling outbox relay",
+        "note": "Mark rows only after Kafka acknowledges them — that's what makes delivery at-least-once.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const BATCH = 200;",
+              "",
+              "async function relayOnce() {",
+              "  await db.tx(async (t) => {",
+              "    // Claim a batch nobody else is working on",
+              "    const rows = await t.manyOrNone(",
+              "      `SELECT id, aggregate_id, event_type, payload FROM outbox",
+              "       WHERE published_at IS NULL ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, [BATCH]);",
+              "    if (rows.length === 0) return;",
+              "",
+              "    // acks: -1 (all) → wait until the event is replicated in Kafka",
+              "    await producer.send({",
+              "      topic: \"order-events\",",
+              "      acks: -1,",
+              "      messages: rows.map((r) => ({",
+              "        key: r.aggregate_id,                                  // same order → same partition → ordered",
+              "        value: JSON.stringify(r.payload),",
+              "        headers: { type: r.event_type, eventId: String(r.id) },   // id lets consumers deduplicate",
+              "      })),",
+              "    });",
+              "",
+              "    await t.none(\"UPDATE outbox SET published_at = now() WHERE id = ANY($1)\", [rows.map((r) => r.id)]);",
+              "  });",
+              "}",
+              "",
+              "setInterval(() => relayOnce().catch((e) => log.warn({ e }, \"relay failed; will retry\")), 500);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Or let change data capture do it",
+      "body": [
+        "Polling adds load and up to a poll interval of latency. **Change data capture** (CDC) tails the database's own replication log (PostgreSQL WAL, MySQL binlog) instead: **Debezium** sees each committed outbox insert and publishes it to Kafka within milliseconds, in commit order.",
+        "No polling queries, no `published_at` updates — you can even delete outbox rows right after inserting them, since CDC reads the log, not the table."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "relay"
+      ],
+      "nodeSub": {
+        "relay": "Debezium (reads WAL)"
+      },
+      "flows": [
+        {
+          "from": "db",
+          "to": "relay",
+          "kind": "handshake",
+          "label": "WAL stream"
+        },
+        {
+          "from": "relay",
+          "to": "kafka",
+          "kind": "request",
+          "label": "OrderPlaced (~50 ms)"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published",
+        "dupes": "—"
+      },
+      "code": {
+        "title": "Debezium outbox connector",
+        "note": "The Outbox Event Router reads outbox inserts and routes each to a topic based on the aggregate type.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "label": "Debezium",
+            "lines": [
+              "# Kafka Connect connector config (shown as YAML; submitted as JSON)",
+              "name: orders-outbox",
+              "config:",
+              "  connector.class: io.debezium.connector.postgresql.PostgresConnector",
+              "  database.hostname: orders-db",
+              "  database.dbname: orders",
+              "  database.user: debezium            # replication privileges only",
+              "  plugin.name: pgoutput              # PostgreSQL's built-in logical decoding",
+              "  table.include.list: public.outbox",
+              "  topic.prefix: orders",
+              "",
+              "  # Turn outbox rows into clean domain events",
+              "  transforms: outbox",
+              "  transforms.outbox.type: io.debezium.transforms.outbox.EventRouter",
+              "  transforms.outbox.table.field.event.key: aggregate_id",
+              "  transforms.outbox.table.field.event.type: event_type",
+              "  transforms.outbox.table.field.event.payload: payload",
+              "  transforms.outbox.route.by.field: aggregate_type     # → topic \"outbox.event.order\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The confirmation email arrived twice",
+      "body": [
+        "The relay sent a batch to Kafka, Kafka acknowledged — and the relay crashed **before** marking the rows published. On restart it sent them again.",
+        "This isn't a bug you can fully remove: to never lose an event, the relay must resend anything it isn't *sure* was recorded. The outbox gives **at-least-once** delivery."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "warn": [
+        "consumers"
+      ],
+      "flows": [
+        {
+          "from": "relay",
+          "to": "kafka",
+          "kind": "request",
+          "label": "batch 41 (again)"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "miss",
+          "label": "OrderPlaced ×2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "consumers",
+          "text": "2 emails, 2 picks",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published ×2",
+        "dupes": "no"
+      },
+      "quiz": {
+        "question": "Where should duplicates be handled?",
+        "options": [
+          {
+            "text": "In each consumer: remember processed event ids and skip repeats",
+            "correct": true,
+            "why": "Yes — idempotent consumers. Every at-least-once system needs them."
+          },
+          {
+            "text": "In the relay, by being more careful",
+            "why": "There's always a crash window between “sent” and “recorded as sent”."
+          },
+          {
+            "text": "Kafka's exactly-once mode",
+            "why": "Covers Kafka-to-Kafka processing, not side effects like sending email or updating another DB."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Idempotent consumers (the inbox)",
+      "body": [
+        "Each event carries a unique id. The consumer records processed ids in a **`processed_events`** table with a unique constraint — in the **same transaction** as its own changes. A repeat insert conflicts, and the consumer skips the event.",
+        "For side effects outside a database (email, a payment API), pass the event id as the **idempotency key** to that service."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "consumers"
+      ],
+      "flows": [
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "request",
+          "label": "OrderPlaced #41"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "hit",
+          "label": "#41 again → skipped"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "consumers",
+          "text": "exactly-once effect",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published",
+        "dupes": "yes"
+      },
+      "code": {
+        "title": "Deduplicating in the consumer",
+        "note": "`ON CONFLICT DO NOTHING` + the row count tells you whether this is the first time.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "await consumer.run({",
+              "  eachMessage: async ({ message }) => {",
+              "    const eventId = message.headers.eventId.toString();",
+              "    const event = JSON.parse(message.value.toString());",
+              "",
+              "    await db.tx(async (t) => {",
+              "      // First time we see this id? (unique primary key on event_id)",
+              "      const first = await t.result(",
+              "        \"INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING\", [eventId]);",
+              "      if (first.rowCount === 0) return;                 // duplicate → already handled",
+              "",
+              "      await t.none(\"INSERT INTO picks (order_id, items) VALUES ($1, $2)\", [event.orderId, event.items]);",
+              "    });",
+              "    // Kafka offset is committed after this handler returns; a crash before that",
+              "    // redelivers the message, and the dedupe insert makes the retry harmless.",
+              "  },",
+              "});"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def handle(msg):",
+              "    event_id = dict(msg.headers())[\"eventId\"].decode()",
+              "    event = json.loads(msg.value())",
+              "    with engine.begin() as conn:                     # one transaction",
+              "        first = conn.execute(",
+              "            text(\"INSERT INTO processed_events (event_id) VALUES (:id) ON CONFLICT DO NOTHING\"),",
+              "            {\"id\": event_id},",
+              "        ).rowcount",
+              "        if not first:",
+              "            return                                   # already processed",
+              "        conn.execute(text(\"INSERT INTO picks (order_id, items) VALUES (:o, :i)\"),",
+              "                     {\"o\": event[\"orderId\"], \"i\": json.dumps(event[\"items\"])})"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Running it in production",
+      "body": [
+        "**Ordering**: key Kafka messages by aggregate id so one order's events stay in order on one partition.  **Cleanup**: delete or partition-drop published rows after a few days so the table stays small.  **Monitoring**: alert on outbox *lag* — the age of the oldest unpublished row.",
+        "Keep payloads self-contained (consumers shouldn't call back for details) and version the schema. The same idea in reverse — an **inbox** table — makes consumers' side effects reliable too."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "focus": [
+        "db",
+        "relay"
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published",
+        "dupes": "yes"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Writing to a database **and** a broker separately can always fail halfway.  The **transactional outbox** stores the event in the same transaction as the business change; a **relay** — polling with `SKIP LOCKED`, or **CDC** with Debezium — publishes it afterwards.",
+        "Delivery is **at-least-once**, so consumers are **idempotent**: record processed event ids in the same transaction as their effects.  Key by aggregate id for ordering; monitor outbox lag; clean up old rows."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "db",
+          "to": "relay",
+          "kind": "request"
+        },
+        {
+          "from": "relay",
+          "to": "kafka",
+          "kind": "request"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "order": "yes",
+        "event": "published",
+        "dupes": "yes"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you reliably publish an event when you save data?”",
+      "body": [
+        "Name the dual-write problem, the outbox, the relay options and the consumer side."
+      ],
+      "show": [
+        "api",
+        "db",
+        "relay",
+        "kafka",
+        "consumers"
+      ],
+      "flows": [
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "relay",
+          "to": "kafka",
+          "kind": "request"
+        },
+        {
+          "from": "kafka",
+          "to": "consumers",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Saving to the database and then publishing to Kafka is a dual write — a crash or broker outage in between leaves them inconsistent, in either order.",
+        "I'd use the transactional outbox: in the same database transaction as the business change, insert an event row into an outbox table. Then a relay publishes those rows to Kafka — either a poller using `FOR UPDATE SKIP LOCKED` that marks rows published after Kafka acknowledges, or change data capture with Debezium reading the WAL, which is lower latency and adds no query load.",
+        "That gives at-least-once delivery, so duplicates are possible. Every consumer is idempotent: it records the event id in a processed-events table in the same transaction as its own changes, and skips ids it has seen. External side effects get the event id as an idempotency key.",
+        "Operationally I'd key messages by aggregate id for ordering, alert on outbox lag, and purge published rows."
+      ]
+    }
+  ]
+}

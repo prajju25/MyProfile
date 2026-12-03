@@ -1,0 +1,840 @@
+{
+  "id": "webhooks",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "APIs & Communication",
+  "title": "Reliable Webhooks",
+  "subtitle": "Razorpay calls your server when a payment succeeds. Make that endpoint impossible to fake, safe to call twice, and fast enough that it never times out.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Verifying webhook signatures with HMAC",
+      "step": 3
+    },
+    {
+      "text": "Ack fast, process in the background",
+      "step": 5
+    },
+    {
+      "text": "Idempotent processing with an event-id table",
+      "step": 6
+    },
+    {
+      "text": "Handling out-of-order events",
+      "step": 7
+    },
+    {
+      "text": "Sending webhooks yourself: retries, backoff, dead letters",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "status",
+      "label": "Order status"
+    },
+    {
+      "id": "processed",
+      "label": "Times processed"
+    },
+    {
+      "id": "ack",
+      "label": "Ack time"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "psp",
+      "label": "Razorpay",
+      "sub": "payment provider",
+      "icon": "bolt",
+      "x": 110,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "forger",
+      "label": "Attacker",
+      "sub": "curl",
+      "icon": "user",
+      "x": 110,
+      "y": 110,
+      "tone": "red"
+    },
+    {
+      "id": "hook",
+      "label": "POST /webhooks",
+      "sub": "your API",
+      "icon": "server",
+      "x": 380,
+      "y": 300,
+      "tone": "amber"
+    },
+    {
+      "id": "queue",
+      "label": "Job queue",
+      "sub": "BullMQ / SQS",
+      "icon": "flow",
+      "x": 630,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "worker",
+      "label": "Worker",
+      "sub": "processes events",
+      "icon": "server",
+      "x": 870,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "db",
+      "label": "Orders DB",
+      "sub": "+ processed_events",
+      "icon": "database",
+      "x": 630,
+      "y": 110,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "psp",
+      "to": "hook"
+    },
+    {
+      "from": "forger",
+      "to": "hook",
+      "optional": true
+    },
+    {
+      "from": "hook",
+      "to": "queue"
+    },
+    {
+      "from": "queue",
+      "to": "worker"
+    },
+    {
+      "from": "worker",
+      "to": "db"
+    },
+    {
+      "from": "hook",
+      "to": "db",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "Payments finish somewhere else",
+      "body": [
+        "Your customer pays on Razorpay's page. Your server doesn't know it worked until Razorpay calls **you**: a **webhook** — an HTTP `POST` to a URL you registered, with a JSON body like `{ \"event\": \"payment.captured\", … }`.",
+        "That one endpoint decides whether an order becomes **PAID**. Let's see how many ways it can go wrong."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "payment.captured"
+        },
+        {
+          "from": "hook",
+          "to": "db",
+          "kind": "request",
+          "label": "status = PAID"
+        },
+        {
+          "from": "hook",
+          "to": "psp",
+          "kind": "response",
+          "label": "200"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "1",
+        "ack": "180 ms"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Anyone can call your webhook",
+      "body": [
+        "The URL `https://shop.example/webhooks/razorpay` isn't secret — it's in your frontend bundle and in every log.",
+        "An attacker sends `curl -X POST … -d '{\"event\":\"payment.captured\",\"order\":\"A-991\"}'`. Your handler trusts it and ships a ₹40,000 phone that was never paid for."
+      ],
+      "show": [
+        "psp",
+        "forger",
+        "hook",
+        "db"
+      ],
+      "warn": [
+        "hook"
+      ],
+      "flows": [
+        {
+          "from": "forger",
+          "to": "hook",
+          "kind": "miss",
+          "label": "fake payment.captured"
+        },
+        {
+          "from": "hook",
+          "to": "db",
+          "kind": "miss",
+          "label": "status = PAID"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "order A-991 PAID — ₹0 received",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "status": "PAID (fake)",
+        "processed": "1",
+        "ack": "150 ms"
+      },
+      "quiz": {
+        "question": "How do you know a webhook really came from Razorpay?",
+        "options": [
+          {
+            "text": "Check the request's IP address",
+            "why": "IPs change and can be spoofed behind proxies; providers recommend signatures instead."
+          },
+          {
+            "text": "Verify an HMAC signature computed over the raw body with a shared secret",
+            "correct": true,
+            "why": "Yes. Only someone with the secret can produce a valid signature."
+          },
+          {
+            "text": "Check that the JSON has the right fields",
+            "why": "The attacker can copy the exact format from the docs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Verify the signature",
+      "body": [
+        "When you register the webhook, Razorpay gives you a **secret**. With every call it sends `X-Razorpay-Signature = HMAC-SHA256(secret, raw body)`.",
+        "You compute the same HMAC over the **exact raw bytes** you received and compare. Different body or no secret → different signature → `401`.",
+        "Two classic bugs: hashing the *parsed and re-serialised* JSON (whitespace changes the hash), and comparing with `===` (use a **constant-time** comparison so attackers can't guess byte by byte from timing)."
+      ],
+      "show": [
+        "psp",
+        "forger",
+        "hook",
+        "db"
+      ],
+      "focus": [
+        "hook"
+      ],
+      "flows": [
+        {
+          "from": "forger",
+          "to": "hook",
+          "kind": "miss",
+          "label": "401 bad signature"
+        },
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "signed ✓"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "hook",
+          "text": "HMAC ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "status": "PENDING",
+        "processed": "0",
+        "ack": "—"
+      },
+      "code": {
+        "title": "Verifying an HMAC webhook signature",
+        "note": "Hash the raw request body, never the parsed object.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const crypto = require(\"crypto\");",
+              "const express = require(\"express\");",
+              "",
+              "// express.raw keeps the body as a Buffer — the exact bytes Razorpay signed.",
+              "app.post(\"/webhooks/razorpay\", express.raw({ type: \"application/json\" }), (req, res) => {",
+              "  const received = req.get(\"x-razorpay-signature\") ?? \"\";",
+              "  const expected = crypto",
+              "    .createHmac(\"sha256\", process.env.RAZORPAY_WEBHOOK_SECRET)",
+              "    .update(req.body)                 // raw Buffer, NOT JSON.stringify(parsed)",
+              "    .digest(\"hex\");",
+              "",
+              "  // timingSafeEqual takes the same time whether 1 or 63 chars match,",
+              "  // so an attacker can't discover the signature byte by byte. Lengths must match first.",
+              "  const ok =",
+              "    received.length === expected.length &&",
+              "    crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));",
+              "  if (!ok) return res.sendStatus(401);",
+              "",
+              "  const event = JSON.parse(req.body);   // only parse AFTER it's verified",
+              "  // ...continue (next steps)",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@PostMapping(\"/webhooks/razorpay\")",
+              "ResponseEntity<Void> razorpay(@RequestBody byte[] rawBody,           // raw bytes, not a DTO",
+              "                              @RequestHeader(\"X-Razorpay-Signature\") String signature) throws Exception {",
+              "    Mac mac = Mac.getInstance(\"HmacSHA256\");",
+              "    mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), \"HmacSHA256\"));",
+              "    String expected = HexFormat.of().formatHex(mac.doFinal(rawBody));",
+              "",
+              "    // MessageDigest.isEqual is a constant-time comparison.",
+              "    if (!MessageDigest.isEqual(expected.getBytes(), signature.getBytes())) {",
+              "        return ResponseEntity.status(401).build();",
+              "    }",
+              "    WebhookEvent event = objectMapper.readValue(rawBody, WebhookEvent.class);  // parse after verify",
+              "    // ...enqueue (next steps)",
+              "    return ResponseEntity.ok().build();",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import hashlib, hmac, os",
+              "from fastapi import FastAPI, Header, HTTPException, Request",
+              "",
+              "SECRET = os.environ[\"RAZORPAY_WEBHOOK_SECRET\"].encode()",
+              "",
+              "@app.post(\"/webhooks/razorpay\")",
+              "async def razorpay(request: Request, x_razorpay_signature: str = Header()):",
+              "    raw = await request.body()                       # exact bytes that were signed",
+              "    expected = hmac.new(SECRET, raw, hashlib.sha256).hexdigest()",
+              "",
+              "    # compare_digest = constant-time comparison",
+              "    if not hmac.compare_digest(expected, x_razorpay_signature):",
+              "        raise HTTPException(status_code=401)",
+              "",
+              "    event = json.loads(raw)                          # parse only after verifying",
+              "    ..."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Slow handler → retries → triple processing",
+      "body": [
+        "Your handler marks the order paid, generates a PDF invoice, emails the customer and calls the warehouse — **12 seconds** in total.",
+        "Razorpay waits ~5 s, assumes you failed, and **retries**. And again. The first call was still running. The customer gets three emails, the warehouse gets three pick requests."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "db"
+      ],
+      "warn": [
+        "hook"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "attempt 1"
+        },
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "attempt 2 (timeout)"
+        },
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "attempt 3"
+        },
+        {
+          "from": "hook",
+          "to": "db",
+          "kind": "miss",
+          "label": "PAID ×3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "hook",
+          "text": "12 s per call",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "3",
+        "ack": "12 s"
+      },
+      "quiz": {
+        "question": "What should the handler do instead?",
+        "options": [
+          {
+            "text": "Ask Razorpay for a longer timeout",
+            "why": "You don't control their timeout — and the network can still drop the response."
+          },
+          {
+            "text": "Verify, record the event, reply 200 immediately, and do the slow work in a background job",
+            "correct": true,
+            "why": "Yes. Acknowledge fast; process asynchronously."
+          },
+          {
+            "text": "Skip the invoice",
+            "why": "The slow work still has to happen somewhere."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Ack fast, work later",
+      "body": [
+        "The endpoint does only three things: **verify** the signature, **enqueue** the event, **reply 200** — in under 100 ms.",
+        "A **worker** pulls jobs off the queue and does the slow parts with its own retries. If the worker is down, jobs wait in the queue; nothing is lost and Razorpay is happy."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "focus": [
+        "queue"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "payment.captured"
+        },
+        {
+          "from": "hook",
+          "to": "psp",
+          "kind": "response",
+          "label": "200 in 60 ms"
+        },
+        {
+          "from": "hook",
+          "to": "queue",
+          "kind": "request",
+          "label": "enqueue"
+        },
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request",
+          "label": "PAID + invoice"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "1",
+        "ack": "60 ms"
+      },
+      "keyIdea": "A webhook endpoint is a mailbox, not a workshop. Accept the letter, then go work on it."
+    },
+    {
+      "kind": "solution",
+      "title": "Make processing idempotent",
+      "body": [
+        "Retries *will* still happen — network blips, your deploy restarting mid-request, the provider's own bugs. Providers promise **at-least-once** delivery, never exactly-once.",
+        "So process **idempotently**: store each event's unique ID in a `processed_events` table with a **unique constraint**, in the **same transaction** as the order update. The second delivery hits the constraint and becomes a no-op."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request",
+          "label": "evt_123 (again)"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request",
+          "label": "INSERT evt_123"
+        },
+        {
+          "from": "db",
+          "to": "worker",
+          "kind": "response",
+          "label": "duplicate → skip"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "evt_123 already done",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "1",
+        "ack": "60 ms"
+      },
+      "code": {
+        "title": "Exactly-once effects on top of at-least-once delivery",
+        "note": "The unique constraint is the real guard. A “SELECT first, then INSERT” check has a race when two deliveries arrive together.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Worker: everything in ONE transaction, guarded by the primary key.",
+              "worker.process(async ({ eventId, orderId }) => {",
+              "  await db.tx(async (t) => {",
+              "    // ON CONFLICT DO NOTHING → inserts 0 rows if we've seen this event before.",
+              "    const { rowCount } = await t.query(",
+              "      \"INSERT INTO processed_events (event_id) VALUES ($1) ON CONFLICT DO NOTHING\",",
+              "      [eventId]",
+              "    );",
+              "    if (rowCount === 0) return;          // duplicate delivery → nothing to do",
+              "",
+              "    await t.query(\"UPDATE orders SET status = 'PAID' WHERE id = $1 AND status = 'PENDING'\", [orderId]);",
+              "  });",
+              "  // Side effects outside the DB (email) get their own idempotency key:",
+              "  await emailQueue.add(\"receipt\", { orderId }, { jobId: `receipt:${orderId}` });  // same jobId = enqueued once",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@Transactional   // the event insert and the order update commit or roll back together",
+              "public void handle(PaymentCaptured e) {",
+              "    try {",
+              "        processedEvents.saveAndFlush(new ProcessedEvent(e.eventId()));  // PK on event_id",
+              "    } catch (DataIntegrityViolationException duplicate) {",
+              "        return;                       // seen before → skip (transaction rolls back nothing harmful)",
+              "    }",
+              "    orders.markPaid(e.orderId());     // UPDATE ... WHERE status = 'PENDING'",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "async def handle(event_id: str, order_id: str):",
+              "    async with db.transaction():",
+              "        inserted = await db.fetchval(",
+              "            \"\"\"INSERT INTO processed_events (event_id) VALUES ($1)",
+              "               ON CONFLICT DO NOTHING RETURNING event_id\"\"\",",
+              "            event_id,",
+              "        )",
+              "        if inserted is None:          # duplicate delivery",
+              "            return",
+              "        await db.execute(",
+              "            \"UPDATE orders SET status = 'PAID' WHERE id = $1 AND status = 'PENDING'\", order_id",
+              "        )"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE processed_events (",
+              "  event_id     TEXT PRIMARY KEY,          -- provider's id: evt_... / pay_...",
+              "  processed_at TIMESTAMPTZ NOT NULL DEFAULT now()",
+              ");"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Events arrive out of order",
+      "body": [
+        "Webhooks are separate HTTP calls with separate retries, so `payment.failed` (attempt 1) can arrive **after** `payment.captured` (attempt 2). A naïve handler flips a paid order back to *failed*.",
+        "Defences: only allow valid **state transitions** (`PENDING → PAID`, never `PAID → FAILED`), compare the event's own timestamp with the last one applied, or treat the webhook as a *nudge* and **fetch the current state** from the provider's API."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "focus": [
+        "worker"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "captured (t=2)"
+        },
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request",
+          "label": "failed (t=1, late)"
+        },
+        {
+          "from": "hook",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request",
+          "label": "PAID stays PAID"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "1",
+        "ack": "60 ms"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "When you are the sender",
+      "body": [
+        "If your product sends webhooks to customers, flip every rule around: **sign** each payload with a per-subscriber secret, include a unique **event ID** and timestamp, use a short **timeout** (5 s), and **retry with exponential backoff and jitter** — 1 min, 5 min, 30 min, 2 h, 6 h.",
+        "Keep a **delivery log** customers can see and **replay** from. After the last retry, park the event in a dead-letter table and alert the subscriber. Auto-disable endpoints that fail for days."
+      ],
+      "show": [
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "focus": [
+        "worker"
+      ],
+      "nodeSub": {
+        "worker": "delivery worker",
+        "hook": "subscriber URL"
+      },
+      "flows": [
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request",
+          "label": "delivery log"
+        }
+      ],
+      "metrics": {
+        "status": "—",
+        "processed": "—",
+        "ack": "≤ 5 s"
+      },
+      "code": {
+        "title": "Delivering webhooks with retries",
+        "note": "Retries live in the queue, not in a sleep loop — so a deploy or crash doesn't lose pending deliveries.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const { Queue, Worker } = require(\"bullmq\");",
+              "const deliveries = new Queue(\"webhook-deliveries\");",
+              "",
+              "// Enqueue: attempts + exponential backoff are handled by the queue itself.",
+              "async function publish(subscriber, type, data) {",
+              "  const event = { id: `evt_${crypto.randomUUID()}`, type, data, createdAt: Date.now() };",
+              "  await deliveries.add(\"deliver\", { subscriber, event }, {",
+              "    attempts: 6,",
+              "    backoff: { type: \"exponential\", delay: 60_000 },   // 1 min, 2, 4, 8, 16, 32 min",
+              "  });",
+              "}",
+              "",
+              "new Worker(\"webhook-deliveries\", async (job) => {",
+              "  const { subscriber, event } = job.data;",
+              "  const body = JSON.stringify(event);",
+              "  const signature = crypto.createHmac(\"sha256\", subscriber.secret).update(body).digest(\"hex\");",
+              "",
+              "  const res = await fetch(subscriber.url, {",
+              "    method: \"POST\",",
+              "    headers: { \"content-type\": \"application/json\", \"x-signature\": signature, \"x-event-id\": event.id },",
+              "    body,",
+              "    signal: AbortSignal.timeout(5_000),               // never wait on a slow customer",
+              "  });",
+              "  await logDelivery(event.id, subscriber.id, res.status, job.attemptsMade + 1);",
+              "  if (!res.ok) throw new Error(`HTTP ${res.status}`);   // throw → the queue schedules a retry",
+              "});",
+              "// After the final attempt fails, BullMQ marks the job failed → move it to a",
+              "// dead-letter table, show it in the customer's dashboard with a \"Replay\" button."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# Celery task with automatic exponential backoff + jitter",
+              "import hashlib, hmac, json, requests",
+              "from celery import shared_task",
+              "",
+              "@shared_task(bind=True, autoretry_for=(requests.RequestException,),",
+              "             retry_backoff=60, retry_backoff_max=6 * 3600, retry_jitter=True, max_retries=6)",
+              "def deliver(self, subscriber, event):",
+              "    body = json.dumps(event)",
+              "    sig = hmac.new(subscriber[\"secret\"].encode(), body.encode(), hashlib.sha256).hexdigest()",
+              "    r = requests.post(subscriber[\"url\"], data=body, timeout=5,",
+              "                      headers={\"content-type\": \"application/json\",",
+              "                               \"x-signature\": sig, \"x-event-id\": event[\"id\"]})",
+              "    r.raise_for_status()      # 4xx/5xx → exception → Celery retries with backoff"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Receiving:** verify the HMAC over the raw body (constant-time compare) → enqueue → `200` fast. Process idempotently with a unique event-ID table in the same transaction. Guard state transitions against out-of-order events.",
+        "**Sending:** sign, include event IDs, short timeouts, exponential backoff with jitter, delivery logs, dead letters and replay."
+      ],
+      "show": [
+        "psp",
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request"
+        },
+        {
+          "from": "hook",
+          "to": "psp",
+          "kind": "response",
+          "label": "200"
+        },
+        {
+          "from": "hook",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "status": "PAID",
+        "processed": "1",
+        "ack": "60 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the webhook handler for payment confirmations”",
+      "body": [
+        "They're testing security, idempotency and failure thinking — all three, briefly."
+      ],
+      "show": [
+        "psp",
+        "forger",
+        "hook",
+        "queue",
+        "worker",
+        "db"
+      ],
+      "dim": [
+        "forger"
+      ],
+      "flows": [
+        {
+          "from": "psp",
+          "to": "hook",
+          "kind": "request"
+        },
+        {
+          "from": "forger",
+          "to": "hook",
+          "kind": "miss",
+          "label": "401"
+        },
+        {
+          "from": "hook",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "worker",
+          "kind": "request"
+        },
+        {
+          "from": "worker",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "First, authenticity: verify the provider's HMAC signature over the raw request body with a constant-time comparison, and reject anything else with 401.",
+        "Second, speed: the endpoint only verifies, persists or enqueues the event, and returns 200 within a few hundred milliseconds. A worker does the real processing with its own retries, so provider timeouts don't trigger duplicate deliveries.",
+        "Third, idempotency: delivery is at-least-once, so the worker inserts the event ID into a table with a unique constraint in the same transaction as the order update — duplicates become no-ops. State changes are guarded (`PENDING → PAID` only) so late or out-of-order events can't regress an order, and for money I'd confirm the payment status via the provider's API before shipping.",
+        "Plus a daily reconciliation job against the provider's settlement report, to catch any webhook that never arrived."
+      ]
+    }
+  ]
+}

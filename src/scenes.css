@@ -26,7 +26,7 @@ html.booting {
 }
 .boot-curtain.top {
   top: 0;
-  box-shadow: 0 1px 0 rgba(57, 230, 255, 0.5), 0 0 40px rgba(57, 230, 255, 0.25);
+  box-shadow: 0 1px 0 rgb(var(--cyan-rgb) / 0.5), 0 0 40px rgb(var(--cyan-rgb) / 0.25);
 }
 .boot-curtain.bottom {
   bottom: 0;
@@ -62,7 +62,7 @@ html.booting {
   font-size: clamp(72px, 14vw, 160px);
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 60px rgba(57, 230, 255, 0.35);
+  text-shadow: 0 0 60px rgb(var(--cyan-rgb) / 0.35);
 }
 .boot-bar {
   width: min(320px, 70vw);
@@ -107,7 +107,7 @@ html.booting {
 .page-progress > div {
   height: 100%;
   background: linear-gradient(90deg, var(--cyan), var(--violet));
-  box-shadow: 0 0 12px rgba(57, 230, 255, 0.7);
+  box-shadow: 0 0 12px rgb(var(--cyan-rgb) / 0.7);
   transform-origin: left;
   transform: scaleX(0);
 }
@@ -167,8 +167,8 @@ html.booting {
   border-radius: 18px;
   overflow: hidden;
   background: var(--panel);
-  border: 1px solid rgba(120, 180, 255, 0.22);
-  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.9);
+  border: 1px solid rgb(var(--line-rgb) / 0.22);
+  box-shadow: 0 30px 80px -30px rgb(var(--shadow-rgb) / 0.9);
   transform: rotateY(var(--a)) translateZ(calc(var(--R) * -1));
   backface-visibility: hidden;
 }
@@ -186,16 +186,16 @@ html.booting {
   text-align: center;
 }
 .ring-card.text.cyan {
-  background: radial-gradient(circle at 30% 20%, rgba(57, 230, 255, 0.35), var(--panel) 70%);
+  background: radial-gradient(circle at 30% 20%, rgb(var(--cyan-rgb) / 0.35), var(--panel) 70%);
 }
 .ring-card.text.violet {
-  background: radial-gradient(circle at 30% 20%, rgba(167, 123, 255, 0.4), var(--panel) 70%);
+  background: radial-gradient(circle at 30% 20%, rgb(var(--violet-rgb) / 0.4), var(--panel) 70%);
 }
 .ring-card.text.green {
-  background: radial-gradient(circle at 30% 20%, rgba(75, 255, 176, 0.3), var(--panel) 70%);
+  background: radial-gradient(circle at 30% 20%, rgb(var(--live-rgb) / 0.3), var(--panel) 70%);
 }
 .ring-card.text.amber {
-  background: radial-gradient(circle at 30% 20%, rgba(255, 181, 71, 0.32), var(--panel) 70%);
+  background: radial-gradient(circle at 30% 20%, rgb(var(--beta-rgb) / 0.32), var(--panel) 70%);
 }
 .ring-title {
   font-family: var(--font-display);
@@ -210,15 +210,15 @@ html.booting {
   font-size: 11px;
   padding: 5px 9px;
   border-radius: 6px;
-  background: rgba(6, 7, 13, 0.8);
+  background: rgb(var(--void-rgb) / 0.8);
   color: var(--text-2);
 }
 .hero-shade {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(0deg, var(--void) 8%, rgba(6, 7, 13, 0.7) 32%, transparent 58%),
-    radial-gradient(ellipse 90% 70% at 50% 40%, transparent 50%, rgba(6, 7, 13, 0.85) 100%);
+  background: linear-gradient(0deg, var(--void) 8%, rgb(var(--void-rgb) / 0.7) 32%, transparent 58%),
+    radial-gradient(ellipse 90% 70% at 50% 40%, transparent 50%, rgb(var(--void-rgb) / 0.85) 100%);
 }
 .hero-copy-layer {
   position: absolute;
@@ -327,7 +327,7 @@ html.booting {
   justify-content: center;
   gap: 40px;
   padding: 80px 7vw 60px;
-  background: linear-gradient(135deg, var(--tone), rgba(13, 16, 32, 0.6));
+  background: linear-gradient(135deg, var(--tone), rgb(var(--panel-rgb) / 0.6));
   border-left: 1px solid var(--line);
   transition: background 0.7s var(--ease);
 }
@@ -370,11 +370,11 @@ html.booting {
   width: 18px;
   height: 4px;
   border-radius: 2px;
-  background: rgba(120, 180, 255, 0.2);
+  background: rgb(var(--line-rgb) / 0.2);
   transition: width 0.4s var(--ease), background 0.4s;
 }
 .story-dots span.done {
-  background: rgba(57, 230, 255, 0.5);
+  background: rgb(var(--cyan-rgb) / 0.5);
 }
 .story-dots span.on {
   width: 48px;
@@ -415,8 +415,8 @@ html.booting {
   top: calc(-10% + var(--i) * 15%);
   border-radius: 16px;
   overflow: hidden;
-  border: 1px solid rgba(120, 180, 255, 0.22);
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+  border: 1px solid rgb(var(--line-rgb) / 0.22);
+  box-shadow: 0 30px 60px -30px rgb(var(--shadow-rgb) / 0.9);
   transform: translate(calc(var(--p) * -30%), calc(var(--p) * -95%)) rotate(-6deg);
 }
 .cascade-card img {
@@ -523,14 +523,14 @@ html.booting {
 }
 .h-card:hover {
   color: var(--text);
-  border-color: rgba(167, 123, 255, 0.7);
-  box-shadow: 0 30px 70px -30px rgba(167, 123, 255, 0.6);
+  border-color: rgb(var(--violet-rgb) / 0.7);
+  box-shadow: 0 30px 70px -30px rgb(var(--violet-rgb) / 0.6);
 }
 .h-media {
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #111528;
+  background: var(--panel-3);
 }
 .h-card:hover .app-img {
   transform: scale(1.05);
@@ -556,7 +556,7 @@ html.booting {
   justify-content: center;
   gap: 16px;
   border-style: dashed;
-  border-color: rgba(167, 123, 255, 0.5);
+  border-color: rgb(var(--violet-rgb) / 0.5);
   background: transparent;
 }
 .h-more-title {

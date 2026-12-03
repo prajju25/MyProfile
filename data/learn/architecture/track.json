@@ -1,0 +1,581 @@
+{
+  "id": "architecture",
+  "title": "Architecture",
+  "intro": "Learn system design the way it actually happens: follow a request, hit a problem, then fix it. Every lesson is a short animated walkthrough.",
+  "modules": [
+    {
+      "id": "foundations",
+      "title": "Foundations: Networking & the Web",
+      "lessons": [
+        {
+          "id": "request-journey",
+          "title": "The Request Journey",
+          "summary": "Follow one request from the browser to the database and back — and make it almost 100× faster.",
+          "minutes": 12,
+          "level": "Beginner",
+          "status": "ready",
+          "caseId": "swiggy-dinner-rush"
+        },
+        {
+          "id": "dns",
+          "title": "DNS Resolution",
+          "summary": "Root, TLD and authoritative servers — and why caching makes it vanish.",
+          "status": "ready",
+          "minutes": 10,
+          "level": "Beginner"
+        },
+        {
+          "id": "tcp-udp",
+          "title": "TCP vs UDP & the Network Layers",
+          "summary": "Reliable vs fast — handshakes, head-of-line blocking, and the layers every packet travels through.",
+          "status": "ready",
+          "minutes": 11,
+          "level": "Beginner"
+        },
+        {
+          "id": "tls",
+          "title": "How HTTPS Works",
+          "summary": "Symmetric vs asymmetric keys, the TLS 1.3 handshake, certificates and HSTS.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "http-versions",
+          "title": "HTTP/1.1 → HTTP/2 → HTTP/3",
+          "summary": "Keep-alive, multiplexing, QUIC — and which HTTP/1.1 hacks to delete.",
+          "status": "ready",
+          "minutes": 11,
+          "level": "Intermediate"
+        },
+        {
+          "id": "packets",
+          "title": "How a Packet Finds Its Way",
+          "summary": "IP, ports, MAC/ARP, DHCP, NAT, routers vs switches, MTU — the plumbing under every request.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Beginner"
+        },
+        {
+          "id": "vpc",
+          "title": "VPC, Subnets & Firewalls",
+          "summary": "CIDR, public vs private subnets, NAT gateways, security groups vs NACLs.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "apis",
+      "title": "APIs & Communication",
+      "lessons": [
+        {
+          "id": "api-styles",
+          "title": "REST vs GraphQL vs gRPC vs WebSocket",
+          "status": "ready",
+          "summary": "Pick the right contract for each consumer — and the classic trap in each one.",
+          "minutes": 15,
+          "level": "Intermediate"
+        },
+        {
+          "id": "bff-gateway",
+          "title": "BFF & API Gateway",
+          "status": "ready",
+          "summary": "One front door for cross-cutting concerns, one backend per frontend for data shaping.",
+          "minutes": 12,
+          "level": "Intermediate"
+        },
+        {
+          "id": "pagination",
+          "title": "Cursor vs Offset Pagination",
+          "status": "ready",
+          "summary": "Why OFFSET breaks on live data and deep pages — and how cursors fix both.",
+          "minutes": 10,
+          "level": "Intermediate"
+        },
+        {
+          "id": "webhooks",
+          "title": "Reliable Webhooks",
+          "status": "ready",
+          "summary": "Signatures, fast acks, idempotency and retries — on both the receiving and sending side.",
+          "minutes": 12,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "caching",
+      "title": "Caching & Performance",
+      "lessons": [
+        {
+          "id": "cache-aside",
+          "title": "Cache-Aside & Invalidation",
+          "status": "ready",
+          "summary": "The read path, delete-on-write, races, stampedes and TTL jitter.",
+          "minutes": 14,
+          "level": "Intermediate",
+          "caseId": "flipkart-sale"
+        },
+        {
+          "id": "eviction",
+          "title": "Eviction: LRU vs LFU",
+          "status": "ready",
+          "summary": "Redis maxmemory policies, cache pollution, and the classic O(1) LRU interview question.",
+          "minutes": 11,
+          "level": "Intermediate"
+        },
+        {
+          "id": "cdn-headers",
+          "title": "CDN Cache Headers",
+          "status": "ready",
+          "summary": "max-age vs s-maxage, immutable assets, revalidation, stale-while-revalidate and never caching private data.",
+          "minutes": 12,
+          "level": "Intermediate",
+          "caseId": "flipkart-sale"
+        },
+        {
+          "id": "rendering",
+          "title": "SSR, SSG, ISR & CSR",
+          "status": "ready",
+          "summary": "When HTML gets built decides SEO, speed, freshness and server cost.",
+          "minutes": 12,
+          "level": "Intermediate"
+        },
+        {
+          "id": "frontend-perf",
+          "title": "Frontend Performance",
+          "status": "ready",
+          "summary": "Code splitting, debouncing, virtualisation, memoisation, transitions and Web Workers.",
+          "minutes": 14,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "title": "Data & Databases",
+      "lessons": [
+        {
+          "id": "indexing",
+          "title": "Indexing",
+          "status": "ready",
+          "summary": "B-trees, composite column order, partial and covering indexes, and the pitfalls that disable them.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "isolation",
+          "title": "Isolation Levels",
+          "status": "ready",
+          "summary": "Dirty reads, non-repeatable reads, write skew and lost updates — and the level or lock that stops each.",
+          "minutes": 13,
+          "level": "Advanced"
+        },
+        {
+          "id": "deadlocks",
+          "title": "Deadlocks",
+          "status": "ready",
+          "summary": "Lock ordering, retries on 40P01, short transactions, SKIP LOCKED and lock monitoring.",
+          "minutes": 11,
+          "level": "Advanced"
+        },
+        {
+          "id": "migrations",
+          "title": "Zero-Downtime Migrations",
+          "status": "ready",
+          "summary": "Table locks, the lock queue, expand/contract, batched backfills and safe NOT NULL.",
+          "minutes": 13,
+          "level": "Advanced"
+        },
+        {
+          "id": "db-scaling",
+          "title": "Read Replicas vs Partitioning vs Sharding",
+          "status": "ready",
+          "summary": "The scaling ladder: replicas for reads, partitions for huge tables, shards for write throughput.",
+          "minutes": 15,
+          "level": "Advanced"
+        },
+        {
+          "id": "consistent-hashing",
+          "title": "Consistent Hashing",
+          "status": "ready",
+          "summary": "Why hash % N fails, the hash ring, virtual nodes, replication and hot keys.",
+          "minutes": 11,
+          "level": "Intermediate"
+        },
+        {
+          "id": "nosql",
+          "title": "Choosing NoSQL",
+          "status": "ready",
+          "summary": "Document, search, wide-column and graph stores: which access pattern each one fits, and what it costs.",
+          "minutes": 14,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "Security",
+      "lessons": [
+        {
+          "id": "jwt",
+          "title": "JWT Invalidation & Token Versioning",
+          "status": "ready",
+          "summary": "Stateless tokens, short expiry + refresh, token versioning, denylists and safe storage.",
+          "minutes": 14,
+          "level": "Intermediate"
+        },
+        {
+          "id": "refresh-rotation",
+          "title": "Refresh-Token Rotation",
+          "status": "ready",
+          "summary": "Rotating refresh tokens, token families, reuse detection, the concurrent-refresh race and device sessions.",
+          "minutes": 12,
+          "level": "Advanced"
+        },
+        {
+          "id": "oauth2",
+          "title": "OAuth2 Flows",
+          "status": "ready",
+          "summary": "Delegated access: authorization code, PKCE, client credentials, state, scopes and OpenID Connect.",
+          "minutes": 14,
+          "level": "Intermediate"
+        },
+        {
+          "id": "cors",
+          "title": "CORS Preflight",
+          "status": "ready",
+          "summary": "Same-origin policy, simple vs preflighted requests, credentials, caching preflights, and the reflected-origin bug.",
+          "minutes": 12,
+          "level": "Intermediate"
+        },
+        {
+          "id": "mtls",
+          "title": "mTLS & Zero Trust",
+          "status": "ready",
+          "summary": "Zero-trust principles, mutual TLS, workload identity, service-mesh automation and authorization policies.",
+          "minutes": 13,
+          "level": "Advanced"
+        },
+        {
+          "id": "defence-in-depth",
+          "title": "Defence in Depth & DDoS",
+          "status": "ready",
+          "summary": "Independent layers from edge to data, injection and XSS defences, and absorbing DDoS at the edge.",
+          "minutes": 14,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "distributed",
+      "title": "Distributed Systems",
+      "lessons": [
+        {
+          "id": "saga",
+          "title": "Saga: Choreography vs Orchestration",
+          "status": "ready",
+          "summary": "Local transactions with compensations, event choreography, orchestrators, and designing undo that can't fail.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "outbox",
+          "title": "The Outbox Pattern",
+          "status": "ready",
+          "summary": "The dual-write problem, transactional outbox, polling relays vs CDC, and idempotent consumers.",
+          "minutes": 12,
+          "level": "Advanced"
+        },
+        {
+          "id": "circuit-breaker",
+          "title": "Circuit Breaker & Retry",
+          "status": "ready",
+          "summary": "Timeouts, retries with backoff and jitter, circuit breakers, bulkheads and graceful fallbacks.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "idempotency",
+          "title": "Payment Idempotency",
+          "status": "ready",
+          "summary": "Idempotency keys, atomic claims, stored responses, request fingerprints and end-to-end keys to the bank.",
+          "minutes": 13,
+          "level": "Advanced",
+          "caseId": "razorpay-double-charge"
+        },
+        {
+          "id": "race-conditions",
+          "title": "Add-to-Cart Race Conditions",
+          "status": "ready",
+          "summary": "Atomic updates, unique constraints, conditional writes, distributed locks with fencing tokens, and UI races.",
+          "minutes": 13,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "scalability",
+      "title": "Scalability & Reliability",
+      "lessons": [
+        {
+          "id": "rate-limiting",
+          "title": "Rate Limiting: 5 Algorithms",
+          "status": "ready",
+          "summary": "Fixed window, sliding log, sliding counter, token bucket and leaky bucket — with Redis, headers and failure modes.",
+          "minutes": 14,
+          "level": "Intermediate"
+        },
+        {
+          "id": "bloom-filter",
+          "title": "Bloom Filters",
+          "status": "ready",
+          "summary": "Bit arrays and k hashes, sizing for a false-positive rate, cache-penetration defence, and the no-delete catch.",
+          "minutes": 11,
+          "level": "Intermediate"
+        },
+        {
+          "id": "load-balancing",
+          "title": "Load-Balancing Algorithms",
+          "status": "ready",
+          "summary": "L4 vs L7, round robin to least connections and power-of-two choices, health checks, stickiness and draining.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "websockets-scale",
+          "title": "WebSockets at Scale",
+          "status": "ready",
+          "summary": "Push vs polling, WebSocket vs SSE, pub/sub backplanes, heartbeats, reconnects and resumable delivery.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "availability",
+          "title": "Availability Math: the 9s",
+          "status": "ready",
+          "summary": "Downtime budgets, series vs parallel availability, correlated failures, SLOs and error budgets, RTO/RPO and MTTR.",
+          "minutes": 12,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "infra",
+      "title": "Infrastructure & Ops",
+      "lessons": [
+        {
+          "id": "cicd",
+          "title": "CI/CD",
+          "status": "ready",
+          "summary": "Continuous integration, immutable artifacts, progressive delivery, fast rollback, feature flags and pipeline security.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "kubernetes",
+          "title": "Docker → Kubernetes & Autoscaling",
+          "status": "ready",
+          "summary": "Containers, desired state, Deployments and Services, requests and limits, HPA, cluster autoscaling and spreading across zones.",
+          "minutes": 14,
+          "level": "Intermediate"
+        },
+        {
+          "id": "event-loop",
+          "title": "Event Loop vs Thread-per-Request",
+          "status": "ready",
+          "summary": "Thread-per-request and Little's Law, the Node event loop and its phases, blocking the loop, worker threads, Java virtual threads and downstream limits.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "serverless",
+          "title": "Serverless & Cold Starts",
+          "status": "ready",
+          "summary": "Functions-as-a-service, the execution-environment lifecycle, cold starts and how to shrink them, concurrency vs. databases, queues, limits and cost.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "observability",
+          "title": "Observability",
+          "status": "ready",
+          "summary": "Structured logs, distributed tracing with OpenTelemetry, metrics and cardinality, SLIs/SLOs and burn-rate alerts, and debugging from metric to trace to log.",
+          "minutes": 14,
+          "level": "Intermediate"
+        }
+      ]
+    },
+    {
+      "id": "thinking",
+      "title": "Architecture Thinking",
+      "lessons": [
+        {
+          "id": "ddd",
+          "title": "DDD & Bounded Contexts",
+          "status": "ready",
+          "summary": "Ubiquitous language, bounded contexts, domain events between contexts, aggregates and value objects, anti-corruption layers, context maps and turning contexts into services.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "clean-hexagonal",
+          "title": "Clean & Hexagonal Architecture",
+          "status": "ready",
+          "summary": "The dependency rule, ports and adapters, thin controllers and mapping repositories, swapping providers, testing the core with fakes, and when the pattern is overkill.",
+          "minutes": 13,
+          "level": "Advanced"
+        },
+        {
+          "id": "c4",
+          "title": "The C4 Model",
+          "status": "ready",
+          "summary": "System context, container and component diagrams, deployment and dynamic views, diagrams as code with Structurizr, and notation that reads on its own.",
+          "minutes": 12,
+          "level": "Intermediate"
+        },
+        {
+          "id": "adr-nfr",
+          "title": "ADRs & NFRs",
+          "status": "ready",
+          "summary": "Measurable non-functional requirements and quality-attribute scenarios, trade-offs, Architecture Decision Records and their lifecycle, and fitness functions that keep decisions true.",
+          "minutes": 12,
+          "level": "Intermediate"
+        },
+        {
+          "id": "stride",
+          "title": "STRIDE Threat Modelling",
+          "status": "ready",
+          "summary": "Data-flow diagrams and trust boundaries, the six STRIDE categories and their mitigations, prioritising threats, and keeping the model alive.",
+          "minutes": 13,
+          "level": "Intermediate"
+        },
+        {
+          "id": "event-sourcing",
+          "title": "Event Sourcing",
+          "status": "ready",
+          "summary": "Events as the source of truth, commands and optimistic concurrency, projections and CQRS, snapshots and time travel, evolving events, and when not to use it.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "strangler-fig",
+          "title": "Strangler Fig",
+          "status": "ready",
+          "summary": "Why big-bang rewrites fail, routing facades, choosing slices, canary routing, migrating data with CDC, shadow traffic and parallel runs, branch by abstraction, and finishing the migration.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "multi-tenancy",
+          "title": "Multi-Tenancy",
+          "status": "ready",
+          "summary": "Silo, bridge and pool models, tenant context end to end, Postgres row-level security, noisy neighbours and fairness, tiered placement, and a control plane for onboarding, config and migrations.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "iam",
+          "title": "IAM: RBAC vs ABAC vs ReBAC",
+          "status": "ready",
+          "summary": "Authentication vs authorisation, policy enforcement and decision points, scoped RBAC, ABAC with policy as code, ReBAC in the Zanzibar style, and the identity lifecycle.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "data-architecture",
+          "title": "Data Mesh, Lambda & Kappa",
+          "status": "ready",
+          "summary": "OLTP vs OLAP and ELT with CDC, Lambda vs Kappa architectures, event time and replay, data mesh and data contracts, and governance: catalogue, lineage, classification and masking.",
+          "minutes": 14,
+          "level": "Advanced"
+        },
+        {
+          "id": "finops",
+          "title": "FinOps",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "case-studies",
+      "title": "Design Case Studies",
+      "lessons": [
+        {
+          "id": "url-shortener",
+          "title": "URL Shortener",
+          "status": "soon"
+        },
+        {
+          "id": "chat",
+          "title": "Chat (WhatsApp-style)",
+          "status": "soon"
+        },
+        {
+          "id": "ride-hailing",
+          "title": "Ride-Hailing Location Tracking",
+          "status": "soon"
+        },
+        {
+          "id": "notifications",
+          "title": "Notification System",
+          "status": "soon"
+        },
+        {
+          "id": "mobile-money",
+          "title": "Mobile Money & Payments",
+          "status": "soon"
+        }
+      ]
+    }
+  ],
+  "realWorld": {
+    "title": "Real-World Problems",
+    "intro": "Interview-style problem statements from real products. Each case links back to the lessons it builds on.",
+    "cases": [
+      {
+        "id": "swiggy-dinner-rush",
+        "title": "Swiggy at Dinner Rush",
+        "summary": "50,000 requests a minute, a location-based list and a 200 ms target. Make it fast without serving stale menus.",
+        "minutes": 10,
+        "level": "Intermediate",
+        "status": "ready",
+        "lessonIds": [
+          "request-journey"
+        ]
+      },
+      {
+        "id": "flipkart-sale",
+        "title": "Flipkart Big Billion Day Product Page",
+        "status": "ready",
+        "lessonIds": [
+          "cache-aside",
+          "cdn-headers"
+        ],
+        "summary": "Layered caching, atomic stock reservation and surviving the midnight spike.",
+        "minutes": 12,
+        "level": "Advanced"
+      },
+      {
+        "id": "razorpay-double-charge",
+        "title": "Razorpay: Never Charge Twice",
+        "status": "ready",
+        "lessonIds": [
+          "idempotency"
+        ],
+        "summary": "Idempotent APIs, a forward-only payment state machine, ambiguous bank timeouts, deduplicated callbacks and reconciliation.",
+        "minutes": 13,
+        "level": "Advanced"
+      },
+      {
+        "id": "uber-location",
+        "title": "Uber: Live Driver Locations",
+        "status": "soon",
+        "lessonIds": [
+          "ride-hailing"
+        ]
+      }
+    ]
+  }
+}

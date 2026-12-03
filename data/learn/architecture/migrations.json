@@ -1,0 +1,731 @@
+{
+  "id": "migrations",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Data & Databases",
+  "title": "Zero-Downtime Migrations",
+  "subtitle": "Rename a column and add a required field on a 50-million-row table, while the app keeps serving traffic and two versions of the code run side by side.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Which ALTERs lock the table — and the lock queue trap",
+      "step": 2
+    },
+    {
+      "text": "Expand → migrate → contract",
+      "step": 4
+    },
+    {
+      "text": "Backfilling 50 M rows without hurting production",
+      "step": 5
+    },
+    {
+      "text": "Adding NOT NULL and indexes safely",
+      "step": 6
+    },
+    {
+      "text": "Migration rules for rolling deploys",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "downtime",
+      "label": "Downtime"
+    },
+    {
+      "id": "lock",
+      "label": "Lock held"
+    },
+    {
+      "id": "phase",
+      "label": "Phase"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "v1",
+      "label": "App v1",
+      "sub": "reads name",
+      "icon": "server",
+      "x": 110,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "v2",
+      "label": "App v2",
+      "sub": "reads full_name",
+      "icon": "server",
+      "x": 110,
+      "y": 420,
+      "tone": "violet"
+    },
+    {
+      "id": "db",
+      "label": "users table",
+      "sub": "50 M rows",
+      "icon": "database",
+      "x": 520,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "backfill",
+      "label": "Backfill job",
+      "sub": "10k rows / batch",
+      "icon": "flow",
+      "x": 870,
+      "y": 140,
+      "tone": "green"
+    },
+    {
+      "id": "runner",
+      "label": "Migration runner",
+      "sub": "Flyway · Prisma",
+      "icon": "book",
+      "x": 870,
+      "y": 420,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "v1",
+      "to": "db"
+    },
+    {
+      "from": "v2",
+      "to": "db"
+    },
+    {
+      "from": "backfill",
+      "to": "db",
+      "optional": true
+    },
+    {
+      "from": "runner",
+      "to": "db"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "One ALTER, four minutes of errors",
+      "body": [
+        "A release adds a required phone number: `ALTER TABLE users ALTER COLUMN phone SET NOT NULL` plus `CREATE INDEX ON users (phone)`.",
+        "`SET NOT NULL` takes an **ACCESS EXCLUSIVE** lock and scans all 50 M rows to check them. A plain `CREATE INDEX` blocks every write until it finishes. Sign-ups and logins time out for four minutes."
+      ],
+      "show": [
+        "v1",
+        "db",
+        "runner"
+      ],
+      "warn": [
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "runner",
+          "to": "db",
+          "kind": "request",
+          "label": "ALTER … SET NOT NULL"
+        },
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "miss",
+          "label": "blocked"
+        },
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "miss",
+          "label": "blocked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "ACCESS EXCLUSIVE · full scan",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "downtime": "4 min",
+        "lock": "ACCESS EXCLUSIVE",
+        "phase": "—"
+      },
+      "quiz": {
+        "question": "Which of these is safe to run on a busy 50 M-row table in PostgreSQL?",
+        "options": [
+          {
+            "text": "ADD COLUMN phone text NULL",
+            "correct": true,
+            "why": "Yes — adding a nullable column (or one with a constant default, PG 11+) only changes the catalog. It's instant."
+          },
+          {
+            "text": "ALTER COLUMN phone SET NOT NULL",
+            "why": "Scans every row under the strongest lock."
+          },
+          {
+            "text": "CREATE INDEX (without CONCURRENTLY)",
+            "why": "Blocks inserts, updates and deletes for the whole build."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The lock queue trap",
+      "body": [
+        "Even an *instant* ALTER needs the ACCESS EXCLUSIVE lock for a moment. If a 2-minute analytics query is running, the ALTER **waits** — and every new query on the table **queues behind the ALTER**. A metadata change takes the site down.",
+        "Always set a short `lock_timeout` for migrations: if the lock isn't free within a few seconds, give up and retry later rather than stall all traffic."
+      ],
+      "show": [
+        "v1",
+        "db",
+        "runner"
+      ],
+      "focus": [
+        "runner"
+      ],
+      "flows": [
+        {
+          "from": "runner",
+          "to": "db",
+          "kind": "request",
+          "label": "wait for lock (≤ 3 s)"
+        },
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request",
+          "label": "not blocked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "runner",
+          "text": "gives up, retries",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "≤ 3 s attempt",
+        "phase": "—"
+      },
+      "code": {
+        "title": "Safe migration session settings",
+        "note": "Put these at the top of every migration that touches a hot table.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Give up quickly instead of queueing all traffic behind us",
+              "SET lock_timeout = '3s';",
+              "-- Never let a migration statement run unbounded",
+              "SET statement_timeout = '15min';",
+              "",
+              "-- Instant: catalog-only change",
+              "ALTER TABLE users ADD COLUMN phone text;            -- nullable",
+              "ALTER TABLE users ADD COLUMN plan text DEFAULT 'free';   -- constant default (PG 11+)",
+              "",
+              "-- Check for long-running queries that would block the ALTER",
+              "SELECT pid, now() - query_start AS running_for, query",
+              "FROM   pg_stat_activity",
+              "WHERE  state <> 'idle' AND now() - query_start > interval '30 seconds';"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Renaming a column breaks the running app",
+      "body": [
+        "You rename `name` → `full_name` and deploy new code in the same release. But a **rolling deploy** runs v1 and v2 side by side for several minutes.",
+        "The moment the rename runs, every v1 pod's `SELECT name …` fails. Run it after the deploy instead, and v2 fails until it does. Schema and code can't change at the same instant."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db"
+      ],
+      "warn": [
+        "v1"
+      ],
+      "nodeSub": {
+        "db": "column renamed"
+      },
+      "flows": [
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "miss",
+          "label": "column \"name\" does not exist"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request",
+          "label": "full_name ✓"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "v1",
+          "text": "500 errors",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "downtime": "partial",
+        "lock": "—",
+        "phase": "big-bang"
+      },
+      "quiz": {
+        "question": "What must every schema change in a rolling deploy be?",
+        "options": [
+          {
+            "text": "Compatible with both the old and the new version of the code",
+            "correct": true,
+            "why": "Yes — during the rollout both run at once, so the schema must serve both."
+          },
+          {
+            "text": "Run during a maintenance window",
+            "why": "That's downtime by another name."
+          },
+          {
+            "text": "Applied after all pods are updated",
+            "why": "Then the new pods fail until it runs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Expand → migrate → contract",
+      "body": [
+        "Split one breaking change into several compatible ones, each its own deploy:",
+        "**1. Expand** — add `full_name` (nullable). **2. Dual-write** — code writes both columns, still reads `name`. **3. Backfill** old rows. **4. Switch reads** to `full_name`. **5. Contract** — stop writing `name`, then drop it in a later release.",
+        "At every step, the previous version of the app still works — so each deploy can be rolled back."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "backfill"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "v1": "writes name + full_name",
+        "v2": "reads full_name",
+        "db": "name + full_name"
+      },
+      "flows": [
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request",
+          "label": "dual write"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request",
+          "label": "read full_name"
+        },
+        {
+          "from": "backfill",
+          "to": "db",
+          "kind": "request",
+          "label": "copy old rows"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "instant only",
+        "phase": "expand / contract"
+      },
+      "code": {
+        "title": "Dual-writing during the transition",
+        "note": "Each phase is a separate deploy; the column drop happens only after nothing reads or writes `name`.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Phase 2: write both, read old (safe to roll back to phase 1)",
+              "async function updateName(userId, fullName) {",
+              "  await db.query(",
+              "    \"UPDATE users SET name = $2, full_name = $2 WHERE id = $1\",",
+              "    [userId, fullName]",
+              "  );",
+              "}",
+              "",
+              "// Phase 4: read new, fall back to old for any row the backfill hasn't reached",
+              "function displayName(user) {",
+              "  return user.full_name ?? user.name;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// JPA during the transition: map both columns; write both, read the new one with fallback",
+              "@Entity @Table(name = \"users\")",
+              "public class User {",
+              "    @Column(name = \"name\")      private String legacyName;   // remove in phase 5",
+              "    @Column(name = \"full_name\") private String fullName;",
+              "",
+              "    public void rename(String value) {   // dual write",
+              "        this.legacyName = value;",
+              "        this.fullName = value;",
+              "    }",
+              "    public String displayName() {",
+              "        return fullName != null ? fullName : legacyName;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Release 1 (expand)",
+              "ALTER TABLE users ADD COLUMN full_name text;",
+              "",
+              "-- Release 3, after backfill and reads switched (contract)",
+              "ALTER TABLE users DROP COLUMN name;   -- fast: marks the column dropped, no rewrite"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Backfill in small batches",
+      "body": [
+        "`UPDATE users SET full_name = name` in one statement rewrites 50 M rows in one huge transaction: it holds row locks for minutes, bloats the table, and floods replicas with WAL — replica lag spikes.",
+        "Instead a background job updates **10,000 rows at a time by primary-key range**, commits, pauses briefly, and watches replica lag. It's resumable and can be throttled or paused."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "backfill"
+      ],
+      "focus": [
+        "backfill"
+      ],
+      "nodeSub": {
+        "backfill": "batch 2,140 / 5,000"
+      },
+      "flows": [
+        {
+          "from": "backfill",
+          "to": "db",
+          "kind": "request",
+          "label": "ids 21.4M–21.41M"
+        },
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request",
+          "label": "normal traffic"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "backfill",
+          "text": "replica lag < 1 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "10k rows, ms",
+        "phase": "backfill"
+      },
+      "code": {
+        "title": "A resumable, throttled backfill",
+        "note": "Keyset ranges on the primary key keep every batch an index scan, no matter how far along the job is.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const BATCH = 10_000;",
+              "const sleep = (ms) => new Promise((r) => setTimeout(r, ms));",
+              "",
+              "async function backfillFullName() {",
+              "  const { rows: [{ max }] } = await db.query(\"SELECT max(id) FROM users\");",
+              "  let from = await progress.get(\"backfill_full_name\") ?? 0;   // resume after a crash",
+              "",
+              "  while (from <= max) {",
+              "    const to = from + BATCH;",
+              "    // Small transaction: locks 10k rows for a few ms, then commits.",
+              "    await db.query(",
+              "      \"UPDATE users SET full_name = name WHERE id >= $1 AND id < $2 AND full_name IS NULL\",",
+              "      [from, to]",
+              "    );",
+              "    await progress.set(\"backfill_full_name\", to);",
+              "    from = to;",
+              "",
+              "    // Back off if replicas are falling behind",
+              "    const lag = await replicaLagSeconds();",
+              "    await sleep(lag > 2 ? 2000 : 50);",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "BATCH = 10_000",
+              "",
+              "def backfill_full_name(conn):",
+              "    max_id = conn.execute(\"SELECT max(id) FROM users\").scalar_one()",
+              "    start = load_progress(\"backfill_full_name\") or 0",
+              "    while start <= max_id:",
+              "        end = start + BATCH",
+              "        with conn.begin():   # one short transaction per batch",
+              "            conn.execute(",
+              "                text(\"UPDATE users SET full_name = name \"",
+              "                     \"WHERE id >= :s AND id < :e AND full_name IS NULL\"),",
+              "                {\"s\": start, \"e\": end},",
+              "            )",
+              "        save_progress(\"backfill_full_name\", end)",
+              "        start = end",
+              "        time.sleep(2 if replica_lag_seconds() > 2 else 0.05)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "NOT NULL and indexes without blocking",
+      "body": [
+        "**NOT NULL**: add a `CHECK (phone IS NOT NULL) NOT VALID` constraint — instant, enforced for new writes only. Then `VALIDATE CONSTRAINT` scans existing rows under a *weak* lock that doesn't block reads or writes. PostgreSQL 12+ then sees the valid check and makes `SET NOT NULL` instant.",
+        "**Indexes**: `CREATE INDEX CONCURRENTLY` builds without blocking writes. It can't run in a transaction, and if it fails it leaves an `INVALID` index to drop and retry."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "runner"
+      ],
+      "focus": [
+        "runner"
+      ],
+      "flows": [
+        {
+          "from": "runner",
+          "to": "db",
+          "kind": "request",
+          "label": "NOT VALID → VALIDATE"
+        },
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request",
+          "label": "writes continue"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request",
+          "label": "writes continue"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "no blocking",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "SHARE UPDATE EXCLUSIVE",
+        "phase": "constrain"
+      },
+      "code": {
+        "title": "The safe NOT NULL and index recipe",
+        "note": "Run each statement as its own migration step; CONCURRENTLY can't be inside a transaction block.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "SET lock_timeout = '3s';",
+              "",
+              "-- 1. Enforce for new rows only — instant",
+              "ALTER TABLE users ADD CONSTRAINT users_phone_not_null",
+              "  CHECK (phone IS NOT NULL) NOT VALID;",
+              "",
+              "-- 2. Check existing rows — scans, but doesn't block reads or writes",
+              "ALTER TABLE users VALIDATE CONSTRAINT users_phone_not_null;",
+              "",
+              "-- 3. PG 12+: uses the validated CHECK as proof, so no scan — instant",
+              "ALTER TABLE users ALTER COLUMN phone SET NOT NULL;",
+              "ALTER TABLE users DROP CONSTRAINT users_phone_not_null;",
+              "",
+              "-- Index without blocking writes",
+              "CREATE INDEX CONCURRENTLY idx_users_phone ON users (phone);",
+              "-- If it failed midway, it's left INVALID — drop and retry:",
+              "-- DROP INDEX CONCURRENTLY IF EXISTS idx_users_phone;",
+              "",
+              "-- Flyway: put CONCURRENTLY in its own migration and add a sibling",
+              "-- V42__users_phone_index.sql.conf containing: executeInTransaction=false"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Rules for migrations in a rolling world",
+      "body": [
+        "**Backward compatible**: every migration must work with the code version currently running. **Migrate first, deploy second** for additive changes; remove things only after no code uses them.",
+        "**Never** rename or drop in one step, never mix a destructive change with the code change that needs it, and **test on production-sized data** — a migration that takes 40 ms on staging can take 40 minutes on 50 M rows. Linters such as `squawk` catch locking ALTERs in CI."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "backfill",
+        "runner"
+      ],
+      "focus": [
+        "runner"
+      ],
+      "flows": [
+        {
+          "from": "runner",
+          "to": "db",
+          "kind": "request",
+          "label": "migrate"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request",
+          "label": "then deploy"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "—",
+        "phase": "—"
+      },
+      "code": {
+        "title": "Migrate before deploy, lint in CI",
+        "note": "The pipeline order guarantees the schema is ready before new code arrives.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# GitHub Actions excerpt",
+              "jobs:",
+              "  lint-migrations:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      # squawk flags unsafe statements: SET NOT NULL, non-concurrent indexes, renames…",
+              "      - run: npx squawk-cli migrations/*.sql",
+              "",
+              "  deploy:",
+              "    needs: lint-migrations",
+              "    steps:",
+              "      - run: npx prisma migrate deploy      # 1. apply additive, backward-compatible migrations",
+              "      - run: kubectl rollout restart deploy/api   # 2. then roll out the new code",
+              "      - run: kubectl rollout status deploy/api --timeout=10m"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Know which statements lock: nullable `ADD COLUMN` is instant; `SET NOT NULL`, plain `CREATE INDEX` and rewrites block. Always set `lock_timeout`.  Breaking changes become **expand → dual-write → backfill → switch reads → contract**, one deploy each.",
+        "Backfill in small keyset batches watching replica lag.  NOT NULL via `CHECK … NOT VALID` + `VALIDATE`; indexes `CONCURRENTLY`.  Migrations must stay compatible with the running code."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "backfill",
+        "runner"
+      ],
+      "flows": [
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "backfill",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "runner",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "downtime": "0",
+        "lock": "brief",
+        "phase": "done"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you rename a column with zero downtime?”",
+      "body": [
+        "Show you know rolling deploys run two versions at once, and walk through expand/contract."
+      ],
+      "show": [
+        "v1",
+        "v2",
+        "db",
+        "backfill",
+        "runner"
+      ],
+      "flows": [
+        {
+          "from": "v1",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "v2",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "backfill",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "With rolling deploys, old and new code run at the same time, so every schema change has to work with both. A rename can't be one step.",
+        "I'd use expand and contract. First add the new column as nullable, which is instant. Then deploy code that writes both columns but still reads the old one. Run a batched backfill — 10,000 rows per transaction by primary-key range, throttled on replica lag. Then deploy code that reads the new column, then code that stops writing the old one, and finally drop the old column in a later release.",
+        "For constraints I'd add a `CHECK … NOT VALID` then `VALIDATE` it, and build indexes `CONCURRENTLY`. Every migration sets `lock_timeout` so it can't queue traffic behind it.",
+        "Each step is separately deployable and reversible, and I'd test on a production-sized copy and lint migrations in CI."
+      ]
+    }
+  ]
+}

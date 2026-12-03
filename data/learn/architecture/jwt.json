@@ -1,0 +1,796 @@
+{
+  "id": "jwt",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Security",
+  "title": "JWT Invalidation & Token Versioning",
+  "subtitle": "A user changes their password after their account was hijacked — and the attacker's token keeps working for another 23 hours. Learn why, and how to revoke stateless tokens without losing their speed.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What a JWT is — and why it can't be recalled",
+      "step": 2
+    },
+    {
+      "text": "Short access tokens + refresh tokens",
+      "step": 3
+    },
+    {
+      "text": "Token versioning: revoke every session with one UPDATE",
+      "step": 5
+    },
+    {
+      "text": "Denylists for a single token",
+      "step": 6
+    },
+    {
+      "text": "Storing and verifying JWTs safely",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "window",
+      "label": "Attacker window"
+    },
+    {
+      "id": "lookup",
+      "label": "Per-request lookup"
+    },
+    {
+      "id": "state",
+      "label": "Server state"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "User's phone",
+      "icon": "laptop",
+      "x": 110,
+      "y": 150,
+      "tone": "cyan"
+    },
+    {
+      "id": "attacker",
+      "label": "Attacker",
+      "sub": "stolen token",
+      "icon": "user",
+      "x": 110,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "auth",
+      "label": "Auth service",
+      "sub": "issues tokens",
+      "icon": "idcard",
+      "x": 430,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "API middleware",
+      "sub": "verifies JWT",
+      "icon": "shield",
+      "x": 430,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "icon": "bolt",
+      "x": 770,
+      "y": 170,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "users table",
+      "icon": "database",
+      "x": 770,
+      "y": 420,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone",
+      "to": "auth"
+    },
+    {
+      "from": "phone",
+      "to": "api"
+    },
+    {
+      "from": "attacker",
+      "to": "api"
+    },
+    {
+      "from": "auth",
+      "to": "db"
+    },
+    {
+      "from": "api",
+      "to": "redis",
+      "optional": true
+    },
+    {
+      "from": "redis",
+      "to": "db",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Password changed — attacker still in",
+      "body": [
+        "An attacker phished a user's session and copied their **24-hour JWT**. The user notices, changes the password at 10:00.",
+        "The attacker keeps calling the API until 09:00 tomorrow. Each request carries a perfectly valid, correctly signed token — and the API never asks the database whether it should still be honoured."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "attacker"
+      ],
+      "nodeSub": {
+        "db": "password changed 10:00"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "api",
+          "kind": "request",
+          "label": "Bearer eyJhbGci…"
+        },
+        {
+          "from": "api",
+          "to": "attacker",
+          "kind": "response",
+          "label": "200 OK"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "signature valid ✓",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "window": "23 h",
+        "lookup": "none",
+        "state": "none"
+      },
+      "quiz": {
+        "question": "Why doesn't the API reject the attacker's token?",
+        "options": [
+          {
+            "text": "A JWT is self-contained: if the signature and expiry are valid, it's accepted without asking anyone",
+            "correct": true,
+            "why": "Yes. That's what makes JWTs fast — and what makes them impossible to recall without adding a check."
+          },
+          {
+            "text": "The password change failed",
+            "why": "It succeeded — passwords just aren't part of token verification."
+          },
+          {
+            "text": "The attacker forged a new token",
+            "why": "They didn't need to. The stolen one is still valid."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Anatomy of a JWT",
+      "body": [
+        "`header.payload.signature`, each part base64url-encoded. The payload holds **claims** — `sub` (user id), `roles`, `iat` (issued at), `exp` (expiry). The signature is computed with the server's key, so any edit to the payload breaks it.",
+        "It is **signed, not encrypted** — anyone can read the payload, so never put secrets or sensitive personal data in it. Verification needs only the key: no database, no session store. That's the speed — and the revocation problem."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "api"
+      ],
+      "focus": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "login"
+        },
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "JWT (exp 15 min)"
+        },
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "Bearer JWT"
+        },
+        {
+          "from": "api",
+          "to": "phone",
+          "kind": "response",
+          "label": "verified locally"
+        }
+      ],
+      "metrics": {
+        "window": "—",
+        "lookup": "none",
+        "state": "none"
+      },
+      "code": {
+        "title": "Signing and verifying",
+        "note": "Always pin the algorithm and check issuer/audience when verifying.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import jwt from \"jsonwebtoken\";",
+              "import { randomUUID } from \"node:crypto\";",
+              "",
+              "// Sign: payload + key → token. Keep it small; it travels on every request.",
+              "const token = jwt.sign(",
+              "  { sub: user.id, roles: user.roles, tv: user.tokenVersion },   // tv explained later",
+              "  process.env.JWT_SECRET,",
+              "  { algorithm: \"HS256\", expiresIn: \"15m\", issuer: \"auth.shop.in\", audience: \"api.shop.in\", jwtid: randomUUID() }",
+              ");",
+              "",
+              "// Verify: checks signature, exp, iss, aud. Throws if anything is wrong.",
+              "const claims = jwt.verify(token, process.env.JWT_SECRET, {",
+              "  algorithms: [\"HS256\"],          // never accept whatever alg the token claims",
+              "  issuer: \"auth.shop.in\",",
+              "  audience: \"api.shop.in\",",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// jjwt 0.12",
+              "SecretKey key = Keys.hmacShaKeyFor(secretBytes);   // ≥ 256-bit key for HS256",
+              "",
+              "String token = Jwts.builder()",
+              "    .subject(user.getId())",
+              "    .claim(\"roles\", user.getRoles())",
+              "    .claim(\"tv\", user.getTokenVersion())",
+              "    .issuer(\"auth.shop.in\")",
+              "    .audience().add(\"api.shop.in\").and()",
+              "    .id(UUID.randomUUID().toString())",
+              "    .issuedAt(new Date())",
+              "    .expiration(Date.from(Instant.now().plus(15, ChronoUnit.MINUTES)))",
+              "    .signWith(key)",
+              "    .compact();",
+              "",
+              "Claims claims = Jwts.parser()",
+              "    .verifyWith(key)                 // signature",
+              "    .requireIssuer(\"auth.shop.in\")   // iss",
+              "    .requireAudience(\"api.shop.in\")  // aud",
+              "    .build()",
+              "    .parseSignedClaims(token)        // also checks exp",
+              "    .getPayload();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import jwt, uuid, datetime as dt   # PyJWT",
+              "",
+              "now = dt.datetime.now(dt.timezone.utc)",
+              "token = jwt.encode(",
+              "    {\"sub\": user.id, \"roles\": user.roles, \"tv\": user.token_version,",
+              "     \"iss\": \"auth.shop.in\", \"aud\": \"api.shop.in\",",
+              "     \"jti\": str(uuid.uuid4()), \"iat\": now, \"exp\": now + dt.timedelta(minutes=15)},",
+              "    SECRET, algorithm=\"HS256\",",
+              ")",
+              "",
+              "claims = jwt.decode(token, SECRET, algorithms=[\"HS256\"],      # pin the algorithm",
+              "                    audience=\"api.shop.in\", issuer=\"auth.shop.in\")"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Short access tokens, long refresh tokens",
+      "body": [
+        "Make the **access token** short-lived — **15 minutes** — and pair it with a **refresh token**: a random string stored server-side (hashed), valid for days, used only at `/auth/refresh` to get a new access token.",
+        "Every 15 minutes the client must come back to the auth service, which *does* check the database. Delete a refresh token and that device is out within 15 minutes. The window shrinks from 23 hours to 15 minutes — but it isn't zero."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "db"
+      ],
+      "focus": [
+        "auth"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request",
+          "label": "refresh token"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "request",
+          "label": "still valid?"
+        },
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "new 15-min JWT"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "attacker",
+          "text": "out within 15 min",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "window": "≤ 15 min",
+        "lookup": "every 15 min",
+        "state": "refresh tokens"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "15 minutes is still too long",
+      "body": [
+        "A risk team suspends a fraudulent merchant. An admin is demoted from `admin` to `viewer`. A user clicks **Log out of all devices**.",
+        "Each of these must take effect on the **very next request** — not in up to 15 minutes, during which a demoted admin can still export every customer's data."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "api"
+      ],
+      "nodeSub": {
+        "db": "role: viewer (was admin)"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "api",
+          "kind": "request",
+          "label": "GET /admin/export"
+        },
+        {
+          "from": "api",
+          "to": "attacker",
+          "kind": "response",
+          "label": "200 — old roles claim"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "token says admin",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "window": "≤ 15 min",
+        "lookup": "every 15 min",
+        "state": "refresh tokens"
+      },
+      "quiz": {
+        "question": "What's the cheapest way to revoke *all* of one user's tokens instantly?",
+        "options": [
+          {
+            "text": "Put a version number in the token and compare it to the user's current version on each request",
+            "correct": true,
+            "why": "Yes — token versioning. One integer per user; bump it and every older token fails."
+          },
+          {
+            "text": "Store every issued token and delete them",
+            "why": "Works, but you're back to a full session store with one entry per token."
+          },
+          {
+            "text": "Rotate the signing key",
+            "why": "That logs out every user in the system, not just one."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Token versioning",
+      "body": [
+        "Add `token_version` to the users table and put it in every JWT as `tv`. The middleware compares `tv` with the user's current version — cached in **Redis**, so it's a sub-millisecond lookup — and rejects a mismatch with **401**.",
+        "To revoke everything for a user: `UPDATE users SET token_version = token_version + 1` and delete the cached value. Every existing token on every device fails on its next request. One integer per user, not one row per token."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "redis": "tv:42 = 4",
+        "db": "token_version = 4"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "api",
+          "kind": "request",
+          "label": "JWT tv=3"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request",
+          "label": "tv:42?"
+        },
+        {
+          "from": "redis",
+          "to": "api",
+          "kind": "response",
+          "label": "4"
+        },
+        {
+          "from": "api",
+          "to": "attacker",
+          "kind": "miss",
+          "label": "401 — session revoked"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "attacker",
+          "text": "rejected instantly",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "window": "0",
+        "lookup": "1 Redis GET",
+        "state": "1 int per user"
+      },
+      "code": {
+        "title": "Version check middleware",
+        "note": "Delete the cache entry whenever the version changes — otherwise the old version lingers until its TTL.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Middleware: verify signature, then compare the token's version with the current one",
+              "export async function authenticate(req, res, next) {",
+              "  const token = req.cookies.access_token;",
+              "  if (!token) return res.status(401).end();",
+              "",
+              "  let claims;",
+              "  try {",
+              "    claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: [\"HS256\"], audience: \"api.shop.in\" });",
+              "  } catch {",
+              "    return res.status(401).json({ error: \"token_invalid\" });",
+              "  }",
+              "",
+              "  if (claims.tv !== (await currentTokenVersion(claims.sub))) {",
+              "    return res.status(401).json({ error: \"session_revoked\" });   // client must log in again",
+              "  }",
+              "  req.user = claims;",
+              "  next();",
+              "}",
+              "",
+              "async function currentTokenVersion(userId) {",
+              "  const cached = await redis.get(`tv:${userId}`);",
+              "  if (cached !== null) return Number(cached);",
+              "  const { rows } = await db.query(\"SELECT token_version FROM users WHERE id = $1\", [userId]);",
+              "  await redis.set(`tv:${userId}`, rows[0].token_version, \"EX\", 900);   // 15 min = access-token lifetime",
+              "  return rows[0].token_version;",
+              "}",
+              "",
+              "// Call on: password change, \"log out everywhere\", role change, suspension, refresh-token reuse",
+              "export async function revokeAllSessions(userId) {",
+              "  await db.query(\"UPDATE users SET token_version = token_version + 1 WHERE id = $1\", [userId]);",
+              "  await db.query(\"DELETE FROM refresh_tokens WHERE user_id = $1\", [userId]);",
+              "  await redis.del(`tv:${userId}`);   // invalidate the cache immediately",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Security: a filter after JWT authentication that enforces the version",
+              "@Component",
+              "@RequiredArgsConstructor",
+              "public class TokenVersionFilter extends OncePerRequestFilter {",
+              "    private final TokenVersionService versions;   // Redis-cached lookup",
+              "",
+              "    @Override",
+              "    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)",
+              "            throws ServletException, IOException {",
+              "        Authentication auth = SecurityContextHolder.getContext().getAuthentication();",
+              "        if (auth instanceof JwtAuthenticationToken jwt) {",
+              "            long tokenTv = ((Number) jwt.getToken().getClaim(\"tv\")).longValue();",
+              "            if (tokenTv != versions.current(jwt.getName())) {",
+              "                res.sendError(HttpServletResponse.SC_UNAUTHORIZED, \"session_revoked\");",
+              "                return;",
+              "            }",
+              "        }",
+              "        chain.doFilter(req, res);",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "ALTER TABLE users ADD COLUMN token_version integer NOT NULL DEFAULT 0;",
+              "",
+              "-- Revoke every session for one user",
+              "UPDATE users SET token_version = token_version + 1 WHERE id = 42;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Revoking one token: a denylist",
+      "body": [
+        "Versioning revokes *all* of a user's tokens. To kill **one** token — a single stolen device, a leaked support token — store its `jti` (unique token id) in Redis with a TTL equal to the token's remaining lifetime. The middleware rejects any `jti` it finds there.",
+        "The list stays tiny because entries expire with their tokens. Rule of thumb: **logout this device** → delete its refresh token (and optionally denylist its access token); **everything else** → bump the version."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "api",
+        "redis"
+      ],
+      "focus": [
+        "redis"
+      ],
+      "nodeSub": {
+        "redis": "deny:jti-8f2c (TTL 11 min)"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "api",
+          "kind": "request",
+          "label": "JWT jti-8f2c"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request",
+          "label": "denied?"
+        },
+        {
+          "from": "api",
+          "to": "attacker",
+          "kind": "miss",
+          "label": "401"
+        }
+      ],
+      "metrics": {
+        "window": "0 (one token)",
+        "lookup": "1 Redis GET",
+        "state": "short-lived entries"
+      },
+      "code": {
+        "title": "A self-cleaning denylist",
+        "note": "EXAT sets the key to expire at the token's own `exp` (Unix seconds).",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Revoke a single access token (e.g. \"log out this device\")",
+              "export async function denyToken(claims) {",
+              "  // Key disappears exactly when the token would have expired anyway",
+              "  await redis.set(`deny:${claims.jti}`, \"1\", \"EXAT\", claims.exp);",
+              "}",
+              "",
+              "// In the middleware, after jwt.verify:",
+              "if (await redis.exists(`deny:${claims.jti}`)) {",
+              "  return res.status(401).json({ error: \"token_revoked\" });",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Which action for which event",
+      "body": [
+        "**Log out this device** → delete that device's refresh token (+ denylist its access token if it must be instant).  **Log out everywhere** → bump version + delete all refresh tokens.  **Password change** → bump version, delete refresh tokens, issue fresh tokens to the current device.",
+        "**Role removed / account suspended** → bump version (and flag the account so re-login fails).  **Refresh-token reuse detected** → assume theft: bump version and alert the user (see Refresh-Token Rotation)."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "redis",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "metrics": {
+        "window": "0",
+        "lookup": "1 Redis GET",
+        "state": "1 int per user"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Storing and verifying safely",
+      "body": [
+        "**Browser storage**: put tokens in `HttpOnly; Secure; SameSite` cookies — JavaScript (and therefore an XSS payload) can't read them. `localStorage` is readable by any script on the page. With cookies, protect state-changing requests against CSRF (SameSite plus a CSRF token for older browsers).",
+        "**Verification**: pin the algorithm (reject `alg: none` and HS/RS confusion), check `exp`, `iss` and `aud`, prefer asymmetric keys (RS256/ES256) when many services verify, and publish keys via JWKS with a `kid` so keys can be rotated."
+      ],
+      "show": [
+        "phone",
+        "auth",
+        "api"
+      ],
+      "focus": [
+        "phone"
+      ],
+      "flows": [
+        {
+          "from": "auth",
+          "to": "phone",
+          "kind": "response",
+          "label": "Set-Cookie: HttpOnly; Secure"
+        },
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request",
+          "label": "cookie sent automatically"
+        }
+      ],
+      "metrics": {
+        "window": "0",
+        "lookup": "1 Redis GET",
+        "state": "1 int per user"
+      },
+      "code": {
+        "title": "Setting the token cookie",
+        "note": "`path` limits where the refresh cookie is sent — only to the refresh endpoint.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "res.cookie(\"access_token\", accessToken, {",
+              "  httpOnly: true,        // not readable from JavaScript → XSS can't steal it",
+              "  secure: true,          // HTTPS only",
+              "  sameSite: \"lax\",       // not sent on cross-site POSTs → CSRF protection",
+              "  maxAge: 15 * 60 * 1000,",
+              "});",
+              "",
+              "res.cookie(\"refresh_token\", refreshToken, {",
+              "  httpOnly: true,",
+              "  secure: true,",
+              "  sameSite: \"strict\",",
+              "  path: \"/auth/refresh\", // browser only sends it to this one endpoint",
+              "  maxAge: 7 * 24 * 60 * 60 * 1000,",
+              "});"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "JWTs are verified without a lookup, so they can't be recalled on their own.  **Short access tokens** (15 min) + server-side **refresh tokens** bound the damage.  **Token versioning** revokes all of a user's tokens instantly for one cached lookup per request.  A **jti denylist** revokes a single token.",
+        "Store tokens in HttpOnly, Secure, SameSite cookies; pin algorithms and validate `exp`, `iss`, `aud`."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "auth",
+          "kind": "request"
+        },
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "auth",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "window": "0",
+        "lookup": "1 Redis GET",
+        "state": "1 int per user"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you log a user out of all devices with JWTs?”",
+      "body": [
+        "Acknowledge the trade-off — stateless vs revocable — then give a layered design."
+      ],
+      "show": [
+        "phone",
+        "attacker",
+        "auth",
+        "api",
+        "redis",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "kind": "request"
+        },
+        {
+          "from": "redis",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "A JWT is verified purely by its signature and expiry, so on its own it can't be revoked. I'd keep access tokens short — around 15 minutes — and use server-side refresh tokens, one per device, so deleting a refresh token ends that session within one access-token lifetime.",
+        "For instant revocation I'd add token versioning: a `token_version` column on the user, copied into each JWT. The middleware compares the token's version with the current one, cached in Redis, so it's a sub-millisecond check. Logging out everywhere, a password change, a role downgrade or a suspension just increments the version and deletes the user's refresh tokens — every existing token fails on its next request.",
+        "To revoke a single token I'd store its `jti` in a Redis denylist that expires with the token.",
+        "Tokens live in HttpOnly, Secure, SameSite cookies, and verification pins the algorithm and checks issuer, audience and expiry."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,790 @@
+{
+  "id": "tcp-udp",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "TCP vs UDP & the Network Layers",
+  "subtitle": "A cricket app sends chat messages and a live video stream over the same shaky 4G. One needs every byte, the other needs it *now*. Pick the right transport for each.",
+  "minutes": 11,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "The four TCP/IP layers and what each one adds",
+      "step": 1
+    },
+    {
+      "text": "The TCP 3-way handshake and what it costs",
+      "step": 3
+    },
+    {
+      "text": "Head-of-line blocking — why TCP stalls live media",
+      "step": 5
+    },
+    {
+      "text": "When UDP is the right call (and what you must rebuild)",
+      "step": 6
+    },
+    {
+      "text": "Which security controls live at which layer",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "proto",
+      "label": "Transport"
+    },
+    {
+      "id": "rtt",
+      "label": "RTT"
+    },
+    {
+      "id": "loss",
+      "label": "Loss"
+    },
+    {
+      "id": "delay",
+      "label": "Delay"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Phone",
+      "sub": "4G · Bengaluru",
+      "icon": "laptop",
+      "x": 110,
+      "y": 290,
+      "tone": "cyan"
+    },
+    {
+      "id": "router",
+      "label": "Mobile network",
+      "sub": "cell tower → ISP",
+      "icon": "split",
+      "x": 345,
+      "y": 290,
+      "tone": "violet"
+    },
+    {
+      "id": "internet",
+      "label": "Internet",
+      "sub": "routers & links",
+      "icon": "cloud",
+      "x": 585,
+      "y": 290,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "API server",
+      "sub": "TCP :443",
+      "icon": "server",
+      "x": 835,
+      "y": 130,
+      "tone": "green"
+    },
+    {
+      "id": "media",
+      "label": "Media server",
+      "sub": "UDP :3478",
+      "icon": "bolt",
+      "x": 835,
+      "y": 450,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone",
+      "to": "router"
+    },
+    {
+      "from": "router",
+      "to": "internet"
+    },
+    {
+      "from": "internet",
+      "to": "api"
+    },
+    {
+      "from": "internet",
+      "to": "media"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "concept",
+      "title": "Every message is wrapped four times",
+      "body": [
+        "When the app sends `“What a six! 🏏”` to the chat, it doesn't travel as text. Each layer wraps it in its own envelope:",
+        "**Application** (HTTP, DNS, WebSocket) — *what* you're saying.  **Transport** (TCP / UDP) — which *app* on the machine, via a port number.  **Internet** (IP) — which *machine*, via an IP address, hop by hop.  **Link** (Wi-Fi, Ethernet, 4G) — the next physical hop, via MAC addresses.",
+        "The OSI model splits the same thing into 7 layers (it adds Session, Presentation and Physical). Interviews use OSI numbers — *“an L4 load balancer”*, *“an L7 firewall”* — so know both."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api"
+      ],
+      "focus": [
+        "phone"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request",
+          "label": "HTTP in TCP in IP"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "proto": "TCP",
+        "rtt": "60 ms",
+        "loss": "0%",
+        "delay": "—"
+      },
+      "keyIdea": "Ports pick the app (L4), IP addresses pick the machine (L3), MAC addresses pick the next hop (L2)."
+    },
+    {
+      "kind": "problem",
+      "title": "4G drops packets",
+      "body": [
+        "On a moving train, 2% of packets vanish. A chat message is split into packets — if one is lost, the message arrives with a hole in it.",
+        "IP itself makes *no* promises: packets can be lost, duplicated or arrive out of order."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api"
+      ],
+      "warn": [
+        "router"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "miss",
+          "label": "packet lost"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "router",
+          "text": "2% packet loss",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "proto": "IP only",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "—"
+      },
+      "quiz": {
+        "question": "Who makes sure the chat message arrives complete and in order?",
+        "options": [
+          {
+            "text": "IP — it routes the packets",
+            "why": "IP only delivers best-effort. It never retries."
+          },
+          {
+            "text": "TCP — it numbers, acknowledges and re-sends packets",
+            "correct": true,
+            "why": "Right. TCP turns an unreliable network into a reliable, ordered byte stream."
+          },
+          {
+            "text": "The app has to check every byte itself",
+            "why": "Not with TCP — the operating system does this for you."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "TCP: shake hands first",
+      "body": [
+        "Before any data, TCP opens a connection with the **3-way handshake**: `SYN` (*“let's talk, my numbers start at x”*) → `SYN-ACK` (*“ok, mine start at y”*) → `ACK`.",
+        "That costs **one round trip** before the first byte of HTTP. With TLS on top it's 2–3 round trips — on a 60 ms mobile link that's 120–180 ms of pure setup. That's why connections are **reused** (keep-alive, connection pools)."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api"
+      ],
+      "focus": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "handshake",
+          "label": "SYN"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "handshake"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "handshake"
+        },
+        {
+          "from": "api",
+          "to": "internet",
+          "kind": "handshake",
+          "label": "SYN-ACK"
+        },
+        {
+          "from": "internet",
+          "to": "router",
+          "kind": "handshake"
+        },
+        {
+          "from": "router",
+          "to": "phone",
+          "kind": "handshake",
+          "label": "ACK"
+        }
+      ],
+      "metrics": {
+        "proto": "TCP",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "+60 ms setup"
+      },
+      "code": {
+        "title": "A TCP connection, step by step",
+        "note": "connect() performs the 3-way handshake; only after it resolves can you write data.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const net = require(\"net\");",
+              "",
+              "// net.connect() starts the 3-way handshake (SYN → SYN-ACK → ACK).",
+              "// The \"connect\" callback fires only once the handshake is complete.",
+              "const socket = net.connect({ host: \"api.example.com\", port: 443 }, () => {",
+              "  console.log(\"connected — handshake done, now we can send\");",
+              "});",
+              "",
+              "// Nagle's algorithm batches small writes to save packets, which adds delay.",
+              "// For chatty, latency-sensitive traffic (chat, games) turn it off:",
+              "socket.setNoDelay(true);",
+              "",
+              "// TCP guarantees this arrives complete and in order (or the socket errors).",
+              "socket.write(\"hello\\n\");",
+              "",
+              "socket.on(\"data\", (chunk) => console.log(\"got\", chunk.length, \"bytes\"));",
+              "socket.on(\"error\", (err) => console.error(\"connection failed:\", err.code));"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.io.OutputStream;",
+              "import java.net.InetSocketAddress;",
+              "import java.net.Socket;",
+              "",
+              "try (Socket socket = new Socket()) {",
+              "    // connect() blocks until the 3-way handshake finishes (or 3 s pass).",
+              "    socket.connect(new InetSocketAddress(\"api.example.com\", 443), 3_000);",
+              "",
+              "    // Disable Nagle: send small packets immediately (lower latency).",
+              "    socket.setTcpNoDelay(true);",
+              "",
+              "    // Without a read timeout, a dead peer can block this thread forever.",
+              "    socket.setSoTimeout(5_000);",
+              "",
+              "    OutputStream out = socket.getOutputStream();",
+              "    out.write(\"hello\\n\".getBytes());   // delivered reliably and in order",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import socket",
+              "",
+              "# create_connection() resolves DNS and does the 3-way handshake.",
+              "# timeout applies to the connect and to later reads.",
+              "sock = socket.create_connection((\"api.example.com\", 443), timeout=3)",
+              "",
+              "# TCP_NODELAY = disable Nagle's batching → small messages go out at once.",
+              "sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)",
+              "",
+              "sock.sendall(b\"hello\\n\")   # sendall retries until every byte is handed to TCP",
+              "data = sock.recv(4096)     # blocks until data arrives (or timeout)",
+              "sock.close()"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "How TCP stays reliable",
+      "body": [
+        "**Sequence numbers** — every byte is numbered, so the receiver can re-order.  **ACKs** — the receiver confirms what arrived.  **Retransmission** — no ACK in time → send again.",
+        "**Flow control** — the receiver advertises how much buffer it has left, so a fast server can't drown a slow phone.  **Congestion control** — the sender backs off when packets start dropping, so the whole network doesn't collapse."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api"
+      ],
+      "focus": [
+        "phone",
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request",
+          "label": "seq 1–3"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "miss",
+          "label": "#2 lost"
+        },
+        {
+          "from": "api",
+          "to": "internet",
+          "kind": "response",
+          "label": "ACK 1 · need 2"
+        },
+        {
+          "from": "internet",
+          "to": "router",
+          "kind": "response"
+        },
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request",
+          "label": "resend #2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "phone",
+          "text": "retransmit after ~200 ms",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "proto": "TCP",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "+200 ms on loss"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The live stream freezes",
+      "body": [
+        "The live match video is also sent over TCP. Packet #2 is lost — and packets #3, #4, #5 *have already arrived*.",
+        "TCP must deliver in order, so it holds #3–#5 back until #2 is re-sent. The picture freezes for a quarter of a second, every time. This is **head-of-line blocking**.",
+        "For a live stream, a frame that arrives late is worse than a frame that never arrives."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "media"
+      ],
+      "warn": [
+        "phone"
+      ],
+      "nodeSub": {
+        "media": "TCP :443"
+      },
+      "flows": [
+        {
+          "from": "media",
+          "to": "internet",
+          "kind": "response",
+          "label": "frame 2 lost"
+        },
+        {
+          "from": "internet",
+          "to": "router",
+          "kind": "miss"
+        },
+        {
+          "from": "router",
+          "to": "phone",
+          "kind": "response",
+          "label": "3,4,5 waiting"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "phone",
+          "text": "video frozen 250 ms",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "proto": "TCP",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "250 ms stalls"
+      },
+      "quiz": {
+        "question": "What should the video use instead?",
+        "options": [
+          {
+            "text": "A bigger TCP buffer",
+            "why": "More buffering means more delay — the opposite of live."
+          },
+          {
+            "text": "UDP, and let the player skip lost frames",
+            "correct": true,
+            "why": "Yes. Send and forget; the codec hides a missing frame far better than a freeze."
+          },
+          {
+            "text": "Two TCP connections",
+            "why": "Each one still blocks on its own losses."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "UDP: send and forget",
+      "body": [
+        "UDP has **no handshake, no ACKs, no retransmits, no ordering** — just an 8-byte header with ports and a checksum. Each datagram stands alone.",
+        "The media server streams frames over UDP. A lost frame is simply skipped and the video keeps playing. Chat stays on TCP, where every byte matters.",
+        "The catch: anything you *do* need — ordering, pacing, encryption, retries for key frames — your app (or a protocol like RTP/WebRTC or QUIC) must add on top."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api",
+        "media"
+      ],
+      "focus": [
+        "media"
+      ],
+      "flows": [
+        {
+          "from": "media",
+          "to": "internet",
+          "kind": "response",
+          "label": "frame 1"
+        },
+        {
+          "from": "internet",
+          "to": "router",
+          "kind": "response"
+        },
+        {
+          "from": "router",
+          "to": "phone",
+          "kind": "response",
+          "label": "frame 3 (2 skipped)"
+        },
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request",
+          "label": "chat"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "phone",
+          "text": "smooth · 1 frame skipped",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "proto": "UDP + TCP",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "~0 stalls"
+      },
+      "code": {
+        "title": "Sending and receiving UDP datagrams",
+        "note": "No connect, no handshake: each send() is one independent packet that may or may not arrive.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const dgram = require(\"dgram\");",
+              "",
+              "// ── Receiver (e.g. a game server) ─────────────────────────────",
+              "const server = dgram.createSocket(\"udp4\");",
+              "server.on(\"message\", (msg, rinfo) => {",
+              "  // Each \"message\" is one whole datagram. Some never arrive;",
+              "  // order isn't guaranteed — so include a sequence number yourself.",
+              "  const { seq, x, y } = JSON.parse(msg);",
+              "  console.log(`#${seq} from ${rinfo.address}: ${x},${y}`);",
+              "});",
+              "server.bind(41234);",
+              "",
+              "// ── Sender ────────────────────────────────────────────────────",
+              "const client = dgram.createSocket(\"udp4\");",
+              "let seq = 0;",
+              "setInterval(() => {",
+              "  const packet = Buffer.from(JSON.stringify({ seq: seq++, x: 10, y: 20 }));",
+              "  // send() returns immediately: no handshake, no ACK, no retry.",
+              "  client.send(packet, 41234, \"game.example.com\");",
+              "}, 50); // 20 position updates per second — a lost one is replaced 50 ms later"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import java.net.DatagramPacket;",
+              "import java.net.DatagramSocket;",
+              "import java.net.InetAddress;",
+              "",
+              "// Sender: no connection — every packet carries its own address.",
+              "try (DatagramSocket socket = new DatagramSocket()) {",
+              "    byte[] data = \"seq=42;x=10;y=20\".getBytes();",
+              "    DatagramPacket packet = new DatagramPacket(",
+              "        data, data.length, InetAddress.getByName(\"game.example.com\"), 41234);",
+              "    socket.send(packet);   // fire and forget — may be lost, duplicated or reordered",
+              "}",
+              "",
+              "// Receiver",
+              "try (DatagramSocket server = new DatagramSocket(41234)) {",
+              "    byte[] buf = new byte[1500];                  // one Ethernet-sized packet",
+              "    DatagramPacket in = new DatagramPacket(buf, buf.length);",
+              "    server.receive(in);                           // blocks for ONE datagram",
+              "    System.out.println(new String(in.getData(), 0, in.getLength()));",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import socket",
+              "",
+              "# SOCK_DGRAM = UDP. No connect(), no handshake.",
+              "sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)",
+              "",
+              "# Sender: each sendto() is one independent datagram.",
+              "sock.sendto(b\"seq=42;x=10;y=20\", (\"game.example.com\", 41234))",
+              "",
+              "# Receiver (on the server):",
+              "srv = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)",
+              "srv.bind((\"0.0.0.0\", 41234))",
+              "data, addr = srv.recvfrom(1500)   # one whole datagram, or nothing",
+              "print(addr, data)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Picking a transport",
+      "body": [
+        "**TCP** — every byte must arrive, in order: HTTP/1.1 and HTTP/2, REST APIs, databases, payments, file transfer, email.",
+        "**UDP** — freshness beats completeness, or messages are tiny: DNS (one small question, one answer), VoIP and video calls (WebRTC), multiplayer games, IoT telemetry, and **QUIC / HTTP/3**.",
+        "QUIC is the twist: it runs on UDP but rebuilds reliability *per stream*, so one lost packet only stalls its own stream — not the whole connection."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api",
+        "media"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "request",
+          "label": "TCP"
+        },
+        {
+          "from": "internet",
+          "to": "media",
+          "kind": "request",
+          "label": "UDP"
+        }
+      ],
+      "metrics": {
+        "proto": "both",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "—"
+      },
+      "goodToKnow": "A dropped VoIP packet = 20 ms of silence. Waiting for a retransmit = 300 ms of lag. People prefer the silence."
+    },
+    {
+      "kind": "concept",
+      "title": "Security lives at every layer",
+      "body": [
+        "**L7 (application)** — WAF rules, input validation, auth tokens, rate limiting per user.  **L6 (presentation)** — TLS encryption.  **L4 (transport)** — firewall rules on ports, SYN-flood protection (SYN cookies).  **L3 (network)** — IP allow/deny lists, geo-blocking, DDoS scrubbing.  **L2** — ARP-spoofing protection on the LAN.",
+        "A **SYN flood** abuses the handshake itself: millions of `SYN`s that never finish, filling the server's half-open connection table. SYN cookies let the server answer without storing anything until the final `ACK`."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api"
+      ],
+      "focus": [
+        "api"
+      ],
+      "warn": [
+        "internet"
+      ],
+      "flows": [
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "miss",
+          "label": "SYN SYN SYN…"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "SYN cookies ✓",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "proto": "TCP",
+        "rtt": "—",
+        "loss": "—",
+        "delay": "—"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Layers:** app data → TCP/UDP segment (ports) → IP packet (addresses) → link frame (MACs).",
+        "**TCP:** handshake (1 RTT), ordered, reliable, flow + congestion control, 20–60 byte header — but one loss stalls everything behind it.",
+        "**UDP:** no handshake, 8-byte header, no guarantees — perfect when late data is useless. You rebuild what you need on top (or use QUIC / WebRTC)."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api",
+        "media"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "request",
+          "label": "TCP"
+        },
+        {
+          "from": "internet",
+          "to": "media",
+          "kind": "response",
+          "label": "UDP"
+        }
+      ],
+      "metrics": {
+        "proto": "both",
+        "rtt": "60 ms",
+        "loss": "2%",
+        "delay": "—"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Why does HTTP/3 run on UDP?”",
+      "body": [
+        "A favourite follow-up once you've explained TCP vs UDP. It tests whether you understand head-of-line blocking, not just the feature table."
+      ],
+      "show": [
+        "phone",
+        "router",
+        "internet",
+        "api",
+        "media"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "router",
+          "kind": "request"
+        },
+        {
+          "from": "router",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "api",
+          "kind": "request",
+          "label": "QUIC over UDP"
+        }
+      ],
+      "answer": [
+        "HTTP/2 multiplexes many requests over one TCP connection — but TCP delivers one ordered byte stream, so a single lost packet blocks *every* request on it. That's TCP-level head-of-line blocking, and on lossy mobile networks it erases HTTP/2's gains.",
+        "QUIC moves reliability into user space on top of UDP and tracks loss *per stream*, so a lost packet only delays the stream it belongs to.",
+        "UDP was chosen because middleboxes already let it through and it doesn't need OS kernel changes. QUIC also merges the transport and TLS 1.3 handshakes — 1 RTT for a new connection, 0 RTT on resume — and survives network changes (Wi-Fi → 4G) via connection IDs instead of IP:port."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,916 @@
+{
+  "id": "iam",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "IAM: RBAC vs ABAC vs ReBAC",
+  "subtitle": "Authorisation is 300 `if (user.isAdmin)` checks across 12 services, and nobody can tell an auditor who can read a given document. Separate deciding from enforcing, then pick the model that fits each rule: roles, attributes or relationships.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Authentication vs authorisation; PEP and PDP",
+      "step": 2
+    },
+    {
+      "text": "Scoped RBAC",
+      "step": 3
+    },
+    {
+      "text": "ABAC with policy as code",
+      "step": 5
+    },
+    {
+      "text": "ReBAC and Zanzibar",
+      "step": 7
+    },
+    {
+      "text": "Joiner–mover–leaver and least privilege",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "rules",
+      "label": "Where rules live"
+    },
+    {
+      "id": "roles",
+      "label": "Roles defined"
+    },
+    {
+      "id": "audit",
+      "label": "“Who can read doc X?”"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "User",
+      "sub": "alice@acme",
+      "icon": "user",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "idp",
+      "label": "Identity provider",
+      "sub": "SSO · MFA",
+      "icon": "shield",
+      "x": 330,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "app",
+      "label": "Docs API",
+      "sub": "enforces (PEP)",
+      "icon": "server",
+      "x": 380,
+      "y": 330,
+      "tone": "green"
+    },
+    {
+      "id": "pdp",
+      "label": "Policy engine",
+      "sub": "decides (PDP)",
+      "icon": "flask",
+      "x": 640,
+      "y": 190,
+      "tone": "amber"
+    },
+    {
+      "id": "graph",
+      "label": "Relationship store",
+      "sub": "OpenFGA tuples",
+      "icon": "database",
+      "x": 870,
+      "y": 190,
+      "tone": "pink"
+    },
+    {
+      "id": "dir",
+      "label": "Directory",
+      "sub": "HR · groups · attributes",
+      "icon": "grid",
+      "x": 660,
+      "y": 440,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "idp"
+    },
+    {
+      "from": "user",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "pdp"
+    },
+    {
+      "from": "pdp",
+      "to": "graph"
+    },
+    {
+      "from": "pdp",
+      "to": "dir",
+      "optional": true
+    },
+    {
+      "from": "idp",
+      "to": "dir",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "300 if-statements and no answers",
+      "body": [
+        "A document-collaboration product grew from one app to 12 services. Each decides access in its own code: `if (user.isAdmin || doc.ownerId === user.id || user.team === doc.team)` — with slightly different rules in each place.",
+        "A customer's auditor asks *“who can read the 2027 budget document, and why?”* Nobody can answer without reading code in 12 repositories. A new rule — *contractors see only their project's documents* — needs changes in 40 places."
+      ],
+      "show": [
+        "user",
+        "app"
+      ],
+      "warn": [
+        "app"
+      ],
+      "nodeSub": {
+        "app": "rules scattered in 12 services"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request",
+          "label": "GET /documents/budget-2027"
+        },
+        {
+          "from": "app",
+          "to": "user",
+          "kind": "miss",
+          "label": "inconsistent answers"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "app",
+          "text": "unauditable",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "rules": "300 ifs, 12 repos",
+        "roles": "isAdmin",
+        "audit": "can't answer"
+      },
+      "quiz": {
+        "question": "What's the first structural fix?",
+        "options": [
+          {
+            "text": "Model permissions explicitly and ask one decision point “can this subject do this action on this resource?”, with every service enforcing the answer",
+            "correct": true,
+            "why": "Yes — separate the decision (policy engine) from enforcement (each service), with a model you can query and audit."
+          },
+          {
+            "text": "Copy the checks into a shared utility library",
+            "why": "Better than copies, but rules stay in code, per language and version, and still can't answer “who can access X?”."
+          },
+          {
+            "text": "Make more people admins to reduce access tickets",
+            "why": "The opposite of least privilege."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Who are you? vs. what may you do?",
+      "body": [
+        "**Authentication** proves identity — the identity provider handles SSO, MFA and passwordless login, and issues tokens (OIDC). **Authorisation** decides, on every request, whether *this subject* may perform *this action* on *this resource* in *this context*.",
+        "Split authorisation into a **policy enforcement point** (PEP) in each service — intercept, ask, obey — and a **policy decision point** (PDP) that evaluates the model. Default to **deny**, grant the least privilege needed, and log every decision for audit."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp"
+      ],
+      "focus": [
+        "app",
+        "pdp"
+      ],
+      "nodeSub": {
+        "app": "PEP: ask, then enforce",
+        "pdp": "PDP: allow / deny + reason"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "idp",
+          "kind": "handshake",
+          "label": "SSO + MFA"
+        },
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request",
+          "label": "token + GET doc"
+        },
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "alice · read · document:budget-2027"
+        },
+        {
+          "from": "pdp",
+          "to": "app",
+          "kind": "response",
+          "label": "allow (via finance group)"
+        }
+      ],
+      "metrics": {
+        "rules": "one PDP",
+        "roles": "—",
+        "audit": "decision log"
+      },
+      "code": {
+        "title": "One question, asked everywhere",
+        "note": "Services never inspect roles or attributes themselves; they ask the same question and enforce the answer.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// The PEP: one middleware, used by every route that touches a resource",
+              "export const authorize = (action, resourceOf) => async (req, res, next) => {",
+              "  const resource = resourceOf(req);                            // e.g. \"document:budget-2027\"",
+              "  const decision = await pdp.check({",
+              "    subject: `user:${req.user.sub}`,                         // from the verified OIDC token",
+              "    action,",
+              "    resource,",
+              "    context: { ip: req.ip, deviceManaged: req.user.device_managed, mfaAt: req.user.auth_time },",
+              "  });",
+              "  audit.info({ subject: req.user.sub, action, resource, allowed: decision.allowed, reason: decision.reason });",
+              "  return decision.allowed ? next() : res.status(403).json({ error: \"forbidden\" });",
+              "};",
+              "",
+              "app.get(\"/documents/:id\", authorize(\"read\", (req) => `document:${req.params.id}`), getDocument);",
+              "app.put(\"/documents/:id\", authorize(\"edit\", (req) => `document:${req.params.id}`), updateDocument);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Security: method-level enforcement delegating to the same decision service",
+              "@RestController",
+              "class DocumentController {",
+              "",
+              "    @GetMapping(\"/documents/{id}\")",
+              "    @PreAuthorize(\"@authz.can(authentication, 'read', 'document:' + #id)\")",
+              "    DocumentDto get(@PathVariable String id) { return documents.get(id); }",
+              "",
+              "    @PutMapping(\"/documents/{id}\")",
+              "    @PreAuthorize(\"@authz.can(authentication, 'edit', 'document:' + #id)\")",
+              "    DocumentDto update(@PathVariable String id, @RequestBody UpdateDocument body) { return documents.update(id, body); }",
+              "}",
+              "",
+              "@Component(\"authz\")",
+              "class AuthzService {",
+              "    private final PolicyDecisionClient pdp;",
+              "",
+              "    AuthzService(PolicyDecisionClient pdp) { this.pdp = pdp; }",
+              "",
+              "    public boolean can(Authentication auth, String action, String resource) {",
+              "        return pdp.check(\"user:\" + auth.getName(), action, resource).allowed();   // deny on error",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "RBAC: roles, scoped",
+      "body": [
+        "**Role-based access control** groups permissions into roles (*viewer, editor, workspace-admin*) and assigns roles to users or groups. It's easy to understand and easy to audit: list the role assignments.",
+        "Make assignments **scoped** — *editor of workspace Finance*, not global editor — and optionally **time-bound**. Assign roles to directory **groups**, not individuals, so access follows team membership. RBAC covers most coarse rules well."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp",
+        "dir"
+      ],
+      "focus": [
+        "pdp"
+      ],
+      "nodeSub": {
+        "pdp": "role assignments by scope",
+        "dir": "groups → roles"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "alice · edit · workspace:finance"
+        },
+        {
+          "from": "pdp",
+          "to": "dir",
+          "kind": "request",
+          "label": "alice ∈ finance-editors"
+        },
+        {
+          "from": "pdp",
+          "to": "app",
+          "kind": "response",
+          "label": "allow (editor @ finance)"
+        }
+      ],
+      "metrics": {
+        "rules": "one PDP",
+        "roles": "6 roles × scopes",
+        "audit": "list assignments"
+      },
+      "code": {
+        "title": "Scoped, time-bound role assignments",
+        "note": "Permissions are fixed strings in code; roles and assignments are data an admin can change and an auditor can query.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE role_permissions (",
+              "  role        text NOT NULL,                 -- 'viewer', 'editor', 'workspace_admin'",
+              "  permission  text NOT NULL,                 -- 'document:read', 'document:edit', 'member:invite'",
+              "  PRIMARY KEY (role, permission)",
+              ");",
+              "",
+              "CREATE TABLE role_assignments (",
+              "  principal   text NOT NULL,                 -- 'user:alice' or 'group:finance-editors'",
+              "  role        text NOT NULL,",
+              "  scope       text NOT NULL,                 -- 'workspace:finance' — never global by default",
+              "  expires_at  timestamptz,                   -- time-bound elevation",
+              "  granted_by  text NOT NULL,",
+              "  PRIMARY KEY (principal, role, scope)",
+              ");",
+              "",
+              "-- Can alice edit in workspace:finance? (her groups come from the directory)",
+              "SELECT EXISTS (",
+              "  SELECT 1 FROM role_assignments ra",
+              "  JOIN role_permissions rp ON rp.role = ra.role",
+              "  WHERE ra.principal = ANY($1)               -- ['user:alice', 'group:finance-editors', …]",
+              "    AND rp.permission = 'document:edit'",
+              "    AND ra.scope = 'workspace:finance'",
+              "    AND (ra.expires_at IS NULL OR ra.expires_at > now())",
+              ") AS allowed;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Role explosion",
+      "body": [
+        "New requirements arrive: *restricted* documents are readable only by the owning department, only from **managed devices**, only with MFA in the last 15 minutes; contractors see only documents tagged with their project; exports are blocked outside India.",
+        "Expressed as roles, that becomes `finance-restricted-reader-managed-device`, `contractor-project-atlas-viewer`… 900 roles and growing — nobody can review them, and the device and time conditions can't be roles at all."
+      ],
+      "show": [
+        "user",
+        "app",
+        "pdp",
+        "dir"
+      ],
+      "warn": [
+        "pdp"
+      ],
+      "nodeSub": {
+        "pdp": "900 roles"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "read restricted doc from laptop"
+        },
+        {
+          "from": "pdp",
+          "to": "app",
+          "kind": "miss",
+          "label": "no role can express it"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pdp",
+          "text": "role explosion",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "rules": "one PDP",
+        "roles": "900",
+        "audit": "unreviewable"
+      },
+      "quiz": {
+        "question": "What model fits rules like these?",
+        "options": [
+          {
+            "text": "Decide on attributes — of the user (department, employment type), the resource (classification, project) and the context (device, MFA age, location) — written as policies",
+            "correct": true,
+            "why": "Yes — attribute-based access control, with policies kept as code."
+          },
+          {
+            "text": "Create the roles and automate their assignment",
+            "why": "Still unreviewable, and context like device posture changes per request."
+          },
+          {
+            "text": "Hard-code the rules in the documents service",
+            "why": "Back to scattered if-statements."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "ABAC: policies over attributes",
+      "body": [
+        "**Attribute-based access control** evaluates rules over **subject** attributes (department, clearance, contractor, project), **resource** attributes (classification, owning department, tags) and **context** (device managed, MFA age, network, time).",
+        "Write the rules as **policy as code** — OPA/Rego, Cedar — versioned, reviewed and unit-tested like any code, and evaluated by the PDP. Attributes come from the directory and the resource itself; the policy stays small even as users and documents grow."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp",
+        "dir"
+      ],
+      "focus": [
+        "pdp"
+      ],
+      "nodeSub": {
+        "pdp": "OPA policy · 40 lines",
+        "dir": "department · contractor · project"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "input: user, resource, context"
+        },
+        {
+          "from": "pdp",
+          "to": "dir",
+          "kind": "request",
+          "label": "attributes"
+        },
+        {
+          "from": "pdp",
+          "to": "app",
+          "kind": "response",
+          "label": "deny: device not managed"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pdp",
+          "text": "6 roles + 1 policy",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "rules": "policy as code",
+        "roles": "6",
+        "audit": "read the policy"
+      },
+      "code": {
+        "title": "A Rego policy and how a service asks it",
+        "note": "Policies get unit tests (`opa test`) and go through code review, so a rule change is a reviewed, versioned diff.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "label": "Rego (OPA)",
+            "lines": [
+              "package docs.authz",
+              "",
+              "import rego.v1",
+              "",
+              "default allow := false",
+              "",
+              "# Normal documents: same department, or explicitly shared project",
+              "allow if {",
+              "    input.action == \"read\"",
+              "    input.resource.classification != \"restricted\"",
+              "    same_department_or_project",
+              "}",
+              "",
+              "# Restricted documents: stricter conditions on person, device and session",
+              "allow if {",
+              "    input.action == \"read\"",
+              "    input.resource.classification == \"restricted\"",
+              "    input.user.department == input.resource.department",
+              "    not input.user.contractor",
+              "    input.context.device_managed",
+              "    input.context.mfa_age_minutes <= 15",
+              "}",
+              "",
+              "same_department_or_project if input.user.department == input.resource.department",
+              "same_department_or_project if input.resource.project in input.user.projects"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "POST /v1/data/docs/authz/allow HTTP/1.1",
+              "Host: opa.internal:8181",
+              "Content-Type: application/json",
+              "",
+              "{",
+              "  \"input\": {",
+              "    \"action\": \"read\",",
+              "    \"user\": { \"id\": \"alice\", \"department\": \"finance\", \"contractor\": false, \"projects\": [\"atlas\"] },",
+              "    \"resource\": { \"id\": \"budget-2027\", \"classification\": \"restricted\", \"department\": \"finance\" },",
+              "    \"context\": { \"device_managed\": false, \"mfa_age_minutes\": 4 }",
+              "  }",
+              "}",
+              "",
+              "HTTP/1.1 200 OK",
+              "Content-Type: application/json",
+              "",
+              "{ \"result\": false }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Sharing follows relationships",
+      "body": [
+        "Customers want sharing like a file system: documents live in **folders** inside **workspaces**; a folder can be shared with a **group**; groups contain other groups; access flows down the folder tree. *“Alice can view the budget because she's in Finance Leads, which is inside Finance, which has viewer on the Q3 folder, which contains the document.”*",
+        "As attributes, every check needs the whole chain loaded; and *“list every document Alice can see”* means evaluating a policy against millions of documents."
+      ],
+      "show": [
+        "user",
+        "app",
+        "pdp",
+        "graph"
+      ],
+      "warn": [
+        "pdp"
+      ],
+      "nodeSub": {
+        "pdp": "chain: group → group → folder → doc"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "alice · view · document:budget-2027"
+        },
+        {
+          "from": "pdp",
+          "to": "graph",
+          "kind": "miss",
+          "label": "load the whole chain per check"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "pdp",
+          "text": "slow, can't list",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "rules": "policy as code",
+        "roles": "6",
+        "audit": "chains unclear"
+      },
+      "quiz": {
+        "question": "What model fits inherited, shared access?",
+        "options": [
+          {
+            "text": "Store relationships as data (user → group → folder → document) and define permissions as paths through that graph",
+            "correct": true,
+            "why": "Yes — relationship-based access control, as in Google's Zanzibar and OpenFGA/SpiceDB."
+          },
+          {
+            "text": "Copy the folder's permissions onto every document",
+            "why": "Breaks as soon as a folder's sharing changes."
+          },
+          {
+            "text": "Add a “sharedWith” attribute to each document",
+            "why": "Doesn't follow nested groups or folders."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "ReBAC: permissions from a relationship graph",
+      "body": [
+        "**Relationship-based access control** stores facts as **tuples** — *group:finance#member is viewer of folder:q3*, *document:budget-2027 has parent folder:q3* — and an **authorisation model** defines permissions as paths (*viewer of a document = direct viewer, or editor, or viewer of its parent folder*).",
+        "The engine answers **check** (*can Alice view this?*), **list objects** (*what can Alice view?*) and **expand** (*why?* — the audit answer). Sharing is one tuple write. Zanzibar-style systems also handle consistency, so a just-removed user can't read content shared after their removal."
+      ],
+      "show": [
+        "user",
+        "app",
+        "pdp",
+        "graph"
+      ],
+      "focus": [
+        "graph"
+      ],
+      "nodeSub": {
+        "graph": "tuples: 40M · check p99 8 ms"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request",
+          "label": "check alice · viewer · budget-2027"
+        },
+        {
+          "from": "pdp",
+          "to": "graph",
+          "kind": "request",
+          "label": "walk relationships"
+        },
+        {
+          "from": "pdp",
+          "to": "app",
+          "kind": "response",
+          "label": "allow via finance-leads → finance → q3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "graph",
+          "text": "auditor's answer: expand",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "rules": "model + tuples",
+        "roles": "6",
+        "audit": "expand(doc) = full list + path"
+      },
+      "code": {
+        "title": "An OpenFGA model, tuples and checks",
+        "note": "Combine models: ReBAC for sharing and hierarchy, with ABAC-style conditions (device, MFA) where context matters.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { OpenFgaClient } from \"@openfga/sdk\";",
+              "",
+              "const fga = new OpenFgaClient({ apiUrl: process.env.FGA_URL, storeId: process.env.FGA_STORE_ID });",
+              "",
+              "// Sharing = writing relationship tuples",
+              "await fga.write({",
+              "  writes: [",
+              "    { user: \"group:finance-leads#member\", relation: \"member\", object: \"group:finance\" },",
+              "    { user: \"group:finance#member\", relation: \"viewer\", object: \"folder:q3\" },",
+              "    { user: \"folder:q3\", relation: \"parent\", object: \"document:budget-2027\" },",
+              "  ],",
+              "});",
+              "",
+              "// Check: can Alice view the document? (resolved through groups and folders)",
+              "const { allowed } = await fga.check({ user: \"user:alice\", relation: \"viewer\", object: \"document:budget-2027\" });",
+              "",
+              "// List: which documents can Alice view? (for search results and sidebars)",
+              "const { objects } = await fga.listObjects({ user: \"user:alice\", relation: \"viewer\", type: \"document\" });"
+            ]
+          },
+          {
+            "lang": "hcl",
+            "label": "OpenFGA model",
+            "lines": [
+              "model",
+              "  schema 1.1",
+              "",
+              "type user",
+              "",
+              "type group",
+              "  relations",
+              "    define member: [user, group#member]          # groups can contain groups",
+              "",
+              "type folder",
+              "  relations",
+              "    define parent: [folder]",
+              "    define owner: [user]",
+              "    define editor: [user, group#member] or owner or editor from parent",
+              "    define viewer: [user, group#member] or editor or viewer from parent",
+              "",
+              "type document",
+              "  relations",
+              "    define parent: [folder]",
+              "    define owner: [user]",
+              "    define editor: [user, group#member] or owner or editor from parent",
+              "    define viewer: [user, group#member] or editor or viewer from parent"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Joiner, mover, leaver — and least privilege",
+      "body": [
+        "Access must follow people's lifecycle. **Joiner**: HR creates the person, the IdP provisions accounts and groups into apps via **SCIM**. **Mover**: changing team changes groups, which removes old access automatically. **Leaver**: deactivation in the IdP disables sessions and accounts everywhere, quickly.",
+        "Keep privilege low: no standing admin — **just-in-time**, time-bound elevation with approval; quarterly **access reviews**; a logged break-glass account. Machines are identities too: use **workload identity** (cloud IAM roles, SPIFFE) instead of long-lived keys."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp",
+        "graph",
+        "dir"
+      ],
+      "focus": [
+        "idp",
+        "dir"
+      ],
+      "nodeSub": {
+        "idp": "SCIM → apps",
+        "dir": "HR is the source"
+      },
+      "flows": [
+        {
+          "from": "idp",
+          "to": "dir",
+          "kind": "request",
+          "label": "sync people + groups"
+        },
+        {
+          "from": "pdp",
+          "to": "dir",
+          "kind": "request",
+          "label": "current groups"
+        },
+        {
+          "from": "user",
+          "to": "idp",
+          "kind": "handshake",
+          "label": "SSO"
+        }
+      ],
+      "metrics": {
+        "rules": "model + tuples",
+        "roles": "6",
+        "audit": "reviews + logs"
+      },
+      "code": {
+        "title": "Deprovisioning through SCIM",
+        "note": "The IdP sends this to every connected app when someone leaves — no per-app tickets, no forgotten accounts.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// The app's SCIM handler: deactivate, revoke sessions, remove relationships",
+              "app.patch(\"/scim/v2/Users/:id\", scimAuth, async (req, res) => {",
+              "  const deactivate = req.body.Operations?.some((op) => op.value?.active === false);",
+              "  if (deactivate) {",
+              "    await users.deactivate(req.params.id);",
+              "    await sessions.revokeAll(req.params.id);                       // kill refresh tokens now",
+              "    await fga.write({ deletes: await tuplesFor(`user:${req.params.id}`) });",
+              "    audit.info({ event: \"user.deprovisioned\", userId: req.params.id, by: \"scim\" });",
+              "  }",
+              "  res.type(\"application/scim+json\").json(await users.toScim(req.params.id));",
+              "});"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "PATCH /scim/v2/Users/2819c223-7f76-453a-919d-413861904646 HTTP/1.1",
+              "Host: docs.example.com",
+              "Authorization: Bearer <scim-provisioning-token>",
+              "Content-Type: application/scim+json",
+              "",
+              "{",
+              "  \"schemas\": [\"urn:ietf:params:scim:api:messages:2.0:PatchOp\"],",
+              "  \"Operations\": [",
+              "    { \"op\": \"replace\", \"value\": { \"active\": false } }",
+              "  ]",
+              "}",
+              "",
+              "HTTP/1.1 200 OK",
+              "Content-Type: application/scim+json",
+              "",
+              "{ \"id\": \"2819c223-7f76-453a-919d-413861904646\", \"userName\": \"alice@acme.example\", \"active\": false }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Authenticate** at the IdP (SSO, MFA, OIDC); **authorise** every request with a decision point (**PDP**) that services ask and enforce (**PEP**), deny by default and log decisions.  **RBAC** — scoped, group-assigned roles — for coarse access.",
+        "**ABAC** — policies as code over user, resource and context attributes — for conditional rules.  **ReBAC** — a relationship graph (Zanzibar, OpenFGA) — for sharing, hierarchy and *“who can access X?”*.  Combine them, and drive access from the identity lifecycle: SCIM, JIT elevation, access reviews, workload identities."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp",
+        "graph",
+        "dir"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "idp",
+          "kind": "handshake"
+        },
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request"
+        },
+        {
+          "from": "pdp",
+          "to": "graph",
+          "kind": "request"
+        },
+        {
+          "from": "pdp",
+          "to": "dir",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "rules": "PDP: roles + policies + graph",
+        "roles": "6",
+        "audit": "answerable"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you design authorisation for a collaboration product?”",
+      "body": [
+        "Separate concerns, choose models per rule type, and cover audit and lifecycle."
+      ],
+      "show": [
+        "user",
+        "idp",
+        "app",
+        "pdp",
+        "graph",
+        "dir"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "idp",
+          "kind": "handshake"
+        },
+        {
+          "from": "user",
+          "to": "app",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "pdp",
+          "kind": "request"
+        },
+        {
+          "from": "pdp",
+          "to": "graph",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "First I'd separate authentication from authorisation. The identity provider does SSO, MFA and OIDC tokens. Authorisation becomes one question — can this subject do this action on this resource in this context — answered by a central decision point and enforced in every service through a shared middleware or annotation, deny by default, with every decision logged.",
+        "Then I'd pick the model per kind of rule. Coarse access like workspace admin or editor fits RBAC with scoped, group-based role assignments. Conditional rules — restricted documents only from managed devices with recent MFA, contractors limited to their project — fit ABAC policies written as code in OPA or Cedar and unit-tested.",
+        "Sharing, nested groups and folder inheritance fit ReBAC: store relationships as tuples in a Zanzibar-style system like OpenFGA, define permissions as graph paths, and use check for requests, list-objects for search and expand to answer an auditor's ‘who can see this and why?’.",
+        "Finally I'd tie it to the identity lifecycle: SCIM provisioning and deprovisioning from the IdP, group-driven access for joiners, movers and leavers, just-in-time elevation instead of standing admin, periodic access reviews, and workload identities instead of long-lived service keys."
+      ]
+    }
+  ]
+}

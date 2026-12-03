@@ -1,0 +1,797 @@
+{
+  "id": "cdn-headers",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Caching & Performance",
+  "title": "CDN Cache Headers",
+  "subtitle": "Three bugs, one header: users re-download 2 MB on every visit, a deploy shows a blank page, and one customer sees another customer's account. All three are `Cache-Control`.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "caseId": "flipkart-sale",
+  "learn": [
+    {
+      "text": "Reading Cache-Control: max-age, s-maxage, no-cache, no-store",
+      "step": 2
+    },
+    {
+      "text": "Immutable hashed assets — cache for a year",
+      "step": 3
+    },
+    {
+      "text": "Revalidating HTML with ETags so deploys show up",
+      "step": 5
+    },
+    {
+      "text": "stale-while-revalidate and Vary for API responses",
+      "step": 6
+    },
+    {
+      "text": "Never letting a CDN cache private data",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "hit",
+      "label": "CDN hit"
+    },
+    {
+      "id": "bytes",
+      "label": "Bytes / visit"
+    },
+    {
+      "id": "origin",
+      "label": "Origin req/s"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "Browser",
+      "sub": "has its own cache",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "cdn",
+      "label": "CDN edge",
+      "sub": "shared cache",
+      "icon": "cloud",
+      "x": 390,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "origin",
+      "label": "Origin",
+      "sub": "app + static files",
+      "icon": "server",
+      "x": 680,
+      "y": 300,
+      "tone": "green"
+    },
+    {
+      "id": "deploy",
+      "label": "CI deploy",
+      "sub": "new build",
+      "icon": "flow",
+      "x": 680,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "other",
+      "label": "Another user",
+      "sub": "same CDN edge",
+      "icon": "user",
+      "x": 110,
+      "y": 460,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "browser",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "origin"
+    },
+    {
+      "from": "deploy",
+      "to": "origin",
+      "optional": true
+    },
+    {
+      "from": "deploy",
+      "to": "cdn",
+      "optional": true
+    },
+    {
+      "from": "other",
+      "to": "cdn"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "2 MB, every single visit",
+      "body": [
+        "The React app's `main.js` is 2 MB. Users on a phone open the site three times a day — and download all 2 MB each time.",
+        "The server sends `Cache-Control: no-cache` on everything because *“someone once saw an old version”*. The CDN's hit rate is 12%; the origin serves almost every byte."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin"
+      ],
+      "warn": [
+        "origin"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "GET main.js"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "miss",
+          "label": "MISS"
+        },
+        {
+          "from": "origin",
+          "to": "cdn",
+          "kind": "response",
+          "label": "2 MB"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response",
+          "label": "2 MB again"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "2.3 MB per visit",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "12%",
+        "bytes": "2.3 MB",
+        "origin": "4,100"
+      },
+      "quiz": {
+        "question": "How can a file be cached for a year and still update instantly on deploy?",
+        "options": [
+          {
+            "text": "Put a hash of its contents in the filename",
+            "correct": true,
+            "why": "Yes. New content → new name (`main.8f3a.js`). Old URL can be cached forever; it will never change."
+          },
+          {
+            "text": "Use a short max-age, like 60 seconds",
+            "why": "Still re-downloads every minute — and is still stale for up to a minute."
+          },
+          {
+            "text": "Ask users to hard-refresh",
+            "why": "Not a plan."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Reading `Cache-Control`",
+      "body": [
+        "**max-age=N** — how long *any* cache (browser and CDN) may reuse the response without asking.  **s-maxage=N** — overrides max-age for *shared* caches (CDNs) only.",
+        "**public** — CDNs may store it.  **private** — only the user's browser may store it.  **no-cache** — may store, but must **revalidate** with the origin before each use (cheap `304` if unchanged).  **no-store** — never write it anywhere.",
+        "**immutable** — never revalidate, even on reload.  **stale-while-revalidate=N** — serve the expired copy for N more seconds while refetching in the background."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "metrics": {
+        "hit": "12%",
+        "bytes": "2.3 MB",
+        "origin": "4,100"
+      },
+      "keyIdea": "`no-cache` does **not** mean “don't cache”. It means “check with me first”. The one that means “don't cache” is `no-store`."
+    },
+    {
+      "kind": "solution",
+      "title": "Hashed assets: cache forever",
+      "body": [
+        "The bundler names files by content hash: `main.8f3a91.js`, `app.c02d.css`. Serve them with `public, max-age=31536000, immutable`.",
+        "Browsers and CDNs keep them for a year without even asking. A new deploy produces new filenames, so there's nothing stale to worry about. Repeat visits download **0 bytes** of JS."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin"
+      ],
+      "focus": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "main.8f3a91.js (from disk cache)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "0 bytes · from cache",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "hit": "96%",
+        "bytes": "38 KB",
+        "origin": "190"
+      },
+      "code": {
+        "title": "Content-hashed filenames + long caching",
+        "note": "Only files whose name changes when their content changes may be `immutable`.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// webpack.config.js — put a content hash in every emitted filename",
+              "module.exports = {",
+              "  output: {",
+              "    filename: \"[name].[contenthash:8].js\",          // main.8f3a91c2.js",
+              "    chunkFilename: \"[name].[contenthash:8].js\",",
+              "    assetModuleFilename: \"assets/[name].[contenthash:8][ext]\",",
+              "  },",
+              "};",
+              "",
+              "// Express: hashed files → 1 year + immutable; index.html → always revalidate.",
+              "app.use(\"/static\", express.static(\"dist/static\", { maxAge: \"1y\", immutable: true }));",
+              "app.get(\"*\", (req, res) => {",
+              "  res.set(\"Cache-Control\", \"no-cache\");   // store, but check for a new deploy every time",
+              "  res.sendFile(path.resolve(\"dist/index.html\"));",
+              "});"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Spring Boot: versioned resources + long cache for /static/**",
+              "@Configuration",
+              "class StaticCaching implements WebMvcConfigurer {",
+              "    @Override",
+              "    public void addResourceHandlers(ResourceHandlerRegistry registry) {",
+              "        registry.addResourceHandler(\"/static/**\")",
+              "            .addResourceLocations(\"classpath:/static/\")",
+              "            .setCacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())",
+              "            .resourceChain(true)",
+              "            // rewrites links to /static/app-<md5>.js — content-hash versioning",
+              "            .addResolver(new VersionResourceResolver().addContentVersionStrategy(\"/**\"));",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "# Hashed static assets: cache for a year, never revalidate.",
+              "location ~* \\.(?:js|css|woff2|png|jpg|svg|webp)$ {",
+              "    add_header Cache-Control \"public, max-age=31536000, immutable\";",
+              "    try_files $uri =404;",
+              "}",
+              "",
+              "# The HTML entry point: always revalidate (cheap 304 when unchanged).",
+              "location = /index.html {",
+              "    add_header Cache-Control \"no-cache\";",
+              "}",
+              "",
+              "# SPA fallback",
+              "location / {",
+              "    try_files $uri /index.html;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Deploy day: a blank white page",
+      "body": [
+        "Someone “optimised” `index.html` to `max-age=3600` too. After today's deploy, users still get the **old** `index.html` from cache — which points to `main.11aa.js`, a file the deploy just **deleted**.",
+        "The browser requests it, gets a 404, and the app shows a blank screen (`ChunkLoadError`) for an hour."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "deploy"
+      ],
+      "warn": [
+        "browser"
+      ],
+      "flows": [
+        {
+          "from": "deploy",
+          "to": "origin",
+          "kind": "request",
+          "label": "new build"
+        },
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "old index.html"
+        },
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "main.11aa.js"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "miss",
+          "label": "404 — deleted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "browser",
+          "text": "ChunkLoadError",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "96%",
+        "bytes": "—",
+        "origin": "190"
+      },
+      "quiz": {
+        "question": "What's the right policy for index.html?",
+        "options": [
+          {
+            "text": "`no-cache` with an ETag — always check, usually get a tiny 304",
+            "correct": true,
+            "why": "Yes. HTML is small; checking costs one round trip and always picks up a new deploy."
+          },
+          {
+            "text": "`immutable`",
+            "why": "The URL `/index.html` never changes while its content does — the opposite of immutable."
+          },
+          {
+            "text": "`no-store`",
+            "why": "Works, but downloads the full HTML every time when a 304 would do."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Revalidate HTML, keep old assets a while",
+      "body": [
+        "Serve `index.html` with `Cache-Control: no-cache` and an **ETag** (a fingerprint of the content). The browser asks `If-None-Match: \"abc\"`; unchanged → **304 Not Modified** (no body). Changed → the new HTML with new asset URLs.",
+        "And **don't delete old hashed files immediately** — keep the previous one or two builds on the CDN/bucket so tabs that are already open can still lazy-load their chunks."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "deploy"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "If-None-Match: \"v41\""
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request"
+        },
+        {
+          "from": "origin",
+          "to": "cdn",
+          "kind": "response",
+          "label": "200 · new index"
+        },
+        {
+          "from": "cdn",
+          "to": "browser",
+          "kind": "response",
+          "label": "ETag \"v42\""
+        }
+      ],
+      "metrics": {
+        "hit": "95%",
+        "bytes": "4 KB",
+        "origin": "220"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Caching API responses",
+      "body": [
+        "Shared, non-personal API data — a product listing, a homepage feed — can be cached at the CDN: `public, s-maxage=300, stale-while-revalidate=60`. The edge serves it for 5 minutes, then for one more minute serves the stale copy *instantly* while fetching a fresh one. Nobody waits on the refresh.",
+        "**Vary** tells caches which request headers change the response. `Vary: Accept-Encoding` is fine. `Vary: Cookie` or `Vary: User-Agent` splits the cache into thousands of copies and the hit rate collapses — normalise instead (e.g. a `device=mobile` cache key)."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "other"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "/api/home HIT"
+        },
+        {
+          "from": "other",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "HIT (stale, refreshing)"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request",
+          "label": "background refresh"
+        }
+      ],
+      "metrics": {
+        "hit": "97%",
+        "bytes": "4 KB",
+        "origin": "60"
+      },
+      "code": {
+        "title": "Headers per response type",
+        "note": "Decide per route. A wrong `public` on a personal response is a data leak.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Shared data, same for everyone → CDN-cacheable",
+              "app.get(\"/api/home\", async (req, res) => {",
+              "  res.set(\"Cache-Control\", \"public, max-age=60, s-maxage=300, stale-while-revalidate=60\");",
+              "  res.json(await homeFeed());",
+              "});",
+              "",
+              "// Personal data → browser only, and only briefly",
+              "app.get(\"/api/me\", auth, async (req, res) => {",
+              "  res.set(\"Cache-Control\", \"private, max-age=0, no-cache\");",
+              "  res.json(await profile(req.user.id));",
+              "});",
+              "",
+              "// Sensitive (tokens, payment details) → never stored anywhere",
+              "app.post(\"/api/payments\", auth, async (req, res) => {",
+              "  res.set(\"Cache-Control\", \"no-store\");",
+              "  res.json(await pay(req.body));",
+              "});",
+              "",
+              "// Express sets a weak ETag automatically for res.json/res.send,",
+              "// so conditional GETs get 304s for free."
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "@GetMapping(\"/api/home\")",
+              "ResponseEntity<HomeFeed> home() {",
+              "    return ResponseEntity.ok()",
+              "        .cacheControl(CacheControl.maxAge(60, TimeUnit.SECONDS)",
+              "            .sMaxAge(300, TimeUnit.SECONDS)",
+              "            .staleWhileRevalidate(60, TimeUnit.SECONDS)",
+              "            .cachePublic())",
+              "        .eTag(feedVersion())                 // enables 304 Not Modified",
+              "        .body(feedService.home());",
+              "}",
+              "",
+              "@GetMapping(\"/api/me\")",
+              "ResponseEntity<Profile> me(Principal user) {",
+              "    return ResponseEntity.ok()",
+              "        .cacheControl(CacheControl.noCache().cachePrivate())",
+              "        .body(profiles.of(user.getName()));",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from fastapi import FastAPI, Response",
+              "",
+              "@app.get(\"/api/home\")",
+              "async def home(response: Response):",
+              "    response.headers[\"Cache-Control\"] = \"public, max-age=60, s-maxage=300, stale-while-revalidate=60\"",
+              "    return await home_feed()",
+              "",
+              "@app.get(\"/api/me\")",
+              "async def me(response: Response, user=Depends(current_user)):",
+              "    response.headers[\"Cache-Control\"] = \"private, no-cache\"",
+              "    return await profile(user.id)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "“Why am I seeing someone else's orders?”",
+      "body": [
+        "To speed up the dashboard, an engineer adds `Cache-Control: public, max-age=60` to `/api/me/orders`. The URL is the same for every user — identity is in the cookie.",
+        "The CDN stores the first user's response under that URL and serves it to **everyone** for the next minute. Names, addresses and order history leak."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "other"
+      ],
+      "warn": [
+        "other",
+        "cdn"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request",
+          "label": "/api/me/orders (Asha)"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request"
+        },
+        {
+          "from": "origin",
+          "to": "cdn",
+          "kind": "response",
+          "label": "Asha's orders · public"
+        },
+        {
+          "from": "other",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "/api/me/orders (Ravi)"
+        },
+        {
+          "from": "cdn",
+          "to": "other",
+          "kind": "miss",
+          "label": "HIT → Asha's data"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "other",
+          "text": "sees Asha's orders",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "hit": "—",
+        "bytes": "—",
+        "origin": "—"
+      },
+      "quiz": {
+        "question": "What's the safe rule?",
+        "options": [
+          {
+            "text": "Personal responses are `private` or `no-store`; CDNs may only cache what's identical for everyone",
+            "correct": true,
+            "why": "Yes. And configure the CDN to bypass caching when an auth cookie or header is present."
+          },
+          {
+            "text": "Use a shorter max-age",
+            "why": "Even 1 second leaks data to whoever comes next."
+          },
+          {
+            "text": "Add the username to the response",
+            "why": "The cached response would still be the wrong person's."
+          }
+        ]
+      },
+      "answer": [
+        "Defence in depth: `private, no-store` on every authenticated response by default (opt *in* to caching, never out), CDN rules that skip the cache when `Authorization` or the session cookie is present, and a test that fails the build if a route under `/api/me` returns `public`."
+      ]
+    },
+    {
+      "kind": "solution",
+      "title": "Purge on change",
+      "body": [
+        "Long TTLs and fresh data aren't enemies: cache shared responses for a long time and **purge** them when the data changes.",
+        "Purge by URL, or better, by **tag** (surrogate keys): tag every response that includes product 42 with `product-42`; when it changes, one API call purges all of them across every edge in seconds."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "deploy"
+      ],
+      "focus": [
+        "cdn"
+      ],
+      "nodeSub": {
+        "deploy": "price-change event"
+      },
+      "flows": [
+        {
+          "from": "deploy",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "PURGE tag product-42"
+        },
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "request"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request",
+          "label": "refill"
+        },
+        {
+          "from": "origin",
+          "to": "cdn",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "hit": "97%",
+        "bytes": "4 KB",
+        "origin": "60"
+      },
+      "code": {
+        "title": "Tag responses, purge by tag",
+        "note": "Header names vary by CDN: `Surrogate-Key` (Fastly), `Cache-Tag` (Cloudflare Enterprise, Akamai). CloudFront purges by path.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Tag every response with the entities it contains.",
+              "app.get(\"/api/products/:id\", async (req, res) => {",
+              "  const p = await getProduct(req.params.id);",
+              "  res.set(\"Cache-Control\", \"public, s-maxage=86400\");                  // a whole day",
+              "  res.set(\"Surrogate-Key\", `product-${p.id} category-${p.categoryId}`);",
+              "  res.json(p);",
+              "});",
+              "",
+              "// When a product changes, purge every cached response tagged with it.",
+              "async function onProductUpdated(id) {",
+              "  await fetch(`https://api.fastly.com/service/${SERVICE_ID}/purge/product-${id}`, {",
+              "    method: \"POST\",",
+              "    headers: { \"Fastly-Key\": process.env.FASTLY_TOKEN },",
+              "  });",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Cloudflare: purge specific URLs",
+              "curl -X POST \"https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache\" \\",
+              "  -H \"Authorization: Bearer $CF_TOKEN\" -H \"Content-Type: application/json\" \\",
+              "  --data '{\"files\":[\"https://shop.example/api/products/42\"]}'",
+              "",
+              "# AWS CloudFront: invalidate paths (wildcards allowed)",
+              "aws cloudfront create-invalidation --distribution-id E123ABC --paths \"/api/products/42\" \"/p/*\"",
+              "",
+              "# Inspect what the CDN did with a response",
+              "curl -sI https://shop.example/api/products/42 | grep -iE \"cache-control|age|x-cache|cf-cache-status|etag\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Hashed assets** → `public, max-age=31536000, immutable`.  **HTML** → `no-cache` + ETag (304s), keep old assets after deploys.  **Shared API data** → `public, s-maxage=…, stale-while-revalidate=…`, purge by tag on change.  **Personal** → `private` / `no-cache`.  **Sensitive** → `no-store`.",
+        "Keep `Vary` minimal. Bypass the CDN cache when auth headers or cookies are present."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "deploy",
+        "other"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "other",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request"
+        },
+        {
+          "from": "deploy",
+          "to": "cdn",
+          "kind": "miss",
+          "label": "purge"
+        }
+      ],
+      "metrics": {
+        "hit": "97%",
+        "bytes": "4 KB",
+        "origin": "60"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “What caching headers would you set for a React SPA and its API?”",
+      "body": [
+        "They want a policy per resource type, and the reasons."
+      ],
+      "show": [
+        "browser",
+        "cdn",
+        "origin",
+        "deploy"
+      ],
+      "flows": [
+        {
+          "from": "browser",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "origin",
+          "kind": "request"
+        },
+        {
+          "from": "deploy",
+          "to": "cdn",
+          "kind": "miss"
+        }
+      ],
+      "answer": [
+        "JS, CSS, fonts and images get content-hashed filenames and `public, max-age=31536000, immutable` — cached for a year, and a deploy simply produces new URLs.",
+        "`index.html` gets `no-cache` with an ETag, so every load revalidates cheaply and picks up the new build immediately. I keep the previous build's assets for a while so open tabs don't hit ChunkLoadErrors.",
+        "Shared API responses get `public, s-maxage` with `stale-while-revalidate` so the CDN absorbs traffic and nobody waits on refreshes, plus tag-based purging when data changes. Anything personalised is `private`, sensitive data is `no-store`, and the CDN bypasses its cache for authenticated requests — caching a personal response publicly is a data breach, not a performance bug."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,902 @@
+{
+  "id": "tls",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Foundations",
+  "title": "How HTTPS Works",
+  "subtitle": "You log in to your bank on café Wi-Fi. Someone on the same network is watching. Build up TLS 1.3 piece by piece until they see nothing useful.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What plain HTTP exposes on a shared network",
+      "step": 1
+    },
+    {
+      "text": "Why TLS uses both asymmetric and symmetric crypto",
+      "step": 3
+    },
+    {
+      "text": "The TLS 1.3 handshake in one round trip",
+      "step": 4
+    },
+    {
+      "text": "How certificates stop a man-in-the-middle",
+      "step": 6
+    },
+    {
+      "text": "Production TLS config: versions, HSTS, redirects",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "sees",
+      "label": "Attacker sees"
+    },
+    {
+      "id": "rtt",
+      "label": "Handshake"
+    },
+    {
+      "id": "cipher",
+      "label": "Cipher"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "laptop",
+      "label": "Your laptop",
+      "sub": "Chrome",
+      "icon": "laptop",
+      "x": 110,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "wifi",
+      "label": "Café Wi-Fi",
+      "sub": "shared network",
+      "icon": "split",
+      "x": 350,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "attacker",
+      "label": "Attacker",
+      "sub": "same Wi-Fi",
+      "icon": "user",
+      "x": 350,
+      "y": 110,
+      "tone": "red"
+    },
+    {
+      "id": "internet",
+      "label": "Internet",
+      "icon": "cloud",
+      "x": 590,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "ca",
+      "label": "Certificate Authority",
+      "sub": "Let's Encrypt / DigiCert",
+      "icon": "idcard",
+      "x": 610,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "bank",
+      "label": "bank.example",
+      "sub": "443",
+      "icon": "server",
+      "x": 850,
+      "y": 300,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "laptop",
+      "to": "wifi"
+    },
+    {
+      "from": "wifi",
+      "to": "attacker",
+      "optional": true
+    },
+    {
+      "from": "wifi",
+      "to": "internet"
+    },
+    {
+      "from": "internet",
+      "to": "bank"
+    },
+    {
+      "from": "ca",
+      "to": "bank",
+      "optional": true
+    },
+    {
+      "from": "ca",
+      "to": "laptop",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Logging in over plain HTTP",
+      "body": [
+        "You open `http://bank.example/login` on café Wi-Fi and submit the form.",
+        "Everyone on that network can capture packets (Wireshark is free). Plain HTTP is text, so the attacker reads it straight off the air:",
+        "`POST /login` … `username=prajwal&password=mySecret123` — and the session cookie that comes back."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "bank"
+      ],
+      "warn": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "request",
+          "label": "POST /login"
+        },
+        {
+          "from": "wifi",
+          "to": "attacker",
+          "kind": "miss",
+          "label": "password=mySecret123"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "attacker",
+          "text": "reads everything",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "sees": "everything",
+        "rtt": "—",
+        "cipher": "none"
+      },
+      "quiz": {
+        "question": "What does the attacker need to steal the password?",
+        "options": [
+          {
+            "text": "Your bank's database",
+            "why": "No — the password flew past them in plain text."
+          },
+          {
+            "text": "Just to be on the same network",
+            "correct": true,
+            "why": "Exactly. No hacking required — HTTP has no confidentiality at all."
+          },
+          {
+            "text": "Your laptop's admin password",
+            "why": "Not needed. They never touch your laptop."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What HTTPS has to give us",
+      "body": [
+        "HTTPS is just **HTTP inside a TLS tunnel** — same methods, same status codes, port 443 instead of 80. TLS must provide three things:",
+        "**Confidentiality** — only you and the bank can read the bytes.  **Integrity** — nobody can change `₹500` to `₹50,000` in flight without being detected.  **Authentication** — you're really talking to `bank.example`, not someone pretending.",
+        "Even the URL path and headers are encrypted. The attacker only learns *which site* you visit (from DNS and the SNI field)."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "bank"
+      ],
+      "focus": [
+        "laptop",
+        "bank"
+      ],
+      "metrics": {
+        "sees": "?",
+        "rtt": "—",
+        "cipher": "?"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The key problem",
+      "body": [
+        "**Symmetric** encryption (AES-256, ChaCha20) uses one shared key and is very fast — gigabytes per second. But how do two strangers agree on a key while the attacker listens to every word?",
+        "**Asymmetric** crypto (RSA, elliptic curves) solves that: with **Diffie-Hellman** each side sends a *public* value, mixes it with its own *private* value, and both arrive at the same secret. The attacker sees both public values and still can't compute it.",
+        "So TLS uses asymmetric math **once**, to agree on a key, then fast symmetric encryption for all the data."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "bank"
+      ],
+      "focus": [
+        "laptop",
+        "bank"
+      ],
+      "dim": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "handshake",
+          "label": "public A"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "handshake"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "handshake"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "handshake",
+          "label": "public B"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "handshake"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "sees": "public values only",
+        "rtt": "—",
+        "cipher": "ECDHE"
+      },
+      "code": {
+        "title": "Diffie-Hellman key agreement, by hand",
+        "note": "Both sides end up with the same secret, yet it never travels over the network. TLS does exactly this inside the handshake.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const crypto = require(\"crypto\");",
+              "",
+              "// Each side makes a key pair on the X25519 elliptic curve.",
+              "const client = crypto.generateKeyPairSync(\"x25519\");",
+              "const server = crypto.generateKeyPairSync(\"x25519\");",
+              "",
+              "// Only the PUBLIC keys cross the network (the attacker sees these).",
+              "// Each side combines its own PRIVATE key with the other's PUBLIC key:",
+              "const clientSecret = crypto.diffieHellman({ privateKey: client.privateKey, publicKey: server.publicKey });",
+              "const serverSecret = crypto.diffieHellman({ privateKey: server.privateKey, publicKey: client.publicKey });",
+              "",
+              "console.log(clientSecret.equals(serverSecret)); // true — same 32-byte secret",
+              "",
+              "// Turn the shared secret into an AES key (TLS uses HKDF the same way).",
+              "const key = crypto.hkdfSync(\"sha256\", clientSecret, Buffer.alloc(0), \"demo\", 32);",
+              "",
+              "// From here on: fast symmetric AES-256-GCM. GCM also adds an auth tag,",
+              "// so any tampering with the ciphertext is detected (integrity).",
+              "const iv = crypto.randomBytes(12);",
+              "const cipher = crypto.createCipheriv(\"aes-256-gcm\", Buffer.from(key), iv);",
+              "const encrypted = Buffer.concat([cipher.update(\"amount=500\"), cipher.final()]);",
+              "const tag = cipher.getAuthTag();"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "import javax.crypto.KeyAgreement;",
+              "import java.security.KeyPair;",
+              "import java.security.KeyPairGenerator;",
+              "import java.util.Arrays;",
+              "",
+              "// Each side generates an X25519 key pair.",
+              "KeyPairGenerator gen = KeyPairGenerator.getInstance(\"X25519\");",
+              "KeyPair client = gen.generateKeyPair();",
+              "KeyPair server = gen.generateKeyPair();",
+              "",
+              "// Client: my private key + server's public key",
+              "KeyAgreement ka1 = KeyAgreement.getInstance(\"X25519\");",
+              "ka1.init(client.getPrivate());",
+              "ka1.doPhase(server.getPublic(), true);",
+              "byte[] clientSecret = ka1.generateSecret();",
+              "",
+              "// Server: my private key + client's public key",
+              "KeyAgreement ka2 = KeyAgreement.getInstance(\"X25519\");",
+              "ka2.init(server.getPrivate());",
+              "ka2.doPhase(client.getPublic(), true);",
+              "byte[] serverSecret = ka2.generateSecret();",
+              "",
+              "System.out.println(Arrays.equals(clientSecret, serverSecret)); // true",
+              "// The secret never crossed the network — only the public keys did."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# pip install cryptography",
+              "from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey",
+              "",
+              "client_priv = X25519PrivateKey.generate()",
+              "server_priv = X25519PrivateKey.generate()",
+              "",
+              "# Only these public keys are sent over the network:",
+              "client_pub = client_priv.public_key()",
+              "server_pub = server_priv.public_key()",
+              "",
+              "# Each side mixes its own private key with the other side's public key.",
+              "client_secret = client_priv.exchange(server_pub)",
+              "server_secret = server_priv.exchange(client_pub)",
+              "",
+              "assert client_secret == server_secret   # same secret, never transmitted"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The TLS 1.3 handshake: one round trip",
+      "body": [
+        "**ClientHello** — supported versions and ciphers, the client's key share (its Diffie-Hellman public value), and **SNI**: which site it wants (one IP can host many certificates).",
+        "**ServerHello** — chosen cipher, the server's key share, its **certificate**, and a *Finished* MAC over everything so far. Both sides can now compute the same session key.",
+        "**Client Finished** — and HTTP starts flowing, encrypted with AES-GCM. TLS 1.2 needed two round trips; 1.3 needs one."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "bank"
+      ],
+      "focus": [
+        "bank"
+      ],
+      "dim": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "handshake",
+          "label": "ClientHello + key share"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "handshake"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "handshake"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "handshake",
+          "label": "ServerHello + cert"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "handshake"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "handshake"
+        },
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "request",
+          "label": "Finished + GET /"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "sees": "encrypted bytes",
+        "rtt": "1 RTT",
+        "cipher": "AES-256-GCM"
+      },
+      "keyIdea": "Asymmetric crypto to agree on a key, symmetric crypto to move the data. The session key is computed on both ends — it's never sent."
+    },
+    {
+      "kind": "problem",
+      "title": "The attacker answers instead",
+      "body": [
+        "The attacker runs a fake hotspot. When your laptop says *ClientHello*, **they** reply with their own key share — then open a second TLS connection to the real bank.",
+        "Both connections are encrypted… but the attacker sits in the middle, decrypting and re-encrypting everything. Encryption alone didn't help: you encrypted *to the wrong person*."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "bank"
+      ],
+      "warn": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "handshake",
+          "label": "ClientHello"
+        },
+        {
+          "from": "wifi",
+          "to": "attacker",
+          "kind": "miss",
+          "label": "fake ServerHello"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "attacker",
+          "text": "man-in-the-middle",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "sees": "everything (again)",
+        "rtt": "1 RTT",
+        "cipher": "AES — to the attacker"
+      },
+      "quiz": {
+        "question": "How can the browser tell the attacker's key from the bank's?",
+        "options": [
+          {
+            "text": "The attacker's encryption is weaker",
+            "why": "They can use exactly the same cipher suite."
+          },
+          {
+            "text": "The bank's key comes in a certificate signed by an authority the browser trusts",
+            "correct": true,
+            "why": "Yes. The attacker can't get a trusted CA to sign a certificate for bank.example."
+          },
+          {
+            "text": "Ping the bank first to check",
+            "why": "The attacker can answer the ping too."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Certificates: a signed ID card for keys",
+      "body": [
+        "A **certificate** binds a domain name to a public key, signed by a **Certificate Authority**. Your OS ships with ~150 trusted root CAs.",
+        "The browser checks: **1.** the chain leads to a trusted root  **2.** the domain matches  **3.** it isn't expired  **4.** it isn't revoked (OCSP).  It also checks that the server's handshake was signed with *that* certificate's private key.",
+        "The attacker can't produce a valid signed certificate for `bank.example`, so the browser shows a full-page warning and stops."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "ca",
+        "bank"
+      ],
+      "focus": [
+        "ca"
+      ],
+      "dim": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "ca",
+          "to": "bank",
+          "kind": "handshake",
+          "label": "signs cert"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "response",
+          "label": "cert chain"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "response"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "response"
+        },
+        {
+          "from": "ca",
+          "to": "laptop",
+          "kind": "hit",
+          "label": "trusted root ✓"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "laptop",
+          "text": "🔒 chain valid",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "sees": "encrypted bytes",
+        "rtt": "1 RTT",
+        "cipher": "AES-256-GCM"
+      },
+      "goodToKnow": "Certificate types: **DV** (proves you control the domain — free, minutes, Let's Encrypt), **OV/EV** (also verify the company), **wildcard** (`*.example.com`), **SAN** (several domains in one cert)."
+    },
+    {
+      "kind": "solution",
+      "title": "Configure it properly",
+      "body": [
+        "**Only TLS 1.2 and 1.3** — 1.0/1.1 are broken.  **Strong ciphers** with forward secrecy (ECDHE).  **Redirect** all port-80 traffic to HTTPS.",
+        "**HSTS** tells the browser *“never use plain HTTP for this site again”*, which closes the gap where the very first request is still HTTP and can be hijacked.",
+        "**OCSP stapling** — the server attaches proof that its cert isn't revoked, saving the browser a lookup."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "internet",
+        "bank",
+        "ca"
+      ],
+      "focus": [
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "request",
+          "label": "https://"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "response",
+          "label": "HSTS 1 year"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "response"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "sees": "domain name only",
+        "rtt": "1 RTT",
+        "cipher": "TLS 1.3"
+      },
+      "code": {
+        "title": "TLS in production",
+        "note": "Most teams terminate TLS at the load balancer or Nginx; the app then sets security headers.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const https = require(\"https\");",
+              "const fs = require(\"fs\");",
+              "const express = require(\"express\");",
+              "const helmet = require(\"helmet\");",
+              "",
+              "const app = express();",
+              "",
+              "// helmet() sets security headers, including HSTS:",
+              "// Strict-Transport-Security: max-age=31536000; includeSubDomains",
+              "app.use(helmet({ hsts: { maxAge: 31536000, includeSubDomains: true, preload: true } }));",
+              "",
+              "// Cookies: Secure = only sent over HTTPS; HttpOnly = JS can't read them.",
+              "app.post(\"/login\", (req, res) => {",
+              "  res.cookie(\"session\", \"abc123\", { secure: true, httpOnly: true, sameSite: \"lax\" });",
+              "  res.sendStatus(204);",
+              "});",
+              "",
+              "https",
+              "  .createServer(",
+              "    {",
+              "      key: fs.readFileSync(\"privkey.pem\"),",
+              "      cert: fs.readFileSync(\"fullchain.pem\"),",
+              "      minVersion: \"TLSv1.2\", // refuse TLS 1.0 / 1.1",
+              "    },",
+              "    app",
+              "  )",
+              "  .listen(443);"
+            ]
+          },
+          {
+            "lang": "java",
+            "label": "Java · Spring Boot (application.yml)",
+            "lines": [
+              "# application.yml — Spring Boot serving HTTPS directly",
+              "server:",
+              "  port: 443",
+              "  ssl:",
+              "    enabled: true",
+              "    key-store: classpath:keystore.p12     # cert + private key in PKCS#12",
+              "    key-store-password: ${KEYSTORE_PASSWORD}  # from env/secret manager, never in git",
+              "    key-store-type: PKCS12",
+              "    enabled-protocols: TLSv1.3,TLSv1.2     # no 1.0 / 1.1",
+              "",
+              "# HSTS is on by default in Spring Security for HTTPS requests:",
+              "#   http.headers(h -> h.httpStrictTransportSecurity(",
+              "#       hsts -> h.maxAgeInSeconds(31536000).includeSubDomains(true)));"
+            ]
+          },
+          {
+            "lang": "nginx",
+            "lines": [
+              "server {",
+              "    listen 443 ssl;",
+              "    http2 on;",
+              "    server_name bank.example;",
+              "",
+              "    # Certificate + key from Let's Encrypt (certbot renews every ~60 days)",
+              "    ssl_certificate     /etc/letsencrypt/live/bank.example/fullchain.pem;",
+              "    ssl_certificate_key /etc/letsencrypt/live/bank.example/privkey.pem;",
+              "",
+              "    # Only modern protocols. TLS 1.0 / 1.1 have known attacks.",
+              "    ssl_protocols TLSv1.2 TLSv1.3;",
+              "",
+              "    # HSTS: browser must use HTTPS for this host for 1 year, no exceptions.",
+              "    # \"preload\" lets you submit the domain to browsers' built-in HSTS list.",
+              "    add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains; preload\" always;",
+              "",
+              "    # OCSP stapling: send revocation proof with the handshake (faster).",
+              "    ssl_stapling on;",
+              "    ssl_stapling_verify on;",
+              "",
+              "    location / { proxy_pass http://app; }",
+              "}",
+              "",
+              "# Anything on plain HTTP → permanent redirect to HTTPS.",
+              "server {",
+              "    listen 80;",
+              "    server_name bank.example;",
+              "    return 301 https://$host$request_uri;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Coming back: 0-RTT resumption",
+      "body": [
+        "On the first visit the server gives the browser a **session ticket**. Next time, TLS 1.3 can send encrypted request data in the very first message — **0 round trips** of handshake.",
+        "The catch: an attacker can capture that first message and **replay** it. So 0-RTT is only safe for idempotent requests like `GET /home`. Never for `POST /transfer`."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "internet",
+        "bank"
+      ],
+      "focus": [
+        "laptop"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "request",
+          "label": "ticket + GET /home"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "response"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "response"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "sees": "encrypted bytes",
+        "rtt": "0 RTT",
+        "cipher": "AES-256-GCM"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**HTTP** = plain text, readable by anyone on the path. **HTTPS** = HTTP in TLS: confidentiality, integrity, authentication.",
+        "**TLS 1.3:** Diffie-Hellman key shares in ClientHello/ServerHello → both sides derive the same key → AES-GCM for data. 1 RTT, 0 RTT on resume (GET only).",
+        "**Certificates** prove *whose* key it is; without them encryption is useless against a man-in-the-middle. Ship TLS 1.2+, HSTS, HTTP→HTTPS redirects, Secure cookies."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "ca",
+        "bank"
+      ],
+      "dim": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "request"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "request"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "request"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "response"
+        },
+        {
+          "from": "internet",
+          "to": "wifi",
+          "kind": "response"
+        },
+        {
+          "from": "wifi",
+          "to": "laptop",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "sees": "domain name only",
+        "rtt": "1 RTT",
+        "cipher": "TLS 1.3"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Walk me through the TLS handshake”",
+      "body": [
+        "Interviewers want the order of messages, *why* both kinds of crypto are used, and how certificates prevent MITM."
+      ],
+      "show": [
+        "laptop",
+        "wifi",
+        "attacker",
+        "internet",
+        "ca",
+        "bank"
+      ],
+      "dim": [
+        "attacker"
+      ],
+      "flows": [
+        {
+          "from": "laptop",
+          "to": "wifi",
+          "kind": "handshake"
+        },
+        {
+          "from": "wifi",
+          "to": "internet",
+          "kind": "handshake"
+        },
+        {
+          "from": "internet",
+          "to": "bank",
+          "kind": "handshake"
+        },
+        {
+          "from": "bank",
+          "to": "internet",
+          "kind": "handshake"
+        },
+        {
+          "from": "ca",
+          "to": "laptop",
+          "kind": "hit"
+        }
+      ],
+      "answer": [
+        "In TLS 1.3 the client sends ClientHello with supported ciphers, an ephemeral Diffie-Hellman key share and SNI. The server replies with its key share, its certificate, a signature proving it owns the cert's private key, and a Finished MAC.",
+        "Both sides derive the same session key from the DH exchange via HKDF — it's never transmitted — and switch to symmetric AES-GCM or ChaCha20, because asymmetric crypto is far too slow for bulk data. Ephemeral keys give forward secrecy: stealing the server's private key later doesn't decrypt old traffic.",
+        "The client validates the cert chain to a trusted root, the hostname, expiry and revocation. That's what stops a man-in-the-middle — they can encrypt, but they can't present a trusted cert for our domain.",
+        "It's 1 RTT, or 0 RTT on resumption — which I'd only allow for idempotent requests because 0-RTT data can be replayed. In production: TLS 1.2+, HSTS with preload, redirects from port 80, OCSP stapling."
+      ]
+    }
+  ]
+}

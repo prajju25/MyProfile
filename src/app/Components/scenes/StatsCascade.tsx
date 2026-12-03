@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { easeOut, prefersReducedMotion, segment, useScrollScene } from "../../hooks/useScrollScene";
+import ProgressDots from "./ProgressDots";
 
 export type CascadeStat = { value: number; suffix: string; label: string };
 
@@ -70,11 +71,7 @@ const StatsCascade = ({ stats, images }: { stats: Array<CascadeStat>; images: Ar
             <span className="accent">{stat.suffix}</span>
           </div>
           <span className="stats-label">{stat.label}</span>
-          <div className="story-dots" aria-hidden="true">
-            {stats.map((s, i) => (
-              <span key={s.label} className={i === active ? "on" : i < active ? "done" : ""} />
-            ))}
-          </div>
+          <ProgressDots ids={stats.map((s) => s.label)} active={active} />
         </div>
       </div>
     </section>

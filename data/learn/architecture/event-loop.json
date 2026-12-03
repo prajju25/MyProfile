@@ -1,0 +1,865 @@
+{
+  "id": "event-loop",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Infrastructure & Ops",
+  "title": "Event Loop vs Thread-per-Request",
+  "subtitle": "A slow upstream turns 200 Tomcat threads into 200 threads waiting on the network, and a single CPU-heavy handler freezes a Node server for everyone. Learn how each server model spends its threads — and how to keep them free.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Thread-per-request and Little's Law",
+      "step": 2
+    },
+    {
+      "text": "Non-blocking I/O and the event loop",
+      "step": 3
+    },
+    {
+      "text": "Event-loop phases and microtasks",
+      "step": 4
+    },
+    {
+      "text": "Keeping the loop free: worker threads",
+      "step": 6
+    },
+    {
+      "text": "Virtual threads and reactive Java",
+      "step": 7
+    },
+    {
+      "text": "The real limit is downstream",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "conc",
+      "label": "In flight"
+    },
+    {
+      "id": "threads",
+      "label": "Threads"
+    },
+    {
+      "id": "p95",
+      "label": "p95 latency"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "users",
+      "label": "Clients",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "loop",
+      "label": "Event loop",
+      "sub": "Node · 1 thread",
+      "icon": "flow",
+      "x": 380,
+      "y": 140,
+      "tone": "green"
+    },
+    {
+      "id": "threads",
+      "label": "Thread pool",
+      "sub": "Tomcat · 200 threads",
+      "icon": "server",
+      "x": 380,
+      "y": 420,
+      "tone": "violet"
+    },
+    {
+      "id": "workers",
+      "label": "Worker pool",
+      "sub": "CPU-heavy jobs",
+      "icon": "grid",
+      "x": 640,
+      "y": 90,
+      "tone": "pink"
+    },
+    {
+      "id": "db",
+      "label": "Postgres",
+      "sub": "pool of 20 connections",
+      "icon": "database",
+      "x": 820,
+      "y": 280,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "users",
+      "to": "loop"
+    },
+    {
+      "from": "users",
+      "to": "threads"
+    },
+    {
+      "from": "loop",
+      "to": "db"
+    },
+    {
+      "from": "threads",
+      "to": "db"
+    },
+    {
+      "from": "loop",
+      "to": "workers"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "200 threads, all waiting",
+      "body": [
+        "A Spring Boot API on Tomcat normally answers in 50 ms. Then a payment provider it calls slows to **2 seconds**. Every request now holds its Tomcat thread for 2 s while doing nothing but waiting on a socket.",
+        "All 200 threads are soon busy waiting. New requests queue, then time out — even `/health` and endpoints that never touch the slow provider. CPU sits at 6%."
+      ],
+      "show": [
+        "users",
+        "threads",
+        "db"
+      ],
+      "warn": [
+        "threads"
+      ],
+      "nodeSub": {
+        "threads": "200 / 200 busy · CPU 6%"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "threads",
+          "kind": "request",
+          "label": "queueing"
+        },
+        {
+          "from": "threads",
+          "to": "db",
+          "kind": "miss",
+          "label": "2 s upstream wait"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "threads",
+          "text": "pool exhausted",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conc": "1,400",
+        "threads": "200 / 200",
+        "p95": "timeouts"
+      },
+      "quiz": {
+        "question": "The CPU is idle, so why can't the server take more requests?",
+        "options": [
+          {
+            "text": "Each request owns a thread for its whole lifetime, including the time it spends waiting on I/O — and the threads have run out",
+            "correct": true,
+            "why": "Yes — in thread-per-request, waiting costs a thread just as much as working does."
+          },
+          {
+            "text": "The CPU is too slow",
+            "why": "The CPU is 94% idle."
+          },
+          {
+            "text": "The network card is saturated",
+            "why": "The bytes are tiny; the time goes to waiting."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Thread-per-request and Little's Law",
+      "body": [
+        "**Little's Law**: requests in flight = arrival rate × time in system. With 200 threads, throughput ≤ 200 ÷ latency: 200 ÷ 0.05 s = **4,000 req/s**, but 200 ÷ 2 s = **100 req/s**. Slow dependencies shrink capacity without using any CPU.",
+        "Platform threads are OS threads: each reserves up to ~1 MB of stack and costs a kernel context switch, so you can't simply run 20,000 of them. The model's strength is simplicity — plain blocking code, readable stack traces, one request per thread."
+      ],
+      "show": [
+        "users",
+        "threads",
+        "db"
+      ],
+      "focus": [
+        "threads"
+      ],
+      "nodeSub": {
+        "threads": "1 request = 1 OS thread"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "threads",
+          "kind": "request"
+        },
+        {
+          "from": "threads",
+          "to": "db",
+          "kind": "request",
+          "label": "thread blocks here"
+        }
+      ],
+      "metrics": {
+        "conc": "200 max",
+        "threads": "200",
+        "p95": "50 ms → 2 s"
+      },
+      "code": {
+        "title": "Blocking code and pool sizing",
+        "note": "Threads ≈ cores × (1 + wait time ÷ compute time). An I/O-heavy service can use many more threads than cores; a CPU-bound one can't.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "@RestController",
+              "class CheckoutController {",
+              "    private final PaymentClient payments;     // blocking HTTP client",
+              "    private final OrderRepository orders;     // JDBC — also blocking",
+              "",
+              "    CheckoutController(PaymentClient payments, OrderRepository orders) {",
+              "        this.payments = payments;",
+              "        this.orders = orders;",
+              "    }",
+              "",
+              "    @PostMapping(\"/checkout\")",
+              "    Receipt checkout(@RequestBody Cart cart) {",
+              "        Order order = orders.save(Order.from(cart));    // thread parked ~5 ms on the DB socket",
+              "        Charge charge = payments.charge(order);         // thread parked ~2 s if the provider is slow",
+              "        return Receipt.of(order, charge);               // only now is the thread returned to the pool",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "server:",
+              "  tomcat:",
+              "    threads:",
+              "      max: 200          # max requests processed at once",
+              "      min-spare: 20",
+              "    accept-count: 100   # OS backlog once all threads are busy; beyond this, connections are refused",
+              "    connection-timeout: 5s",
+              "",
+              "# Always bound the time a thread can wait on a dependency",
+              "payments:",
+              "  connect-timeout: 500ms",
+              "  read-timeout: 1500ms"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Non-blocking I/O: one thread, many requests",
+      "body": [
+        "Node.js runs your JavaScript on **one thread** with an **event loop**. When a handler starts I/O — a DB query, an HTTP call — it registers a callback and **returns immediately**. The OS (epoll, kqueue, IOCP via libuv) watches thousands of sockets and wakes the loop when data arrives.",
+        "While one request waits 2 s for the payment provider, the same thread serves hundreds of others. Waiting costs a small object in memory, not a thread. Python's `asyncio`, Netty and Spring WebFlux work the same way."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "db"
+      ],
+      "focus": [
+        "loop"
+      ],
+      "nodeSub": {
+        "loop": "10,000 sockets · 1 thread"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "loop",
+          "kind": "request",
+          "label": "10,000 open"
+        },
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "request",
+          "label": "non-blocking"
+        },
+        {
+          "from": "db",
+          "to": "loop",
+          "kind": "response",
+          "label": "callback queued"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "loop",
+          "text": "waiting is cheap",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "1 (+4 libuv)",
+        "p95": "2.05 s (slow upstream only)"
+      },
+      "code": {
+        "title": "The same endpoint, non-blocking",
+        "note": "`await` doesn't block the thread — it suspends this function and lets the loop run other callbacks until the result arrives.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import express from \"express\";",
+              "import pg from \"pg\";",
+              "",
+              "const db = new pg.Pool({ max: 20 });          // shared pool; queries queue for a free connection",
+              "const app = express();",
+              "app.use(express.json());",
+              "",
+              "app.post(\"/checkout\", async (req, res, next) => {",
+              "  try {",
+              "    // Each await yields the thread back to the event loop while I/O is in flight",
+              "    const { rows } = await db.query(",
+              "      \"INSERT INTO orders (cart) VALUES ($1) RETURNING id\", [req.body]);",
+              "    const charge = await fetch(\"https://payments.example/charge\", {",
+              "      method: \"POST\",",
+              "      body: JSON.stringify({ orderId: rows[0].id }),",
+              "      signal: AbortSignal.timeout(1500),     // bound the wait, as with blocking code",
+              "    }).then((r) => r.json());",
+              "    res.json({ orderId: rows[0].id, charge });",
+              "  } catch (err) {",
+              "    next(err);",
+              "  }",
+              "});",
+              "",
+              "app.listen(8080);"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import json",
+              "from contextlib import asynccontextmanager",
+              "import asyncpg",
+              "import httpx",
+              "from fastapi import FastAPI",
+              "",
+              "@asynccontextmanager",
+              "async def lifespan(app: FastAPI):",
+              "    app.state.db = await asyncpg.create_pool(max_size=20)",
+              "    app.state.http = httpx.AsyncClient(timeout=1.5)",
+              "    yield",
+              "    await app.state.http.aclose()",
+              "    await app.state.db.close()",
+              "",
+              "app = FastAPI(lifespan=lifespan)",
+              "",
+              "@app.post(\"/checkout\")",
+              "async def checkout(cart: dict):",
+              "    # 'await' suspends this coroutine; the asyncio loop runs other requests meanwhile",
+              "    order_id = await app.state.db.fetchval(",
+              "        \"INSERT INTO orders (cart) VALUES ($1) RETURNING id\", json.dumps(cart))",
+              "    charge = (await app.state.http.post(",
+              "        \"https://payments.example/charge\", json={\"orderId\": order_id})).json()",
+              "    return {\"orderId\": order_id, \"charge\": charge}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Inside the loop: phases and microtasks",
+      "body": [
+        "Each loop turn walks fixed **phases**: *timers* (due `setTimeout`/`setInterval`), *pending callbacks*, *poll* (new I/O events — where most request work happens), *check* (`setImmediate`), *close callbacks*.",
+        "Between every callback Node drains two **microtask** queues: `process.nextTick` first, then resolved **promises**. A promise chain that keeps scheduling more promises can starve I/O just as surely as a busy loop. File system, DNS lookup, some crypto and zlib run on libuv's **4-thread pool** (`UV_THREADPOOL_SIZE`); network sockets don't need it."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "db"
+      ],
+      "focus": [
+        "loop"
+      ],
+      "nodeSub": {
+        "loop": "timers → poll → check → close"
+      },
+      "flows": [
+        {
+          "from": "db",
+          "to": "loop",
+          "kind": "response",
+          "label": "poll phase"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "1 (+4 libuv)",
+        "p95": "60 ms"
+      },
+      "code": {
+        "title": "Predict the output",
+        "note": "Run as CommonJS (`node order.cjs`). In an ES module the main code itself runs as a microtask, which can change the nextTick-vs-promise order.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// order.cjs",
+              "console.log(\"1 sync\");",
+              "",
+              "setTimeout(() => console.log(\"5 timer phase\"), 0);",
+              "setImmediate(() => console.log(\"6 check phase\"));   // vs. setTimeout(0): order not guaranteed from main code",
+              "",
+              "Promise.resolve().then(() => console.log(\"4 promise microtask\"));",
+              "process.nextTick(() => console.log(\"3 nextTick microtask\"));",
+              "",
+              "console.log(\"2 sync\");",
+              "",
+              "// Output: 1 sync, 2 sync, 3 nextTick, 4 promise, then 5 and 6 in either order",
+              "// Rule: all synchronous code → nextTick queue → promise queue → next loop phase"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "One report freezes everyone",
+      "body": [
+        "An admin calls `/report`, which builds a 1-million-row summary in plain JavaScript — **2 seconds** of CPU on the only thread.",
+        "For those 2 seconds the loop can't reach the poll phase: no other request is read, no response is sent, health checks fail and the load balancer marks the pod unhealthy. Ten admins clicking at once take the whole service down."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "db"
+      ],
+      "warn": [
+        "loop"
+      ],
+      "nodeSub": {
+        "loop": "busy in /report · lag 2,000 ms"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "loop",
+          "kind": "miss",
+          "label": "all requests stalled"
+        },
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "miss",
+          "label": "results waiting unread"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "loop",
+          "text": "event-loop lag 2 s",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000 stuck",
+        "threads": "1 (busy)",
+        "p95": "2.1 s"
+      },
+      "quiz": {
+        "question": "How do you keep CPU-heavy work from blocking the loop?",
+        "options": [
+          {
+            "text": "Run it off the loop — in a worker thread, a child process or a separate job service — and await the result",
+            "correct": true,
+            "why": "Yes — the loop should only coordinate; heavy computation goes somewhere that can run in parallel."
+          },
+          {
+            "text": "Make the function async",
+            "why": "An async function still runs its synchronous code on the loop thread."
+          },
+          {
+            "text": "Add more Node processes behind the load balancer",
+            "why": "Helps capacity, but each process still freezes whenever it runs a report."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Offload CPU work and watch event-loop lag",
+      "body": [
+        "Use a **worker-thread pool** (e.g. Piscina) for in-process CPU work: the loop posts a message and awaits the result while workers use the other cores. For long jobs, put them on a **queue** and have a separate worker service process them, returning a job ID.",
+        "Measure **event-loop delay** (`monitorEventLoopDelay`) and alert when p99 exceeds ~100 ms. Also run one Node process per core (cluster, PM2 or more pods) to use the whole machine."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "workers",
+        "db"
+      ],
+      "focus": [
+        "workers"
+      ],
+      "nodeSub": {
+        "loop": "lag p99 12 ms",
+        "workers": "4 workers · 4 cores"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "loop",
+          "kind": "request"
+        },
+        {
+          "from": "loop",
+          "to": "workers",
+          "kind": "request",
+          "label": "postMessage"
+        },
+        {
+          "from": "workers",
+          "to": "loop",
+          "kind": "response",
+          "label": "report ready"
+        },
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "loop",
+          "text": "stays responsive",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "1 + 4 workers",
+        "p95": "65 ms"
+      },
+      "code": {
+        "title": "A worker pool and a lag monitor",
+        "note": "Workers don't share the loop's heap: data is copied (or transferred) between threads, so pass inputs and results, not live objects.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// server.js",
+              "import express from \"express\";",
+              "import { Piscina } from \"piscina\";",
+              "import { monitorEventLoopDelay } from \"node:perf_hooks\";",
+              "",
+              "const pool = new Piscina({",
+              "  filename: new URL(\"./report-worker.js\", import.meta.url).href,",
+              "  maxThreads: 4,                           // ≈ spare CPU cores",
+              "});",
+              "",
+              "const app = express();",
+              "app.get(\"/report\", async (req, res, next) => {",
+              "  try {",
+              "    // Runs on a worker thread; the loop keeps serving other requests meanwhile",
+              "    res.json(await pool.run({ from: req.query.from, to: req.query.to }));",
+              "  } catch (err) {",
+              "    next(err);",
+              "  }",
+              "});",
+              "",
+              "// Alert if the loop is being blocked",
+              "const lag = monitorEventLoopDelay({ resolution: 20 });",
+              "lag.enable();",
+              "setInterval(() => {",
+              "  const p99ms = lag.percentile(99) / 1e6;  // histogram values are in nanoseconds",
+              "  if (p99ms > 100) console.warn({ p99ms }, \"event loop blocked\");",
+              "  lag.reset();",
+              "}, 10_000).unref();",
+              "",
+              "app.listen(8080);"
+            ]
+          },
+          {
+            "lang": "browser",
+            "lines": [
+              "// The same rule applies in the browser: the main thread also paints the page.",
+              "// report-worker.js runs off the main thread, so typing and scrolling stay smooth.",
+              "const worker = new Worker(new URL(\"./report-worker.js\", import.meta.url), { type: \"module\" });",
+              "",
+              "worker.onmessage = (event) => renderReport(event.data);   // result comes back as a message",
+              "worker.postMessage({ rows: csvRows });                     // input is copied to the worker"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Java's answer: virtual threads",
+      "body": [
+        "Java 21's **virtual threads** keep the simple blocking style but make threads cheap: millions of them, scheduled by the JVM onto a few carrier OS threads. When a virtual thread blocks on I/O, the JVM *unmounts* it and the carrier runs another one — the event-loop idea, hidden inside the runtime.",
+        "In Spring Boot 3.2+ it's one property. Watch for **pinning**: before JDK 24, blocking inside `synchronized` held the carrier thread. The reactive alternative, **WebFlux**, gets the same efficiency through `Mono`/`Flux` pipelines, at the cost of harder code and debugging."
+      ],
+      "show": [
+        "users",
+        "threads",
+        "db"
+      ],
+      "focus": [
+        "threads"
+      ],
+      "nodeSub": {
+        "threads": "virtual · 10,000 on 8 carriers"
+      },
+      "flows": [
+        {
+          "from": "users",
+          "to": "threads",
+          "kind": "request",
+          "label": "10,000 in flight"
+        },
+        {
+          "from": "threads",
+          "to": "db",
+          "kind": "request",
+          "label": "unmounts while waiting"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "threads",
+          "text": "blocking code, cheap waits",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "8 carriers",
+        "p95": "2.05 s (slow upstream only)"
+      },
+      "code": {
+        "title": "Turning on virtual threads",
+        "note": "The controller code from step 2 is unchanged — only the threads it runs on are different.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// Without Spring: one virtual thread per task — cheap enough not to pool",
+              "try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {",
+              "    List<Future<Charge>> charges = orders.stream()",
+              "        .map(order -> executor.submit(() -> payments.charge(order)))   // blocking call is fine here",
+              "        .toList();",
+              "    for (Future<Charge> charge : charges) {",
+              "        record(charge.get());",
+              "    }",
+              "}   // close() waits for all tasks to finish",
+              "",
+              "// Pinning (JDK 21–23): blocking inside synchronized holds the carrier thread.",
+              "// Prefer ReentrantLock in hot paths, or run on JDK 24+, where this was fixed.",
+              "private final ReentrantLock lock = new ReentrantLock();"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "spring:",
+              "  threads:",
+              "    virtual:",
+              "      enabled: true    # Spring Boot 3.2+: Tomcat and @Async run each task on a virtual thread"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The real limit is downstream",
+      "body": [
+        "Event loops and virtual threads remove the **thread** limit — not the database's. 10,000 concurrent requests still share **20 DB connections**; the rest wait in the pool's queue. Without bounds, a slow DB now builds a huge in-memory backlog instead of a thread shortage.",
+        "So keep explicit limits: pool sizes, acquire timeouts, a **concurrency limit** or **bulkhead** per dependency, and shed load (503 + Retry-After) when queues get long. Pick the model by workload: lots of I/O waiting → event loop or virtual threads; heavy CPU → threads or processes matched to cores."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "threads",
+        "db"
+      ],
+      "focus": [
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "20 / 20 connections · 400 queued"
+      },
+      "flows": [
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "miss",
+          "label": "waiting for a connection"
+        },
+        {
+          "from": "threads",
+          "to": "db",
+          "kind": "miss",
+          "label": "waiting for a connection"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "the shared bottleneck",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "cheap",
+        "p95": "bounded by DB"
+      },
+      "code": {
+        "title": "Bound every queue",
+        "note": "Fail fast when the pool is exhausted: a quick 503 is better than a request that waits 30 s and then times out anyway.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import pg from \"pg\";",
+              "import pLimit from \"p-limit\";",
+              "",
+              "const db = new pg.Pool({",
+              "  max: 20,",
+              "  connectionTimeoutMillis: 250,   // reject instead of queueing forever",
+              "});",
+              "",
+              "// Bulkhead: at most 50 concurrent calls to the payment provider, whatever the traffic",
+              "const paymentsLimit = pLimit(50);",
+              "export const charge = (order) => paymentsLimit(() => callProvider(order));",
+              "",
+              "// Shed load before the backlog grows without limit",
+              "export function shedLoad(req, res, next) {",
+              "  if (paymentsLimit.pendingCount > 500) {",
+              "    res.set(\"Retry-After\", \"2\").status(503).end();",
+              "    return;",
+              "  }",
+              "  next();",
+              "}"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "spring:",
+              "  datasource:",
+              "    hikari:",
+              "      maximum-pool-size: 20      # match what the database can actually serve",
+              "      connection-timeout: 250ms  # wait at most 250 ms for a connection, then fail fast"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Thread-per-request**: simple blocking code, but each waiting request holds an OS thread; by Little's Law, slow dependencies shrink capacity.  **Event loop**: one thread plus non-blocking I/O; waiting is cheap, but any CPU-heavy or synchronous work blocks *every* request.",
+        "Offload CPU work to **worker threads** or job queues and monitor **event-loop lag**.  **Virtual threads** give Java cheap blocking; **WebFlux** gives it reactive pipelines.  Either way, bound the **downstream**: pool sizes, timeouts, bulkheads, load shedding."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "threads",
+        "workers",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "loop",
+          "kind": "request"
+        },
+        {
+          "from": "users",
+          "to": "threads",
+          "kind": "request"
+        },
+        {
+          "from": "loop",
+          "to": "workers",
+          "kind": "request"
+        },
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "threads",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "conc": "10,000",
+        "threads": "few",
+        "p95": "65 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Node.js is single-threaded — how can it handle 10,000 connections?”",
+      "body": [
+        "Explain non-blocking I/O, then show you know where the model breaks."
+      ],
+      "show": [
+        "users",
+        "loop",
+        "threads",
+        "workers",
+        "db"
+      ],
+      "flows": [
+        {
+          "from": "users",
+          "to": "loop",
+          "kind": "request"
+        },
+        {
+          "from": "loop",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "loop",
+          "to": "workers",
+          "kind": "request"
+        },
+        {
+          "from": "users",
+          "to": "threads",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Your JavaScript runs on one thread, but I/O doesn't. When a handler queries a database or calls an API, Node hands the socket to the OS through libuv — epoll, kqueue or IOCP — and returns to the event loop immediately. When data arrives, the callback or promise continuation is queued and run. So 10,000 connections that are mostly waiting cost memory, not threads.",
+        "Compare thread-per-request, like classic Tomcat: each in-flight request holds an OS thread, so by Little's Law a dependency that slows from 50 ms to 2 s cuts a 200-thread server from 4,000 to 100 requests per second while the CPU sits idle.",
+        "The trade-off is that anything synchronous and CPU-heavy — big JSON parsing, crypto, report generation — blocks every request on that process. I'd move that to worker threads or a job queue, run one process per core, and alert on event-loop delay.",
+        "And neither model removes downstream limits: the database still has a fixed connection pool, so I'd keep timeouts, bulkheads and load shedding. On the JVM today, virtual threads give the same I/O efficiency while keeping plain blocking code."
+      ]
+    }
+  ]
+}

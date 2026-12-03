@@ -7,6 +7,7 @@ const shortLabel: Record<string, string> = {
   "/": "HOME",
   "/profile": "CAREER",
   "/apps": "APPS",
+  "/learn": "LEARN",
   "/photography": "PHOTOS",
 };
 
