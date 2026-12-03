@@ -368,7 +368,10 @@
         {
           "id": "cicd",
           "title": "CI/CD",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Continuous integration, immutable artifacts, progressive delivery, fast rollback, feature flags and pipeline security.",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "kubernetes",

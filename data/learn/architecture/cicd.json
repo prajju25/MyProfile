@@ -1,0 +1,732 @@
+{
+  "id": "cicd",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Infrastructure & Ops",
+  "title": "CI/CD",
+  "subtitle": "Friday, 6 pm: SSH into the server, git pull, npm install, restart — and the site is down for two hours. Replace hand-made deploys with a pipeline that makes shipping boring, small and reversible.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "CI on every change",
+      "step": 3
+    },
+    {
+      "text": "Build once: immutable, versioned artifacts",
+      "step": 4
+    },
+    {
+      "text": "Canary releases with automatic rollback",
+      "step": 6
+    },
+    {
+      "text": "Feature flags: deploy is not release",
+      "step": 7
+    },
+    {
+      "text": "Secrets, supply chain and DORA metrics",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "lead",
+      "label": "Commit → prod"
+    },
+    {
+      "id": "failure",
+      "label": "Change failure rate"
+    },
+    {
+      "id": "restore",
+      "label": "Time to restore"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "dev",
+      "label": "Developer",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "git",
+      "label": "Git repo",
+      "sub": "pull request",
+      "icon": "book",
+      "x": 320,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "ci",
+      "label": "CI pipeline",
+      "sub": "lint · test · build · scan",
+      "icon": "flow",
+      "x": 560,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "registry",
+      "label": "Image registry",
+      "sub": "api:sha-4f9c2e1",
+      "icon": "grid",
+      "x": 840,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "staging",
+      "label": "Staging",
+      "icon": "cloud",
+      "x": 560,
+      "y": 440,
+      "tone": "violet"
+    },
+    {
+      "id": "prod",
+      "label": "Production",
+      "sub": "Kubernetes",
+      "icon": "cloud",
+      "x": 840,
+      "y": 440,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "dev",
+      "to": "git"
+    },
+    {
+      "from": "git",
+      "to": "ci"
+    },
+    {
+      "from": "ci",
+      "to": "registry"
+    },
+    {
+      "from": "registry",
+      "to": "staging"
+    },
+    {
+      "from": "registry",
+      "to": "prod"
+    },
+    {
+      "from": "staging",
+      "to": "prod",
+      "optional": true
+    },
+    {
+      "from": "dev",
+      "to": "prod",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Deploying by hand",
+      "body": [
+        "Deploys mean SSH-ing into each server, `git pull`, `npm install`, restart. Production installs a slightly different dependency version than the developer's laptop; one server got the new code and two didn't; the app crashes.",
+        "Rolling back means remembering what was there before. Two hours of downtime — so the team deploys **once a month**, in huge batches that are even riskier."
+      ],
+      "show": [
+        "dev",
+        "prod"
+      ],
+      "warn": [
+        "prod"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "prod",
+          "kind": "miss",
+          "label": "ssh · git pull · npm install"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "prod",
+          "text": "down 2 h",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lead": "~1 month",
+        "failure": "40%",
+        "restore": "2 h"
+      },
+      "quiz": {
+        "question": "What's the most important change?",
+        "options": [
+          {
+            "text": "An automated pipeline that tests every change and deploys one immutable, versioned build everywhere",
+            "correct": true,
+            "why": "Yes — repeatable, identical deploys make small, frequent releases safe and rollback trivial."
+          },
+          {
+            "text": "Deploy less often, more carefully",
+            "why": "Bigger batches mean more risk per deploy and harder debugging."
+          },
+          {
+            "text": "A deployment checklist",
+            "why": "Better than nothing, but humans still differ from run to run."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "CI, continuous delivery, continuous deployment",
+      "body": [
+        "**Continuous integration** — every change is merged often (daily, into `main`) and automatically built and tested.  **Continuous delivery** — every green build is *deployable*, with a one-click release.  **Continuous deployment** — every green build goes to production automatically.",
+        "The goal is **small batches**: when each deploy contains one change, it's easy to test, easy to understand when it breaks, and easy to roll back."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "focus": [
+        "ci"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "git",
+          "kind": "request",
+          "label": "PR"
+        },
+        {
+          "from": "git",
+          "to": "ci",
+          "kind": "request"
+        },
+        {
+          "from": "ci",
+          "to": "registry",
+          "kind": "request"
+        },
+        {
+          "from": "registry",
+          "to": "staging",
+          "kind": "request"
+        },
+        {
+          "from": "staging",
+          "to": "prod",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "lead": "—",
+        "failure": "—",
+        "restore": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "CI on every pull request",
+      "body": [
+        "Each PR runs **lint, type checks, unit tests and a build** in a clean environment, and merging is blocked until they pass. Keep it under ~10 minutes with dependency caching and parallel jobs — a slow pipeline gets bypassed.",
+        "Add the checks that are cheap to automate: dependency vulnerability scan, secret scanning, test coverage on changed code."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci"
+      ],
+      "focus": [
+        "ci"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "git",
+          "kind": "request",
+          "label": "open PR"
+        },
+        {
+          "from": "git",
+          "to": "ci",
+          "kind": "request",
+          "label": "run checks"
+        },
+        {
+          "from": "ci",
+          "to": "git",
+          "kind": "response",
+          "label": "✓ all green (7 min)"
+        }
+      ],
+      "metrics": {
+        "lead": "days",
+        "failure": "25%",
+        "restore": "1 h"
+      },
+      "code": {
+        "title": "A pull-request pipeline",
+        "note": "`npm ci` installs exactly what's in the lockfile — never “whatever's latest”.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# .github/workflows/ci.yml",
+              "name: ci",
+              "on:",
+              "  pull_request:",
+              "  push:",
+              "    branches: [main]",
+              "",
+              "jobs:",
+              "  test:",
+              "    runs-on: ubuntu-latest",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - uses: actions/setup-node@v4",
+              "        with: { node-version: 22, cache: npm }     # cache ~/.npm between runs",
+              "      - run: npm ci                                # reproducible install from the lockfile",
+              "      - run: npm run lint",
+              "      - run: npm run typecheck",
+              "      - run: npm test -- --coverage",
+              "      - run: npm audit --audit-level=high          # fail on known high-severity vulns",
+              "      - run: npm run build"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Build once, deploy the same thing everywhere",
+      "body": [
+        "On merge, CI builds **one Docker image**, tags it with the **git commit SHA**, and pushes it to a registry. Staging and production run that **exact** image — no rebuilding per environment, no “works on staging”.",
+        "Environment differences live in **configuration** (env vars, secrets), never in the artifact. Rolling back is redeploying the previous SHA — seconds, not hours."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "focus": [
+        "registry"
+      ],
+      "flows": [
+        {
+          "from": "ci",
+          "to": "registry",
+          "kind": "request",
+          "label": "push api:sha-4f9c2e1"
+        },
+        {
+          "from": "registry",
+          "to": "staging",
+          "kind": "request",
+          "label": "same image"
+        },
+        {
+          "from": "registry",
+          "to": "prod",
+          "kind": "request",
+          "label": "same image"
+        }
+      ],
+      "metrics": {
+        "lead": "hours",
+        "failure": "15%",
+        "restore": "5 min"
+      },
+      "code": {
+        "title": "A small, reproducible production image",
+        "note": "Multi-stage builds keep compilers, dev dependencies and source out of the final image.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# On merge to main: build, tag by commit, push",
+              "  image:",
+              "    needs: test",
+              "    if: github.ref == 'refs/heads/main'",
+              "    runs-on: ubuntu-latest",
+              "    permissions: { contents: read, packages: write }",
+              "    steps:",
+              "      - uses: actions/checkout@v4",
+              "      - uses: docker/setup-buildx-action@v3",
+              "      - uses: docker/login-action@v3",
+              "        with: { registry: ghcr.io, username: ${{ github.actor }}, password: ${{ secrets.GITHUB_TOKEN }} }",
+              "      - uses: docker/build-push-action@v6",
+              "        with:",
+              "          push: true",
+              "          tags: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}   # immutable, traceable tag",
+              "          cache-from: type=gha",
+              "          cache-to: type=gha,mode=max"
+            ]
+          },
+          {
+            "lang": "docker",
+            "lines": [
+              "# 1. Install dependencies (cached unless the lockfile changes)",
+              "FROM node:22-alpine AS deps",
+              "WORKDIR /app",
+              "COPY package.json package-lock.json ./",
+              "RUN npm ci",
+              "",
+              "# 2. Build",
+              "FROM deps AS build",
+              "COPY . .",
+              "RUN npm run build && npm prune --omit=dev     # drop dev dependencies after building",
+              "",
+              "# 3. Runtime: only what's needed to run",
+              "FROM node:22-alpine",
+              "WORKDIR /app",
+              "ENV NODE_ENV=production",
+              "COPY --from=build /app/node_modules ./node_modules",
+              "COPY --from=build /app/dist ./dist",
+              "USER node                                     # never run as root",
+              "EXPOSE 8080",
+              "CMD [\"node\", \"dist/server.js\"]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A bug that only shows up in production",
+      "body": [
+        "A change passes every test and staging, then meets real traffic: a rare customer setting triggers a crash in checkout.",
+        "The deploy replaced all 30 pods within two minutes, so **100% of users** hit it before anyone noticed."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "warn": [
+        "prod"
+      ],
+      "flows": [
+        {
+          "from": "registry",
+          "to": "prod",
+          "kind": "miss",
+          "label": "all 30 pods at once"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "prod",
+          "text": "100% of users affected",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lead": "hours",
+        "failure": "15%",
+        "restore": "20 min"
+      },
+      "quiz": {
+        "question": "How do you limit the damage of a bad release you couldn't catch in testing?",
+        "options": [
+          {
+            "text": "Release to a small slice first, compare its error rate and latency with the rest, and roll back automatically if worse",
+            "correct": true,
+            "why": "Yes — a canary release with automated analysis."
+          },
+          {
+            "text": "More staging tests",
+            "why": "Useful, but some bugs only appear with real users and data."
+          },
+          {
+            "text": "Deploy only at night",
+            "why": "Fewer users hit it — and fewer engineers are awake to fix it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Canary releases with automatic rollback",
+      "body": [
+        "Send **5%** of traffic to the new version; after 10 minutes, compare its **error rate and p99 latency** with the stable version. Healthy → 25% → 50% → 100%. Worse → **automatic rollback**, having touched only 5% of requests for a few minutes.",
+        "Alternatives: **rolling** updates (replace pods a few at a time — simplest) and **blue-green** (start a full new copy, switch traffic at once, switch back instantly)."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "focus": [
+        "prod"
+      ],
+      "nodeSub": {
+        "prod": "canary 5% → 100%"
+      },
+      "flows": [
+        {
+          "from": "registry",
+          "to": "prod",
+          "kind": "request",
+          "label": "new version to 5%"
+        },
+        {
+          "from": "prod",
+          "to": "registry",
+          "kind": "miss",
+          "label": "error rate ↑ → auto rollback"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "prod",
+          "text": "5% for 4 min",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lead": "< 1 h",
+        "failure": "5%",
+        "restore": "4 min"
+      },
+      "code": {
+        "title": "Progressive delivery with Argo Rollouts",
+        "note": "The analysis template queries Prometheus; failing it aborts and rolls back the rollout.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "apiVersion: argoproj.io/v1alpha1",
+              "kind: Rollout",
+              "metadata:",
+              "  name: api",
+              "spec:",
+              "  replicas: 30",
+              "  strategy:",
+              "    canary:",
+              "      steps:",
+              "        - setWeight: 5",
+              "        - analysis: { templates: [{ templateName: error-rate }] }   # gate",
+              "        - setWeight: 25",
+              "        - pause: { duration: 10m }",
+              "        - setWeight: 50",
+              "        - pause: { duration: 10m }      # then 100%",
+              "  template:",
+              "    spec:",
+              "      containers:",
+              "        - name: api",
+              "          image: ghcr.io/shop/api:sha-4f9c2e1",
+              "---",
+              "apiVersion: argoproj.io/v1alpha1",
+              "kind: AnalysisTemplate",
+              "metadata:",
+              "  name: error-rate",
+              "spec:",
+              "  metrics:",
+              "    - name: error-rate",
+              "      interval: 1m",
+              "      count: 10",
+              "      failureLimit: 1",
+              "      successCondition: result[0] < 0.01        # < 1% 5xx on the canary",
+              "      provider:",
+              "        prometheus:",
+              "          address: http://prometheus:9090",
+              "          query: |",
+              "            sum(rate(http_requests_total{app=\"api\",track=\"canary\",code=~\"5..\"}[2m]))",
+              "            / sum(rate(http_requests_total{app=\"api\",track=\"canary\"}[2m]))"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Feature flags: deploy is not release",
+      "body": [
+        "Ship code **dark**, behind a flag that's off. **Deploying** (code in production) and **releasing** (users see it) become separate decisions: turn it on for employees, then 1% of users, then everyone — and off again in seconds without a deploy.",
+        "Flags enable **trunk-based development**: unfinished work merges daily behind a flag instead of living in a long branch. Clean them up once launched — old flags are hidden complexity."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "focus": [
+        "prod"
+      ],
+      "nodeSub": {
+        "prod": "flag: new-checkout = 10%"
+      },
+      "metrics": {
+        "lead": "< 1 h",
+        "failure": "5%",
+        "restore": "seconds (flag off)"
+      },
+      "code": {
+        "title": "A percentage rollout flag",
+        "note": "Hash the user id so each user consistently sees the same variant.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "",
+              "// Stable bucket 0–99 per (flag, user): the same user always gets the same answer",
+              "const bucket = (flag, userId) =>",
+              "  createHash(\"sha1\").update(`${flag}:${userId}`).digest().readUInt16BE(0) % 100;",
+              "",
+              "export async function isEnabled(flag, user) {",
+              "  const cfg = await flags.get(flag);          // e.g. { enabled: true, percent: 10, allow: [\"staff\"] }",
+              "  if (!cfg?.enabled) return false;",
+              "  if (cfg.allow?.includes(user.group)) return true;",
+              "  return bucket(flag, user.id) < cfg.percent;",
+              "}",
+              "",
+              "// In a handler",
+              "if (await isEnabled(\"new-checkout\", req.user)) return newCheckout(req, res);",
+              "return legacyCheckout(req, res);"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Secrets, supply chain and measuring delivery",
+      "body": [
+        "**Secrets**: the pipeline gets short-lived cloud credentials via **OIDC** instead of long-lived keys stored in CI. **Supply chain**: pin dependency versions, scan images, sign them, and produce an SBOM so you know what's running.",
+        "**Database migrations** run as a pipeline step *before* the new code, and must be backward compatible (see Zero-Downtime Migrations).",
+        "Measure with the **DORA metrics**: deployment frequency, lead time for changes, change failure rate and time to restore. Elite teams deploy many times a day with low failure rates — speed and stability rise together."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "focus": [
+        "ci"
+      ],
+      "metrics": {
+        "lead": "< 1 h",
+        "failure": "< 5%",
+        "restore": "< 10 min"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**CI**: every change is built and tested automatically; merges are blocked on failure; keep it fast.  **Build once**: one immutable image per commit, promoted unchanged from staging to production; config lives outside.",
+        "**Progressive delivery**: canary with automated analysis and rollback (or rolling / blue-green).  **Feature flags** separate deploy from release.  Secure the pipeline with OIDC, pinned and scanned dependencies; track DORA metrics."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "git",
+          "kind": "request"
+        },
+        {
+          "from": "git",
+          "to": "ci",
+          "kind": "request"
+        },
+        {
+          "from": "ci",
+          "to": "registry",
+          "kind": "request"
+        },
+        {
+          "from": "registry",
+          "to": "staging",
+          "kind": "request"
+        },
+        {
+          "from": "registry",
+          "to": "prod",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "lead": "< 1 h",
+        "failure": "< 5%",
+        "restore": "< 10 min"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Describe your ideal deployment pipeline”",
+      "body": [
+        "Go from commit to production, and say how you make releases safe and reversible."
+      ],
+      "show": [
+        "dev",
+        "git",
+        "ci",
+        "registry",
+        "staging",
+        "prod"
+      ],
+      "flows": [
+        {
+          "from": "dev",
+          "to": "git",
+          "kind": "request"
+        },
+        {
+          "from": "git",
+          "to": "ci",
+          "kind": "request"
+        },
+        {
+          "from": "ci",
+          "to": "registry",
+          "kind": "request"
+        },
+        {
+          "from": "registry",
+          "to": "prod",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "Developers merge small changes to main frequently through pull requests. CI runs lint, type checks, tests, a build and security scans on every PR, and merging is blocked until it's green; I'd keep that under ten minutes.",
+        "On merge, CI builds one immutable Docker image tagged with the commit SHA and pushes it to a registry. The same image goes to staging — where migrations run and end-to-end tests execute — and then to production; only configuration differs between environments.",
+        "Production releases are progressive: a canary takes a small share of traffic, and an automated analysis compares error rate and latency with the stable version, promoting step by step or rolling back automatically. Feature flags separate deploying code from releasing features, so risky changes can be turned off in seconds.",
+        "The pipeline uses short-lived OIDC credentials, and I'd track DORA metrics — deployment frequency, lead time, change failure rate and time to restore — to see whether it's working."
+      ]
+    }
+  ]
+}
