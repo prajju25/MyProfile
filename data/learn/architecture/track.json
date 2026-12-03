@@ -275,7 +275,10 @@
         {
           "id": "saga",
           "title": "Saga: Choreography vs Orchestration",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Local transactions with compensations, event choreography, orchestrators, and designing undo that can't fail.",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "outbox",

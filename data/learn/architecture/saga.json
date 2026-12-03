@@ -1,0 +1,689 @@
+{
+  "id": "saga",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Distributed Systems",
+  "title": "Saga: Choreography vs Orchestration",
+  "subtitle": "Placing an order touches inventory, payment and delivery — three services, three databases, no shared transaction. When step three fails, who puts the first two back?",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why distributed transactions don't fit microservices",
+      "step": 1
+    },
+    {
+      "text": "Local transactions + compensating actions",
+      "step": 2
+    },
+    {
+      "text": "Choreography with events",
+      "step": 3
+    },
+    {
+      "text": "Orchestration with a durable state machine",
+      "step": 5
+    },
+    {
+      "text": "Designing compensations that always succeed",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "style",
+      "label": "Style"
+    },
+    {
+      "id": "state",
+      "label": "Order state"
+    },
+    {
+      "id": "consistent",
+      "label": "Consistent?"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "order",
+      "label": "Order service",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "orch",
+      "label": "Saga orchestrator",
+      "sub": "state machine",
+      "icon": "flow",
+      "x": 410,
+      "y": 160,
+      "tone": "violet"
+    },
+    {
+      "id": "bus",
+      "label": "Event bus",
+      "sub": "Kafka",
+      "icon": "split",
+      "x": 410,
+      "y": 420,
+      "tone": "pink"
+    },
+    {
+      "id": "inventory",
+      "label": "Inventory",
+      "sub": "own DB",
+      "icon": "grid",
+      "x": 740,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "payment",
+      "label": "Payment",
+      "sub": "own DB",
+      "icon": "idcard",
+      "x": 740,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "delivery",
+      "label": "Delivery",
+      "sub": "own DB",
+      "icon": "pin",
+      "x": 740,
+      "y": 460,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "order",
+      "to": "orch",
+      "optional": true
+    },
+    {
+      "from": "order",
+      "to": "bus",
+      "optional": true
+    },
+    {
+      "from": "orch",
+      "to": "inventory",
+      "optional": true
+    },
+    {
+      "from": "orch",
+      "to": "payment",
+      "optional": true
+    },
+    {
+      "from": "orch",
+      "to": "delivery",
+      "optional": true
+    },
+    {
+      "from": "bus",
+      "to": "inventory",
+      "optional": true
+    },
+    {
+      "from": "bus",
+      "to": "payment",
+      "optional": true
+    },
+    {
+      "from": "bus",
+      "to": "delivery",
+      "optional": true
+    },
+    {
+      "from": "order",
+      "to": "inventory",
+      "optional": true
+    },
+    {
+      "from": "order",
+      "to": "payment",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Stock reserved, payment failed, nobody cleans up",
+      "body": [
+        "`placeOrder` calls Inventory (reserve 1 phone — committed in Inventory's DB), then Payment (card declined), then would call Delivery.",
+        "Each service owns its own database, so there is no single transaction to roll back. The phone stays **reserved forever** for an order that will never be paid; after a few thousand of these, the shop shows *out of stock* while the warehouse is full."
+      ],
+      "show": [
+        "order",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "warn": [
+        "inventory"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "inventory",
+          "kind": "request",
+          "label": "reserve ✓ committed"
+        },
+        {
+          "from": "order",
+          "to": "payment",
+          "kind": "miss",
+          "label": "card declined"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "inventory",
+          "text": "reserved forever",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "style": "direct calls",
+        "state": "half-done",
+        "consistent": "no"
+      },
+      "quiz": {
+        "question": "Why not a distributed transaction (two-phase commit) across all three databases?",
+        "options": [
+          {
+            "text": "It locks rows in every service until all agree, couples their availability, and most modern stores and brokers don't support it",
+            "correct": true,
+            "why": "Right. One slow or down participant blocks everyone. Microservices use sagas instead."
+          },
+          {
+            "text": "It's not correct",
+            "why": "2PC is correct — the problem is availability, latency and coupling, not correctness."
+          },
+          {
+            "text": "It's too new",
+            "why": "It's decades old; it just doesn't fit independently deployed services."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "A saga: local steps, each with an undo",
+      "body": [
+        "A **saga** is a sequence of **local transactions**, one per service. Each step that can be undone has a **compensating action**: *reserve stock* ↔ *release stock*, *charge card* ↔ *refund*, *create order* ↔ *cancel order*.",
+        "If step *n* fails, run the compensations for steps *n−1 … 1* **in reverse**. Compensation is a *semantic* undo — a refund is a new transaction, not erasing history. The system is **eventually consistent**: briefly an order can be “stock reserved, payment pending”."
+      ],
+      "show": [
+        "order",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "focus": [
+        "inventory",
+        "payment"
+      ],
+      "nodeSub": {
+        "inventory": "reserve ↔ release",
+        "payment": "charge ↔ refund",
+        "delivery": "schedule ↔ cancel"
+      },
+      "metrics": {
+        "style": "saga",
+        "state": "—",
+        "consistent": "eventually"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Choreography: services react to events",
+      "body": [
+        "No coordinator. Order publishes `OrderCreated`; Inventory hears it, reserves, publishes `StockReserved`; Payment hears that and charges, publishing `PaymentCompleted` or `PaymentFailed`.",
+        "On `PaymentFailed`, Inventory releases the stock and Order marks itself cancelled. Each service knows only the events it consumes and produces — loose coupling, easy to add a listener."
+      ],
+      "show": [
+        "order",
+        "bus",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "focus": [
+        "bus"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "bus",
+          "kind": "request",
+          "label": "OrderCreated"
+        },
+        {
+          "from": "bus",
+          "to": "inventory",
+          "kind": "request",
+          "label": "→ StockReserved"
+        },
+        {
+          "from": "bus",
+          "to": "payment",
+          "kind": "miss",
+          "label": "→ PaymentFailed"
+        },
+        {
+          "from": "bus",
+          "to": "inventory",
+          "kind": "response",
+          "label": "release stock"
+        }
+      ],
+      "metrics": {
+        "style": "choreography",
+        "state": "cancelled",
+        "consistent": "eventually ✓"
+      },
+      "code": {
+        "title": "Event-driven saga steps",
+        "note": "Consumers must be idempotent — Kafka delivers at least once, so the same event can arrive twice.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Inventory service",
+              "consumer.on(\"OrderCreated\", async ({ orderId, items }) => {",
+              "  if (await processed.has(`reserve:${orderId}`)) return;     // idempotency guard",
+              "  try {",
+              "    await inventory.reserve(orderId, items);                    // local transaction",
+              "    await publish(\"StockReserved\", { orderId });",
+              "  } catch (err) {",
+              "    await publish(\"StockRejected\", { orderId, reason: err.message });",
+              "  }",
+              "  await processed.add(`reserve:${orderId}`);",
+              "});",
+              "",
+              "// Compensation: payment failed → give the stock back",
+              "consumer.on(\"PaymentFailed\", async ({ orderId }) => {",
+              "  await inventory.release(orderId);                             // safe to run twice",
+              "  await publish(\"StockReleased\", { orderId });",
+              "});",
+              "",
+              "// Order service: final state from the events",
+              "consumer.on(\"PaymentCompleted\", ({ orderId }) => orders.setStatus(orderId, \"CONFIRMED\"));",
+              "consumer.on(\"StockRejected\",    ({ orderId }) => orders.setStatus(orderId, \"CANCELLED\"));",
+              "consumer.on(\"StockReleased\",    ({ orderId }) => orders.setStatus(orderId, \"CANCELLED\"));"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Seven services later: “Where is order 8812?”",
+      "body": [
+        "The flow grows: fraud check, loyalty points, coupon service, invoice, delivery. The business process now exists **only implicitly**, spread across event handlers in seven codebases.",
+        "Support asks why order 8812 is stuck. Nobody can say which event was last, the compensation path for a fraud rejection after a coupon was consumed was never written, and two services now listen to each other's events in a loop."
+      ],
+      "show": [
+        "order",
+        "bus",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "warn": [
+        "bus"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "bus",
+          "kind": "request"
+        },
+        {
+          "from": "bus",
+          "to": "inventory",
+          "kind": "request"
+        },
+        {
+          "from": "bus",
+          "to": "payment",
+          "kind": "request"
+        },
+        {
+          "from": "bus",
+          "to": "delivery",
+          "kind": "request"
+        },
+        {
+          "from": "bus",
+          "to": "inventory",
+          "kind": "miss",
+          "label": "?"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bus",
+          "text": "process is invisible",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "style": "choreography",
+        "state": "unknown",
+        "consistent": "?"
+      },
+      "quiz": {
+        "question": "What would make the process explicit and debuggable?",
+        "options": [
+          {
+            "text": "One component that owns the workflow: it calls each step, records progress, and runs compensations",
+            "correct": true,
+            "why": "Yes — an orchestrator. The flow lives in one place with a persisted state per order."
+          },
+          {
+            "text": "More logging in each service",
+            "why": "Helps, but the process logic is still scattered."
+          },
+          {
+            "text": "Merge all services into one",
+            "why": "A big step backwards for team independence."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Orchestration: one owner for the workflow",
+      "body": [
+        "A **saga orchestrator** runs the steps in order: reserve → charge → schedule delivery, and on failure runs compensations in reverse. Each transition is **persisted**, so after a crash it resumes where it was.",
+        "The whole process is readable in one file and visible per order (“step 2 of 4, retrying payment”). Durable-workflow engines — **Temporal**, AWS Step Functions, Camunda — give you persistence, retries and timers out of the box."
+      ],
+      "show": [
+        "order",
+        "orch",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "focus": [
+        "orch"
+      ],
+      "nodeSub": {
+        "orch": "order 8812: step 2/3"
+      },
+      "flows": [
+        {
+          "from": "order",
+          "to": "orch",
+          "kind": "request",
+          "label": "start saga"
+        },
+        {
+          "from": "orch",
+          "to": "inventory",
+          "kind": "request",
+          "label": "1. reserve ✓"
+        },
+        {
+          "from": "orch",
+          "to": "payment",
+          "kind": "miss",
+          "label": "2. charge ✗"
+        },
+        {
+          "from": "orch",
+          "to": "inventory",
+          "kind": "response",
+          "label": "compensate: release"
+        }
+      ],
+      "metrics": {
+        "style": "orchestration",
+        "state": "cancelled (visible)",
+        "consistent": "eventually ✓"
+      },
+      "code": {
+        "title": "An orchestrated saga",
+        "note": "Temporal persists every step: if the worker crashes mid-saga, another worker replays and continues.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Plain orchestrator: each completed step pushes its compensation onto a stack",
+              "export async function placeOrderSaga(order) {",
+              "  const compensations = [];",
+              "  try {",
+              "    await inventory.reserve(order.id, order.items);",
+              "    compensations.push(() => inventory.release(order.id));",
+              "",
+              "    await payments.charge(order.id, order.total);",
+              "    compensations.push(() => payments.refund(order.id));",
+              "",
+              "    await delivery.schedule(order.id, order.address);",
+              "    await orders.setStatus(order.id, \"CONFIRMED\");",
+              "  } catch (err) {",
+              "    // Undo in reverse order; each compensation is idempotent and retried until it succeeds",
+              "    for (const undo of compensations.reverse()) await retryForever(undo);",
+              "    await orders.setStatus(order.id, \"CANCELLED\", err.message);",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Temporal workflow (Java SDK): durable, resumable, with built-in compensation helper",
+              "public class PlaceOrderWorkflowImpl implements PlaceOrderWorkflow {",
+              "    private final OrderActivities act = Workflow.newActivityStub(OrderActivities.class,",
+              "        ActivityOptions.newBuilder()",
+              "            .setStartToCloseTimeout(Duration.ofSeconds(30))",
+              "            .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(5).build())",
+              "            .build());",
+              "",
+              "    @Override",
+              "    public void placeOrder(Order order) {",
+              "        Saga saga = new Saga(new Saga.Options.Builder().setParallelCompensation(false).build());",
+              "        try {",
+              "            act.reserveStock(order);",
+              "            saga.addCompensation(act::releaseStock, order);",
+              "",
+              "            act.chargePayment(order);",
+              "            saga.addCompensation(act::refundPayment, order);",
+              "",
+              "            act.scheduleDelivery(order);",
+              "        } catch (ActivityFailure e) {",
+              "            saga.compensate();            // runs registered compensations in reverse",
+              "            throw e;",
+              "        }",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "# Temporal Python SDK",
+              "@workflow.defn",
+              "class PlaceOrder:",
+              "    @workflow.run",
+              "    async def run(self, order: Order) -> str:",
+              "        undo = []",
+              "        opts = dict(start_to_close_timeout=timedelta(seconds=30))",
+              "        try:",
+              "            await workflow.execute_activity(reserve_stock, order, **opts)",
+              "            undo.append(release_stock)",
+              "            await workflow.execute_activity(charge_payment, order, **opts)",
+              "            undo.append(refund_payment)",
+              "            await workflow.execute_activity(schedule_delivery, order, **opts)",
+              "            return \"CONFIRMED\"",
+              "        except ActivityError:",
+              "            for step in reversed(undo):",
+              "                await workflow.execute_activity(step, order, **opts)",
+              "            return \"CANCELLED\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Compensations must not fail",
+      "body": [
+        "If a refund fails, you can't “compensate the compensation”. So compensations are **idempotent** (safe to repeat) and **retried until they succeed**, with an alert and a manual-repair queue if they keep failing.",
+        "Sagas have no isolation: other requests can see intermediate states. Use **semantic locks** — a status like `PENDING_PAYMENT` that other operations respect — and order steps so the risky, easily-undone ones go first and the irreversible one (*send to courier*, *email the customer*) goes last."
+      ],
+      "show": [
+        "order",
+        "orch",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "focus": [
+        "payment"
+      ],
+      "nodeSub": {
+        "payment": "refund: retry until done",
+        "delivery": "irreversible → last"
+      },
+      "flows": [
+        {
+          "from": "orch",
+          "to": "payment",
+          "kind": "request",
+          "label": "refund (attempt 3)"
+        },
+        {
+          "from": "orch",
+          "to": "payment",
+          "kind": "hit",
+          "label": "refund ✓"
+        }
+      ],
+      "metrics": {
+        "style": "orchestration",
+        "state": "compensating",
+        "consistent": "eventually ✓"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing a style",
+      "body": [
+        "**Choreography** fits short flows (2–4 steps) owned by a few teams, where loose coupling matters most. Watch for invisible processes and event cycles; add distributed tracing.",
+        "**Orchestration** fits longer or business-critical flows with many failure paths, timeouts (*cancel if unpaid in 15 min*) and a need to answer “where is this order?”. Many systems mix both: an orchestrator inside a domain, events between domains.",
+        "Whichever you pick, publish events reliably (see the Outbox pattern) and make every handler idempotent."
+      ],
+      "show": [
+        "order",
+        "orch",
+        "bus",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "focus": [
+        "orch",
+        "bus"
+      ],
+      "metrics": {
+        "style": "both",
+        "state": "—",
+        "consistent": "eventually"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Each microservice owns its data, so cross-service operations can't share one transaction; 2PC couples availability.  A **saga** chains local transactions with **compensating actions**, run in reverse on failure.",
+        "**Choreography** — services react to events; simple and decoupled, but the process is implicit.  **Orchestration** — a durable coordinator owns the flow; visible and easy to extend.  Compensations are idempotent and retried to completion; use semantic locks and put irreversible steps last."
+      ],
+      "show": [
+        "order",
+        "orch",
+        "bus",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "orch",
+          "kind": "request"
+        },
+        {
+          "from": "orch",
+          "to": "inventory",
+          "kind": "request"
+        },
+        {
+          "from": "orch",
+          "to": "payment",
+          "kind": "request"
+        },
+        {
+          "from": "orch",
+          "to": "delivery",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "style": "saga",
+        "state": "confirmed",
+        "consistent": "eventually ✓"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How do you keep data consistent across microservices?”",
+      "body": [
+        "Explain why not 2PC, then sagas, the two styles, and the details that make them reliable."
+      ],
+      "show": [
+        "order",
+        "orch",
+        "bus",
+        "inventory",
+        "payment",
+        "delivery"
+      ],
+      "flows": [
+        {
+          "from": "order",
+          "to": "orch",
+          "kind": "request"
+        },
+        {
+          "from": "orch",
+          "to": "inventory",
+          "kind": "request"
+        },
+        {
+          "from": "orch",
+          "to": "payment",
+          "kind": "miss"
+        },
+        {
+          "from": "orch",
+          "to": "inventory",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "Each service owns its database, so I can't wrap an order in one ACID transaction, and two-phase commit would couple every service's availability and hold locks across the network. Instead I'd use a saga: a sequence of local transactions, each with a compensating action — release stock, refund payment — run in reverse if a later step fails.",
+        "For a short flow I'd use choreography: services publish and react to events. For an order flow with several steps, timeouts and support questions, I'd use orchestration — a durable workflow, for example on Temporal — so the process lives in one place and each order's progress is visible and resumable.",
+        "The details matter: events are published through an outbox so they're never lost, every handler and compensation is idempotent because delivery is at-least-once, compensations retry until they succeed with a manual-repair queue as a backstop, and irreversible steps like notifying the courier come last.",
+        "I'd accept eventual consistency and model the intermediate states, like `PENDING_PAYMENT`, explicitly."
+      ]
+    }
+  ]
+}
