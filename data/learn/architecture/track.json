@@ -261,7 +261,10 @@
         {
           "id": "defence-in-depth",
           "title": "Defence in Depth & DDoS",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Independent layers from edge to data, injection and XSS defences, and absorbing DDoS at the edge.",
+          "minutes": 14,
+          "level": "Intermediate"
         }
       ]
     },
