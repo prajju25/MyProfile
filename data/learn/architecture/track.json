@@ -59,8 +59,10 @@
         {
           "id": "vpc",
           "title": "VPC, Subnets & Firewalls",
-          "summary": "CIDR, public vs private subnets, security groups vs NACLs.",
-          "status": "soon"
+          "summary": "CIDR, public vs private subnets, NAT gateways, security groups vs NACLs.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     },
