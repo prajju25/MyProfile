@@ -1,0 +1,887 @@
+{
+  "id": "url-shortener",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Design Case Studies",
+  "title": "URL Shortener",
+  "subtitle": "Design a link shortener for 100 million new links and 10 billion redirects a day. Codes must never collide, redirects must take milliseconds worldwide, and every click must be counted without slowing anyone down.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Capacity estimates",
+      "step": 1
+    },
+    {
+      "text": "Collision-free codes from leased ID ranges",
+      "step": 3
+    },
+    {
+      "text": "Key-value storage and conditional writes",
+      "step": 4
+    },
+    {
+      "text": "CDN and cache layers; 301 vs 302",
+      "step": 6
+    },
+    {
+      "text": "Asynchronous click analytics",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "rps",
+      "label": "Redirects / s"
+    },
+    {
+      "id": "p99",
+      "label": "Redirect p99"
+    },
+    {
+      "id": "hit",
+      "label": "Served from cache"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "Browser",
+      "icon": "laptop",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "cdn",
+      "label": "Edge / CDN",
+      "sub": "200+ PoPs",
+      "icon": "cloud",
+      "x": 330,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "api",
+      "label": "Link service",
+      "sub": "shorten + redirect",
+      "icon": "server",
+      "x": 360,
+      "y": 330,
+      "tone": "green"
+    },
+    {
+      "id": "cache",
+      "label": "Redis",
+      "sub": "code → URL",
+      "icon": "bolt",
+      "x": 620,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "db",
+      "label": "Link store",
+      "sub": "DynamoDB / Cassandra",
+      "icon": "database",
+      "x": 640,
+      "y": 440,
+      "tone": "pink"
+    },
+    {
+      "id": "ids",
+      "label": "ID ranges",
+      "sub": "leased blocks",
+      "icon": "grid",
+      "x": 880,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "clicks",
+      "label": "Click stream",
+      "sub": "Kafka → analytics",
+      "icon": "flow",
+      "x": 880,
+      "y": 100,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "cdn"
+    },
+    {
+      "from": "cdn",
+      "to": "api"
+    },
+    {
+      "from": "user",
+      "to": "api",
+      "optional": true
+    },
+    {
+      "from": "api",
+      "to": "cache"
+    },
+    {
+      "from": "api",
+      "to": "db"
+    },
+    {
+      "from": "api",
+      "to": "ids"
+    },
+    {
+      "from": "api",
+      "to": "clicks",
+      "optional": true
+    },
+    {
+      "from": "cdn",
+      "to": "clicks",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "Users paste a long URL and get `sho.rt/aZ3kQ9x`; anyone opening it is redirected. Scale: **100M new links/day** (~1,200/s) and **10B redirects/day** (~115,000/s average, ~350,000/s at peak) — a 100:1 read-heavy workload. Links live 5 years: ~180 billion of them, ~90 TB at 500 bytes each.",
+        "Requirements: redirect **p99 < 20 ms** wherever the user is; codes **never collide** and aren't trivially guessable; custom aliases and expiry; per-link click analytics; malicious links blocked."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db",
+        "ids",
+        "clicks"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "POST /shorten"
+        },
+        {
+          "from": "user",
+          "to": "cdn",
+          "kind": "request",
+          "label": "GET /aZ3kQ9x"
+        },
+        {
+          "from": "cdn",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "rps": "115k avg · 350k peak",
+        "p99": "< 20 ms target",
+        "hit": "—"
+      },
+      "code": {
+        "title": "Back-of-the-envelope numbers",
+        "note": "Seven base-62 characters give 3.5 trillion codes — about 19 times the five-year need.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "SECONDS_PER_DAY = 86_400",
+              "new_links_per_day = 100e6",
+              "redirects_per_day = 10e9",
+              "",
+              "print(f\"writes:    {new_links_per_day / SECONDS_PER_DAY:,.0f}/s\")       # 1,157/s",
+              "print(f\"redirects: {redirects_per_day / SECONDS_PER_DAY:,.0f}/s avg\")   # 115,741/s",
+              "",
+              "links_5y = new_links_per_day * 365 * 5",
+              "print(f\"links in 5 years: {links_5y / 1e9:,.0f} B\")                      # 183 B",
+              "print(f\"storage @500 B:   {links_5y * 500 / 1e12:,.0f} TB\")               # 91 TB",
+              "",
+              "print(f\"7-char base62 codes: {62**7 / 1e12:,.2f} T\")                     # 3.52 T"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Where do short codes come from?",
+      "body": [
+        "First idea: take the first 7 characters of `md5(longUrl)`. With 180 billion links, truncated hashes **collide** constantly — two different URLs get the same code, and one user's link silently points to someone else's page.",
+        "Second idea: random codes, check if taken, retry. It works, but every write needs a read first, and the retry rate climbs as the space fills."
+      ],
+      "show": [
+        "user",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "md5 prefix collision"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "shorten URL B"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "code already used by URL A"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "wrong redirect",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "rps": "—",
+        "p99": "—",
+        "hit": "—"
+      },
+      "quiz": {
+        "question": "What guarantees unique codes without coordinating on every write?",
+        "options": [
+          {
+            "text": "Give each server a leased block of unique numbers (e.g. 1,000,000 at a time) and encode each number in base62",
+            "correct": true,
+            "why": "Yes — uniqueness comes from the counter; coordination happens once per million links, not per link."
+          },
+          {
+            "text": "Use a longer hash",
+            "why": "Lowers the collision rate but never to zero — and longer codes defeat the purpose."
+          },
+          {
+            "text": "A single global auto-increment in one database",
+            "why": "Unique, but every write hits one row — a bottleneck and a single point of failure."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Leased ID ranges + base62",
+      "body": [
+        "A tiny **range service** (one row in a strongly consistent store) hands out blocks: server A gets 1–1,000,000, server B the next million. Each server encodes numbers from its block in **base62** — no collisions, no per-write coordination. A crashed server just wastes the rest of its block.",
+        "Sequential codes are guessable (`aZ3kQ9x` → `aZ3kQ9y`), which lets people enumerate links. Pass the number through a keyed **permutation** (a small Feistel network) before encoding: still unique, no longer sequential. Custom aliases skip the counter and use a conditional insert."
+      ],
+      "show": [
+        "user",
+        "api",
+        "ids",
+        "db"
+      ],
+      "focus": [
+        "ids"
+      ],
+      "nodeSub": {
+        "ids": "next block: 48,213,000,001",
+        "api": "block in memory"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "ids",
+          "kind": "request",
+          "label": "lease 1M IDs (once)"
+        },
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "shorten"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "put aZ3kQ9x"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ids",
+          "text": "1 call per 1M links",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "rps": "—",
+        "p99": "—",
+        "hit": "—"
+      },
+      "code": {
+        "title": "Lease a block, permute, encode",
+        "note": "The permutation is a bijection on 0…62⁷−1, so distinct inputs always give distinct codes.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const ALPHABET = \"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\";",
+              "const SPACE = 62n ** 7n;                         // 3.52 trillion codes",
+              "",
+              "export function base62(n, length = 7) {",
+              "  let out = \"\";",
+              "  for (let i = 0; i < length; i++) { out = ALPHABET[Number(n % 62n)] + out; n /= 62n; }",
+              "  return out;",
+              "}",
+              "",
+              "class IdBlock {",
+              "  next = 0n; end = 0n;",
+              "  async take() {",
+              "    if (this.next >= this.end) {",
+              "      // One round trip per million links (see SQL tab)",
+              "      const { start, size } = await rangeService.lease(\"links\", 1_000_000);",
+              "      this.next = BigInt(start); this.end = this.next + BigInt(size);",
+              "    }",
+              "    return this.next++;",
+              "  }",
+              "}",
+              "",
+              "const block = new IdBlock();",
+              "export async function newCode() {",
+              "  const id = await block.take();",
+              "  return base62(permute(id, SECRET_KEY) % SPACE);   // keyed Feistel permutation: unique, not sequential",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Range service: one row, updated atomically",
+              "CREATE TABLE id_ranges (",
+              "  name       text PRIMARY KEY,",
+              "  next_start bigint NOT NULL",
+              ");",
+              "",
+              "-- Lease the next block of 1,000,000 IDs",
+              "UPDATE id_ranges",
+              "SET next_start = next_start + 1000000",
+              "WHERE name = 'links'",
+              "RETURNING next_start - 1000000 AS start, 1000000 AS size;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Storing 180 billion links",
+      "body": [
+        "The access pattern is pure **key → value**: look up a URL by its code. A horizontally partitioned key-value store (DynamoDB, Cassandra) fits: partition by code, add nodes as data grows, single-digit-millisecond reads. No joins, no secondary indexes on the hot path.",
+        "Writes use **conditional puts** — *insert only if the code doesn't exist* — which makes custom aliases safe under races. Expiry is a **TTL** attribute the store deletes automatically."
+      ],
+      "show": [
+        "user",
+        "api",
+        "db",
+        "ids"
+      ],
+      "focus": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "partitioned by code · TTL"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "custom alias “sale”"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "put if not exists"
+        },
+        {
+          "from": "db",
+          "to": "api",
+          "kind": "response",
+          "label": "409 if taken"
+        }
+      ],
+      "metrics": {
+        "rps": "—",
+        "p99": "—",
+        "hit": "—"
+      },
+      "code": {
+        "title": "Conditional write for codes and aliases",
+        "note": "The condition is evaluated atomically by the store, so two users racing for one alias can't both win.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { DynamoDBDocumentClient, PutCommand } from \"@aws-sdk/lib-dynamodb\";",
+              "",
+              "export async function saveLink({ code, longUrl, ownerId, expiresAt }) {",
+              "  try {",
+              "    await ddb.send(new PutCommand({",
+              "      TableName: \"links\",",
+              "      Item: {",
+              "        code,                                         // partition key",
+              "        longUrl,",
+              "        ownerId,",
+              "        createdAt: Date.now(),",
+              "        ...(expiresAt ? { ttl: Math.floor(expiresAt / 1000) } : {}),   // epoch seconds; deleted after expiry",
+              "      },",
+              "      ConditionExpression: \"attribute_not_exists(code)\",",
+              "    }));",
+              "    return { code };",
+              "  } catch (err) {",
+              "    if (err.name === \"ConditionalCheckFailedException\") throw new AliasTaken(code);",
+              "    throw err;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Same idea in Cassandra: a lightweight transaction for the insert",
+              "CREATE TABLE links (",
+              "  code       text PRIMARY KEY,",
+              "  long_url   text,",
+              "  owner_id   uuid,",
+              "  created_at timestamp",
+              ") WITH default_time_to_live = 0;",
+              "",
+              "INSERT INTO links (code, long_url, owner_id, created_at)",
+              "VALUES ('sale', 'https://shop.example/diwali', ?, toTimestamp(now()))   -- owner_id bound as a parameter",
+              "IF NOT EXISTS",
+              "USING TTL 2592000;          -- this link expires in 30 days"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "350,000 redirects a second",
+      "body": [
+        "Redirects are the hot path. Serving them all from the link store means 350,000 reads/s at peak, mostly for a small set of popular links — a viral link can take 50,000 requests/s alone, all landing on **one partition**.",
+        "Users far from the region add 150–250 ms of network latency before the store is even reached. The p99 target is 20 ms."
+      ],
+      "show": [
+        "user",
+        "api",
+        "db"
+      ],
+      "warn": [
+        "db"
+      ],
+      "nodeSub": {
+        "db": "hot partition: 50k rps on one key"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "350k/s"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "miss",
+          "label": "throttled hot key"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "db",
+          "text": "p99 240 ms",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "rps": "350k peak",
+        "p99": "240 ms",
+        "hit": "0%"
+      },
+      "quiz": {
+        "question": "How do you serve redirects in milliseconds worldwide?",
+        "options": [
+          {
+            "text": "Cache redirects in layers — at the CDN edge near users, then in an in-memory cache in front of the store — since mappings rarely change",
+            "correct": true,
+            "why": "Yes — the data is tiny, immutable and highly skewed: ideal for caching."
+          },
+          {
+            "text": "Add more partitions to the link store",
+            "why": "Doesn't help a single hot key or distant users."
+          },
+          {
+            "text": "Return 301 so browsers cache forever",
+            "why": "Helps repeat visits only, and you lose the ability to count clicks, expire or block links."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Edge and cache layers",
+      "body": [
+        "**CDN edge**: the redirect response itself is cacheable — `302` with `Cache-Control: public, max-age=300`. Popular links are answered in the user's city in a few milliseconds; the edge collapses concurrent misses into one origin request. **Redis** behind it serves the rest (cache-aside), including **negative caching** of unknown codes to stop scans.",
+        "Why **302, not 301**? A 301 is cached by browsers indefinitely: you can't expire, edit or block the link, and repeat clicks never reach you. A short edge TTL keeps control; blocking a link means purging it at the CDN."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db"
+      ],
+      "focus": [
+        "cdn",
+        "cache"
+      ],
+      "nodeSub": {
+        "cdn": "92% answered at edge",
+        "cache": "7% · 0.4 ms"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "302 from nearby PoP"
+        },
+        {
+          "from": "cdn",
+          "to": "api",
+          "kind": "request",
+          "label": "8% misses"
+        },
+        {
+          "from": "api",
+          "to": "cache",
+          "kind": "hit",
+          "label": "0.4 ms"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "1% to store"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "cdn",
+          "text": "p99 18 ms",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "rps": "350k peak",
+        "p99": "18 ms",
+        "hit": "99%"
+      },
+      "code": {
+        "title": "A cache-friendly redirect",
+        "note": "max-age is for the edge and browsers; s-maxage could give the CDN a longer TTL than browsers if you purge on change.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.get(\"/:code\", async (req, res) => {",
+              "  const { code } = req.params;",
+              "  if (!/^[0-9A-Za-z]{4,16}$/.test(code)) return res.status(404).end();",
+              "",
+              "  let longUrl = await redis.get(`l:${code}`);",
+              "  if (longUrl === null) {",
+              "    const link = await links.get(code);                 // DynamoDB GetItem",
+              "    longUrl = link && !link.blocked ? link.longUrl : \"\";",
+              "    await redis.set(`l:${code}`, longUrl, { EX: longUrl ? 86_400 : 60 });   // negative cache for 60 s",
+              "  }",
+              "  if (!longUrl) return res.status(404).set(\"Cache-Control\", \"public, max-age=60\").end();",
+              "",
+              "  res.set(\"Cache-Control\", \"public, max-age=300\");      // CDN and browser may reuse for 5 minutes",
+              "  res.redirect(302, longUrl);                           // 302: we keep control (expiry, blocking, counting)",
+              "});"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "GET /aZ3kQ9x HTTP/2",
+              "Host: sho.rt",
+              "",
+              "HTTP/2 302",
+              "Location: https://shop.example/diwali-sale?utm_source=sms",
+              "Cache-Control: public, max-age=300",
+              "Age: 41",
+              "X-Cache: HIT          # answered by the edge; the origin never saw this request"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Counting clicks without slowing redirects",
+      "body": [
+        "Analytics must never sit on the redirect path. The service (and the CDN, via its real-time log stream for edge hits) emits a small **click event** — code, time, country, referrer, device — to **Kafka** and returns immediately.",
+        "A stream processor aggregates clicks per link per minute into a columnar store (ClickHouse, BigQuery) for dashboards. Raw IPs are truncated or dropped for privacy; bot traffic is filtered before counting."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db",
+        "ids",
+        "clicks"
+      ],
+      "focus": [
+        "clicks"
+      ],
+      "nodeSub": {
+        "clicks": "350k events/s · aggregated per minute"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "cdn",
+          "kind": "hit",
+          "label": "302"
+        },
+        {
+          "from": "cdn",
+          "to": "clicks",
+          "kind": "handshake",
+          "label": "edge log stream"
+        },
+        {
+          "from": "api",
+          "to": "clicks",
+          "kind": "handshake",
+          "label": "click event"
+        }
+      ],
+      "metrics": {
+        "rps": "350k peak",
+        "p99": "18 ms",
+        "hit": "99%"
+      },
+      "code": {
+        "title": "Fire-and-forget events, aggregated later",
+        "note": "The producer batches and compresses in the background; a full buffer drops analytics rather than blocking redirects.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const producer = kafka.producer({ allowAutoTopicCreation: false });",
+              "await producer.connect();",
+              "",
+              "export function recordClick(req, code) {",
+              "  producer.send({",
+              "    topic: \"clicks.v1\",",
+              "    messages: [{",
+              "      key: code,                                        // per-link ordering, spread across partitions",
+              "      value: JSON.stringify({",
+              "        code,",
+              "        at: Date.now(),",
+              "        country: req.get(\"CloudFront-Viewer-Country\") ?? null,",
+              "        referrer: req.get(\"Referer\") ?? null,",
+              "        ua: req.get(\"User-Agent\")?.slice(0, 200),",
+              "      }),",
+              "    }],",
+              "  }).catch((err) => metrics.clickDropped.inc({ reason: err.name }));   // never affects the redirect",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- ClickHouse: per-minute counts maintained as events arrive",
+              "CREATE TABLE clicks_per_minute (",
+              "  code     String,",
+              "  minute   DateTime,",
+              "  country  LowCardinality(String),",
+              "  clicks   UInt64",
+              ") ENGINE = SummingMergeTree",
+              "ORDER BY (code, minute, country);",
+              "",
+              "-- A link's last 7 days, by day and country",
+              "SELECT toDate(minute) AS day, country, sum(clicks) AS clicks",
+              "FROM clicks_per_minute",
+              "WHERE code = 'aZ3kQ9x' AND minute >= now() - INTERVAL 7 DAY",
+              "GROUP BY day, country",
+              "ORDER BY day, clicks DESC;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Abuse, expiry and operations",
+      "body": [
+        "Shorteners are attractive to phishers. Check new URLs against threat lists (e.g. Safe Browsing) and rescan popular links later; **rate-limit** creation per account and IP; show an interstitial for flagged links; make **blocking** a flag in the store plus a CDN purge, effective in seconds.",
+        "Operate across regions: the link store replicates globally, so any region can serve redirects; writes go to the user's region with codes from that region's leased blocks. Expired links are deleted by TTL and purged from caches."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db",
+        "ids",
+        "clicks"
+      ],
+      "focus": [
+        "api"
+      ],
+      "nodeSub": {
+        "api": "scan · rate-limit · block + purge"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "api",
+          "kind": "request",
+          "label": "shorten (rate-limited)"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request",
+          "label": "blocked=true"
+        },
+        {
+          "from": "api",
+          "to": "cdn",
+          "kind": "request",
+          "label": "purge blocked link"
+        }
+      ],
+      "metrics": {
+        "rps": "350k peak",
+        "p99": "18 ms",
+        "hit": "99%"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Estimate first: ~1,200 writes/s, 115k–350k redirects/s, 180B links, 7 base-62 characters.  Codes come from **leased ID ranges**, permuted and **base62**-encoded; aliases use **conditional inserts**.  Store links in a partitioned **key-value** store with TTL.",
+        "Serve redirects from the **CDN edge** with short-TTL **302s**, then **Redis** with negative caching, then the store.  Emit **click events** asynchronously to Kafka and aggregate in a columnar store.  Scan, rate-limit and block abusive links."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db",
+        "ids",
+        "clicks"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "cache",
+          "kind": "hit"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "ids",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "clicks",
+          "kind": "handshake"
+        }
+      ],
+      "metrics": {
+        "rps": "350k peak",
+        "p99": "18 ms",
+        "hit": "99%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a URL shortener.”",
+      "body": [
+        "Lead with numbers, then codes, storage, the redirect path and analytics."
+      ],
+      "show": [
+        "user",
+        "cdn",
+        "api",
+        "cache",
+        "db",
+        "ids",
+        "clicks"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "cdn",
+          "kind": "hit"
+        },
+        {
+          "from": "cdn",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "cache",
+          "kind": "hit"
+        },
+        {
+          "from": "api",
+          "to": "db",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd start with estimates: 100 million new links a day is about 1,200 writes a second; 10 billion redirects is about 115,000 a second on average and maybe three times that at peak. Five years is roughly 180 billion links — around 90 TB — and seven base-62 characters give 3.5 trillion codes, which is plenty.",
+        "For codes I'd avoid truncated hashes because they collide. Each service instance leases a block of a million IDs from a small strongly consistent range service, runs each ID through a keyed permutation so codes aren't sequential, and base62-encodes it. Custom aliases use a conditional insert so two users can't claim the same one.",
+        "Links go in a partitioned key-value store like DynamoDB or Cassandra keyed by code, with TTL for expiry. The redirect path is cached in layers: the CDN caches 302 responses for a few minutes close to users, Redis sits in front of the store with negative caching for unknown codes, and only a small fraction reaches the database. I'd use 302 rather than 301 so we keep the ability to expire, block and count.",
+        "Click analytics never block the redirect: the service and the CDN's log stream publish click events to Kafka, a stream job aggregates per link per minute into ClickHouse. Finally, abuse controls — URL scanning, rate limits on creation, and blocking with a CDN purge."
+      ]
+    }
+  ]
+}
