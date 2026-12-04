@@ -1,0 +1,997 @@
+{
+  "id": "binary-search",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Binary Search",
+  "subtitle": "Finding one order in a sorted export of 10 million took 10 million comparisons. Checking the middle and throwing away half each time takes 24.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Halving: why sorted data needs only log₂ n checks",
+      "step": 2
+    },
+    {
+      "text": "A loop that's correct at the edges",
+      "step": 4
+    },
+    {
+      "text": "Lower bound and upper bound: ranges and insert positions",
+      "step": 6
+    },
+    {
+      "text": "Binary search on the answer, not on an array",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "range",
+      "label": "Range left"
+    },
+    {
+      "id": "steps",
+      "label": "Comparisons"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "query",
+      "label": "Find 57",
+      "sub": "target",
+      "icon": "user",
+      "x": 140,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "pred",
+      "label": "Predicate",
+      "sub": "is it ≥ target?",
+      "icon": "split",
+      "x": 500,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "git",
+      "label": "git bisect",
+      "sub": "good … bad",
+      "icon": "flow",
+      "x": 860,
+      "y": 110,
+      "tone": "pink"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 360,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "query",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "pred",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "git",
+      "to": "pred",
+      "optional": true
+    },
+    {
+      "from": "query",
+      "to": "pred",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "10 million comparisons to find one order",
+      "body": [
+        "A support tool loads a nightly export of **10 million orders, sorted by id**, and finds an order by scanning from the start. Average: 5 million comparisons; a missing id costs all 10 million.",
+        "The data is sorted, and the scan ignores that completely."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4"
+      ],
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "a0",
+          "kind": "miss",
+          "label": "3?"
+        },
+        {
+          "from": "query",
+          "to": "a1",
+          "kind": "miss",
+          "label": "8?"
+        },
+        {
+          "from": "query",
+          "to": "a2",
+          "kind": "miss",
+          "label": "15?"
+        }
+      ],
+      "metrics": {
+        "range": "10,000,000",
+        "steps": "up to 10 M",
+        "cost": "O(n)"
+      },
+      "quiz": {
+        "question": "You look at the middle element and it's 23; you want 57. What do you know?",
+        "options": [
+          {
+            "text": "57 can only be to the right — the whole left half is ruled out",
+            "correct": true,
+            "why": "Yes — sorted order lets one comparison eliminate half the candidates."
+          },
+          {
+            "text": "Nothing until you check the neighbours",
+            "why": "Sortedness already tells you everything left of 23 is ≤ 23."
+          },
+          {
+            "text": "57 isn't in the array",
+            "why": "It could still be on the right."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Look in the middle",
+      "body": [
+        "Keep a window `[lo, hi]`. Check the middle: if it's smaller than the target, the answer is to the right → `lo = mid + 1`; if bigger, `hi = mid − 1`.",
+        "Each step **halves** the window. 10 M → 5 M → 2.5 M … → 1 in **⌈log₂ 10 M⌉ = 24** steps. A billion items: 30."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "dim": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "nodeSub": {
+        "a0": "lo",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "mid",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "hi"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "a3",
+          "kind": "miss",
+          "label": "23 < 57 → go right"
+        }
+      ],
+      "metrics": {
+        "range": "7 → 3",
+        "steps": "1",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Halve again",
+      "body": [
+        "Now `lo = 4, hi = 6`, so `mid = 5`: the value is **57**. Found in **2 comparisons** instead of 6.",
+        "If the target were missing, the window would shrink to nothing (`lo > hi`) — and `lo` would be exactly where it **should be inserted**."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5"
+      ],
+      "dim": [
+        "a0",
+        "a1",
+        "a2",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "lo",
+        "a5": "mid ✓",
+        "a6": "hi"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "a5",
+          "kind": "hit",
+          "label": "57 found"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "a5",
+          "text": "2 checks",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "range": "3 → 1",
+        "steps": "2",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A loop that's right at the edges",
+      "body": [
+        "Binary search is famous for off-by-one bugs. Pick one convention and keep it: here the window is **inclusive** `[lo, hi]`, the loop runs **while lo ≤ hi**, and both updates step **past** mid so the window always shrinks.",
+        "Compute the midpoint as `lo + (hi − lo) / 2`: `(lo + hi) / 2` overflows 32-bit ints for arrays over ~1 billion — a bug that sat in Java's own `Arrays.binarySearch` for nine years."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "found",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "metrics": {
+        "range": "—",
+        "steps": "≤ ⌈log₂ n⌉ + 1",
+        "cost": "O(log n)"
+      },
+      "code": {
+        "title": "Binary search",
+        "note": "Returns the index, or −1. In real code use the library: Arrays.binarySearch, bisect, std::lower_bound, sort.Search.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function binarySearch(arr, target) {",
+              "  let lo = 0, hi = arr.length - 1;            // inclusive window",
+              "  while (lo <= hi) {",
+              "    const mid = lo + ((hi - lo) >> 1);        // no overflow, integer division",
+              "    if (arr[mid] === target) return mid;",
+              "    if (arr[mid] < target) lo = mid + 1;      // discard left half (and mid)",
+              "    else hi = mid - 1;                        // discard right half (and mid)",
+              "  }",
+              "  return -1;                                  // lo is the insertion point",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int binarySearch(int[] arr, int target) {",
+              "    int lo = 0, hi = arr.length - 1;",
+              "    while (lo <= hi) {",
+              "        int mid = lo + (hi - lo) / 2;         // (lo + hi) / 2 can overflow",
+              "        if (arr[mid] == target) return mid;",
+              "        if (arr[mid] < target) lo = mid + 1;",
+              "        else hi = mid - 1;",
+              "    }",
+              "    return -1;",
+              "    // Library: Arrays.binarySearch returns -(insertionPoint) - 1 when absent",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def binary_search(arr, target):",
+              "    lo, hi = 0, len(arr) - 1                  # inclusive window",
+              "    while lo <= hi:",
+              "        mid = (lo + hi) // 2                  # Python ints don't overflow",
+              "        if arr[mid] == target:",
+              "            return mid",
+              "        if arr[mid] < target:",
+              "            lo = mid + 1",
+              "        else:",
+              "            hi = mid - 1",
+              "    return -1",
+              "",
+              "# Library: bisect.bisect_left(arr, target) gives the leftmost insertion point"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "int binarySearch(const std::vector<int>& arr, int target) {",
+              "    int lo = 0, hi = static_cast<int>(arr.size()) - 1;",
+              "    while (lo <= hi) {",
+              "        int mid = lo + (hi - lo) / 2;",
+              "        if (arr[mid] == target) return mid;",
+              "        if (arr[mid] < target) lo = mid + 1; else hi = mid - 1;",
+              "    }",
+              "    return -1;",
+              "}",
+              "// Library: auto it = std::lower_bound(arr.begin(), arr.end(), target);"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func BinarySearch(arr []int, target int) int {",
+              "    lo, hi := 0, len(arr)-1",
+              "    for lo <= hi {",
+              "        mid := int(uint(lo+hi) >> 1)          // overflow-safe, as in sort.Search",
+              "        switch {",
+              "        case arr[mid] == target:",
+              "            return mid",
+              "        case arr[mid] < target:",
+              "            lo = mid + 1",
+              "        default:",
+              "            hi = mid - 1",
+              "        }",
+              "    }",
+              "    return -1",
+              "}",
+              "// Library: i, found := slices.BinarySearch(arr, target)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The loop that never ends",
+      "body": [
+        "A teammate writes `while (lo < hi) { mid = (lo + hi) / 2; if (arr[mid] < target) lo = mid; else hi = mid; }`. With `lo = 4, hi = 5`, mid is 4 — and if `arr[4] < target`, `lo` stays 4 **forever**.",
+        "Every variant must guarantee the window **strictly shrinks** each iteration."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a4"
+      ],
+      "dim": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "lo = mid",
+        "a5": "hi",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "a4",
+          "kind": "miss",
+          "label": "lo = mid → stuck"
+        }
+      ],
+      "metrics": {
+        "range": "2 → 2 → 2",
+        "steps": "∞",
+        "cost": "hang"
+      },
+      "quiz": {
+        "question": "In the half-open style `while (lo < hi)`, which update pair always terminates?",
+        "options": [
+          {
+            "text": "`lo = mid + 1` or `hi = mid`",
+            "correct": true,
+            "why": "Right — mid is always < hi, so `hi = mid` shrinks; `mid + 1` shrinks from the left."
+          },
+          {
+            "text": "`lo = mid` or `hi = mid`",
+            "why": "`lo = mid` can leave the window unchanged when hi = lo + 1."
+          },
+          {
+            "text": "`lo = mid − 1` or `hi = mid + 1`",
+            "why": "That can widen the window."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Lower bound and upper bound",
+      "body": [
+        "Often you don't want *an* index, you want a **boundary**: **lower bound** = first index with value **≥ x**; **upper bound** = first index with value **> x**.",
+        "With duplicates, `upper − lower` is the **count** of x. For a range query “orders between 10:00 and 11:00”, lower-bound the start, upper-bound the end, and slice. It's also where to **insert** x to keep the array sorted."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a2",
+        "a5"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "lower(15)",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "upper(15)",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "15",
+        "a4": "15",
+        "a5": "57",
+        "a6": "91"
+      },
+      "callouts": [
+        {
+          "node": "a5",
+          "text": "count = 5 − 2 = 3",
+          "tone": "cyan"
+        }
+      ],
+      "metrics": {
+        "range": "[2, 5)",
+        "steps": "2 × log n",
+        "cost": "O(log n)"
+      },
+      "code": {
+        "title": "Lower bound (first index ≥ x)",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function lowerBound(arr, x) {",
+              "  let lo = 0, hi = arr.length;          // half-open window [lo, hi)",
+              "  while (lo < hi) {",
+              "    const mid = (lo + hi) >>> 1;",
+              "    if (arr[mid] < x) lo = mid + 1;     // answer is right of mid",
+              "    else hi = mid;                      // mid could be the answer",
+              "  }",
+              "  return lo;                            // arr.length if every value < x",
+              "}",
+              "// upperBound: same, with arr[mid] <= x"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int lowerBound(int[] arr, int x) {",
+              "    int lo = 0, hi = arr.length;",
+              "    while (lo < hi) {",
+              "        int mid = (lo + hi) >>> 1;          // unsigned shift: overflow-safe",
+              "        if (arr[mid] < x) lo = mid + 1; else hi = mid;",
+              "    }",
+              "    return lo;",
+              "}",
+              "// Sorted sets do it for you: TreeSet.ceiling(x), TreeMap.subMap(from, to)"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from bisect import bisect_left, bisect_right",
+              "",
+              "prices = [3, 8, 15, 15, 15, 57, 91]",
+              "lo = bisect_left(prices, 15)    # 2: first >= 15",
+              "hi = bisect_right(prices, 15)   # 5: first > 15",
+              "count = hi - lo                 # 3"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::vector<int> v{3, 8, 15, 15, 15, 57, 91};",
+              "auto lo = std::lower_bound(v.begin(), v.end(), 15);   // first >= 15",
+              "auto hi = std::upper_bound(v.begin(), v.end(), 15);   // first > 15",
+              "auto count = hi - lo;                                  // 3",
+              "// std::equal_range returns both at once"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Search the answer, not the array",
+      "body": [
+        "Binary search works on anything with a **monotonic yes/no**: false, false, …, false, true, true, …. Find the first *true*.",
+        "**git bisect**: commits are good, good, …, bad, bad — find the first bad one in log₂(1,000) ≈ 10 builds. **Capacity planning**: “can 8 servers handle the load?” is monotonic in server count. **Smallest batch size that fits in memory**, **lowest price that sells out**, **max zoom that fits the tile budget**."
+      ],
+      "show": [
+        "pred",
+        "git",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "pred",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "v1.0",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "a91f",
+        "a4": "first bad: c07e",
+        "a5": "[5]",
+        "a6": "HEAD"
+      },
+      "nodeLabel": {
+        "a0": "good",
+        "a1": "good",
+        "a2": "good",
+        "a3": "good",
+        "a4": "bad",
+        "a5": "bad",
+        "a6": "bad"
+      },
+      "flows": [
+        {
+          "from": "git",
+          "to": "pred",
+          "kind": "request",
+          "label": "is commit bad?"
+        },
+        {
+          "from": "pred",
+          "to": "a3",
+          "kind": "response",
+          "label": "good → right"
+        },
+        {
+          "from": "pred",
+          "to": "a4",
+          "kind": "hit",
+          "label": "bad → left"
+        }
+      ],
+      "metrics": {
+        "range": "1,000 commits",
+        "steps": "≈ 10 builds",
+        "cost": "O(log n) tests"
+      },
+      "code": {
+        "title": "Find the first “true” of a monotonic predicate",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// Smallest servers count that keeps p99 under 200 ms.",
+              "async function minServers(lo, hi, meetsSlo) {",
+              "  while (lo < hi) {",
+              "    const mid = (lo + hi) >>> 1;",
+              "    if (await meetsSlo(mid)) hi = mid;    // mid works → maybe fewer works too",
+              "    else lo = mid + 1;                    // too few → need more",
+              "  }",
+              "  return lo;                              // first count where meetsSlo is true",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def first_true(lo: int, hi: int, ok) -> int:",
+              "    \"\"\"Smallest x in [lo, hi] with ok(x) True; ok must be monotonic.\"\"\"",
+              "    while lo < hi:",
+              "        mid = (lo + hi) // 2",
+              "        if ok(mid):",
+              "            hi = mid",
+              "        else:",
+              "            lo = mid + 1",
+              "    return lo",
+              "",
+              "# Ship all packages within 5 days: smallest daily capacity",
+              "capacity = first_true(max(weights), sum(weights), lambda c: days_needed(weights, c) <= 5)"
+            ]
+          },
+          {
+            "lang": "shell",
+            "label": "git",
+            "lines": [
+              "# git does the halving for you",
+              "git bisect start",
+              "git bisect bad HEAD            # current commit is broken",
+              "git bisect good v1.0           # this release was fine",
+              "git bisect run npm test        # git checks out the middle, runs the test, repeats",
+              "# -> \"c07e... is the first bad commit\" after ~log2(N) test runs",
+              "git bisect reset"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where it hides in real systems",
+      "body": [
+        "**Database indexes**: inside each B-tree page, keys are sorted and searched by binary search. **Sorted string tables** (LSM storage) binary-search their index blocks. **Time-series** stores binary-search timestamps to find a range.",
+        "**Rate limiters and retries** sometimes binary-search a safe limit; **video players** search segment start times; **IP geolocation** binary-searches sorted IP ranges.",
+        "The catch: data must be **sorted and randomly accessible**. Keeping it sorted under inserts is what trees are for."
+      ],
+      "show": [
+        "query",
+        "pred",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "range start ≤ ip",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "1.0.0.0",
+        "a1": "8.8.0.0",
+        "a2": "31.13.0.0",
+        "a3": "52.0.0.0",
+        "a4": "104.16.0.0",
+        "a5": "142.250.0.0",
+        "a6": "185.60.0.0"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "a3",
+          "kind": "hit",
+          "label": "52.10.4.7 → range 3"
+        }
+      ],
+      "metrics": {
+        "range": "4 M IP ranges",
+        "steps": "22",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Sorted + random access → **O(log n)** by halving.",
+        "Pick one window convention; mid = **lo + (hi − lo)/2**; the window must **strictly shrink**.",
+        "**Lower/upper bound** answer ranges, counts and insert positions.",
+        "Any **monotonic predicate** can be binary-searched: git bisect, capacity, thresholds."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5"
+      ],
+      "dim": [
+        "a0",
+        "a1",
+        "a2",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "found",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91"
+      },
+      "metrics": {
+        "range": "10 M",
+        "steps": "24",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Search a rotated sorted array”",
+      "body": [
+        "`[42, 57, 91, 3, 8, 15, 23]` was sorted, then rotated. Find 8 in O(log n)."
+      ],
+      "show": [
+        "query",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a4"
+      ],
+      "nodeLabel": {
+        "a0": "42",
+        "a1": "57",
+        "a2": "91",
+        "a3": "3",
+        "a4": "8",
+        "a5": "15",
+        "a6": "23"
+      },
+      "metrics": {
+        "range": "7",
+        "steps": "≤ 3",
+        "cost": "O(log n)"
+      },
+      "answer": [
+        "At any mid, **at least one half is sorted**: compare `arr[lo]` with `arr[mid]`.",
+        "If the left half is sorted and `arr[lo] ≤ target < arr[mid]`, go left; otherwise go right. Mirror the logic when the right half is sorted.",
+        "Still discards half per step → **O(log n)**. With duplicates (`[2,2,2,3,2]`) you sometimes can't tell which half is sorted, and the worst case degrades to O(n).",
+        "Related: find the rotation point (the minimum) with the same trick, then do a normal binary search in the right half."
+      ]
+    }
+  ]
+}

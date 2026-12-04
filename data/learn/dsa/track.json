@@ -65,7 +65,9 @@
           "id": "binary-search",
           "title": "Binary Search",
           "summary": "Halve the problem every step — from sorted arrays to git bisect.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         },
         {
           "id": "two-pointers",
