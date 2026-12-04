@@ -494,7 +494,10 @@
         {
           "id": "finops",
           "title": "FinOps",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Cost allocation and tagging, unit economics, right-sizing and scheduling, commitments and spot, architectural cost drivers like data transfer, and FinOps as a continuous practice.",
+          "minutes": 13,
+          "level": "Intermediate"
         }
       ]
     },
