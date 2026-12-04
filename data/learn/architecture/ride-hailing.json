@@ -1,0 +1,841 @@
+{
+  "id": "ride-hailing",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Design Case Studies",
+  "title": "Ride-Hailing Location Tracking",
+  "subtitle": "Five million drivers report their position every few seconds; a rider taps “Book” and expects the best nearby driver in a couple of seconds, then a car gliding smoothly across the map. Design the location pipeline, the nearby-driver search and the match.",
+  "minutes": 14,
+  "level": "Advanced",
+  "caseId": "uber-location",
+  "learn": [
+    {
+      "text": "Geospatial cells: geohash and H3",
+      "step": 3
+    },
+    {
+      "text": "The location ingest path",
+      "step": 4
+    },
+    {
+      "text": "ETA-ranked matching and atomic reservation",
+      "step": 6
+    },
+    {
+      "text": "Live trip tracking",
+      "step": 7
+    },
+    {
+      "text": "History, replay and degradation",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "upd",
+      "label": "Location updates / s"
+    },
+    {
+      "id": "match",
+      "label": "Time to match"
+    },
+    {
+      "id": "fresh",
+      "label": "Map staleness"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "driver",
+      "label": "Drivers",
+      "sub": "GPS every 4 s",
+      "icon": "laptop",
+      "x": 110,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "ingest",
+      "label": "Location gateway",
+      "sub": "persistent connections",
+      "icon": "split",
+      "x": 340,
+      "y": 130,
+      "tone": "violet"
+    },
+    {
+      "id": "geo",
+      "label": "Geo index",
+      "sub": "in-memory · by city",
+      "icon": "grid",
+      "x": 600,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "history",
+      "label": "Location history",
+      "sub": "Kafka → storage",
+      "icon": "database",
+      "x": 870,
+      "y": 300,
+      "tone": "pink"
+    },
+    {
+      "id": "rider",
+      "label": "Rider",
+      "icon": "user",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "match",
+      "label": "Matching",
+      "sub": "ETA ranking · offers",
+      "icon": "server",
+      "x": 380,
+      "y": 330,
+      "tone": "green"
+    },
+    {
+      "id": "track",
+      "label": "Trip tracker",
+      "sub": "live map updates",
+      "icon": "flow",
+      "x": 640,
+      "y": 440,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "driver",
+      "to": "ingest"
+    },
+    {
+      "from": "ingest",
+      "to": "geo"
+    },
+    {
+      "from": "ingest",
+      "to": "history",
+      "optional": true
+    },
+    {
+      "from": "rider",
+      "to": "match"
+    },
+    {
+      "from": "match",
+      "to": "geo"
+    },
+    {
+      "from": "match",
+      "to": "driver",
+      "optional": true
+    },
+    {
+      "from": "ingest",
+      "to": "track"
+    },
+    {
+      "from": "track",
+      "to": "rider"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "Peak: **5 million drivers** online, each sending GPS every 4 seconds — **1.25 million location updates a second**. Riders create up to **20,000 ride requests a second** across hundreds of cities.",
+        "Requirements: show nearby cars on the rider's map; find and offer the **best available driver within ~2 s**; never assign one driver to two riders; during a trip, update the rider's map every few seconds with smooth movement; keep location history for fares, disputes and safety."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo",
+        "history",
+        "rider",
+        "match",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request",
+          "label": "lat, lng, heading"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request",
+          "label": "latest position"
+        },
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request",
+          "label": "book"
+        },
+        {
+          "from": "match",
+          "to": "geo",
+          "kind": "request",
+          "label": "nearby?"
+        },
+        {
+          "from": "ingest",
+          "to": "track",
+          "kind": "request"
+        },
+        {
+          "from": "track",
+          "to": "rider",
+          "kind": "response",
+          "label": "car moves"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M target",
+        "match": "< 2 s target",
+        "fresh": "≤ 4 s target"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Locations in the main database",
+      "body": [
+        "A first version stores positions in Postgres: `UPDATE drivers SET lat = …, lng = …` on every ping, and finds nearby drivers with a distance calculation over the table.",
+        "At 1.25 million updates a second the database drowns in write-ahead log, row versions and vacuum. The nearby query scans thousands of rows per request. Yet 99.9% of this data is worthless four seconds later."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "rider",
+        "match"
+      ],
+      "warn": [
+        "ingest"
+      ],
+      "nodeSub": {
+        "ingest": "UPDATE drivers × 1.25M/s → Postgres"
+      },
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request",
+          "label": "ping"
+        },
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request",
+          "label": "book"
+        },
+        {
+          "from": "match",
+          "to": "driver",
+          "kind": "miss",
+          "label": "match takes 9 s"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ingest",
+          "text": "DB saturated",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "upd": "40k/s max",
+        "match": "9 s",
+        "fresh": "30 s+"
+      },
+      "quiz": {
+        "question": "What kind of store fits “latest position of each driver, searched by area”?",
+        "options": [
+          {
+            "text": "An in-memory geospatial index holding only the latest position, sharded by region, with history sent separately to cheap append-only storage",
+            "correct": true,
+            "why": "Yes — separate the hot ephemeral state from the durable history; each gets a store built for it."
+          },
+          {
+            "text": "A bigger Postgres with a spatial index",
+            "why": "Spatial indexes help reads, but a million durable row updates a second is the real problem."
+          },
+          {
+            "text": "Write every ping to Kafka and query Kafka for nearby drivers",
+            "why": "Kafka is a log, not an index — it can't answer “who's within 2 km?”."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Cells: turning geometry into keys",
+      "body": [
+        "Spatial indexes divide the Earth into **cells** with IDs: **geohash** (nested rectangles encoded as a string — shared prefixes mean nearby), Google's **S2** (cells on a cube projected onto the sphere) and Uber's **H3** (hexagons at 16 resolutions).",
+        "Hexagons have a useful property: all six neighbours are the same distance from the centre, so *“this cell plus its ring of neighbours”* is a good approximation of a circle. Nearby search becomes: look up a handful of cell keys, then filter by exact distance. Cells also make natural shard keys and aggregation units (supply and demand per cell)."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo"
+      ],
+      "focus": [
+        "geo"
+      ],
+      "nodeSub": {
+        "geo": "H3 res 9 · ~0.1 km² cells"
+      },
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request",
+          "label": "cell 8961892…"
+        }
+      ],
+      "metrics": {
+        "upd": "—",
+        "match": "—",
+        "fresh": "—"
+      },
+      "code": {
+        "title": "Cells and neighbourhoods with H3",
+        "note": "Resolution 9 hexagons are about 0.1 km² — a few city blocks; a 2-ring disk covers roughly a 1 km radius.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import h3   # h3-py v4",
+              "",
+              "lat, lng = 12.9716, 77.5946          # Bengaluru, MG Road",
+              "cell = h3.latlng_to_cell(lat, lng, 9)",
+              "print(cell)                           # '8961892…' — a 64-bit cell id as hex",
+              "",
+              "# The rider's cell plus two rings of neighbours: 1 + 6 + 12 = 19 cells to search",
+              "search_cells = h3.grid_disk(cell, 2)",
+              "print(len(search_cells))              # 19",
+              "",
+              "# Parent cells give coarser aggregation (e.g. demand per neighbourhood)",
+              "print(h3.cell_to_parent(cell, 7))",
+              "",
+              "# Exact distance for the final filter",
+              "print(h3.great_circle_distance((lat, lng), (12.9750, 77.6050), unit=\"km\"))   # ≈ 1.19"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The ingest path",
+      "body": [
+        "Driver apps keep a **persistent connection** to a location gateway and send compact updates (position, heading, speed, status). The gateway validates them, drops out-of-order or impossible jumps, and writes the **latest** position into an in-memory geo index — Redis `GEOADD` or a custom service — **sharded by city**.",
+        "Each update also refreshes a short **TTL**: a driver whose app dies disappears from search within seconds. In parallel, every update goes to **Kafka** for history and analytics; nothing durable sits on the hot path."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo",
+        "history"
+      ],
+      "focus": [
+        "ingest",
+        "geo"
+      ],
+      "nodeSub": {
+        "ingest": "1.25M updates/s",
+        "geo": "latest only · 30 s TTL"
+      },
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request",
+          "label": "ping"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request",
+          "label": "GEOADD (city shard)"
+        },
+        {
+          "from": "ingest",
+          "to": "history",
+          "kind": "handshake",
+          "label": "to Kafka"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "geo",
+          "text": "sub-ms writes",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "—",
+        "fresh": "≤ 4 s"
+      },
+      "code": {
+        "title": "Latest position, availability and liveness",
+        "note": "Only available drivers go in the searchable set; status changes move them in and out.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function onLocation(driverId, { lat, lng, heading, speed, ts }) {",
+              "  const prev = await lastSeen.get(driverId);",
+              "  if (prev && ts <= prev.ts) return;                                  // out-of-order packet",
+              "  if (prev && impliedSpeedKmh(prev, { lat, lng, ts }) > 250) return;   // GPS jump: ignore",
+              "",
+              "  const city = cityOf(lat, lng);                                     // shard key, e.g. \"blr\"",
+              "  const status = await driverStatus(driverId);                       // available | on_trip | offline",
+              "",
+              "  const tx = redis.multi();",
+              "  if (status === \"available\") tx.geoAdd(`drivers:${city}:available`, { longitude: lng, latitude: lat, member: driverId });",
+              "  else tx.zRem(`drivers:${city}:available`, driverId);              // GEO sets are sorted sets",
+              "  tx.hSet(`driver:${driverId}`, { lat, lng, heading, speed, ts, city });",
+              "  tx.set(`alive:${driverId}`, \"1\", { EX: 30 });                      // liveness heartbeat",
+              "  await tx.exec();",
+              "",
+              "  await lastSeen.set(driverId, { lat, lng, ts });",
+              "  producer.send({ topic: \"driver-locations.v1\", messages: [{ key: driverId, value: encode({ driverId, lat, lng, heading, speed, ts }) }] });",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Nearest isn't best — and two riders want the same car",
+      "body": [
+        "The search returns the driver 600 m away in a straight line — on the other side of a river, 14 minutes by road. A driver 1.4 km away on the same road would arrive in 4.",
+        "Worse, at a stadium exit 3,000 riders book at once. Two matching workers both pick driver D-88 as best for different riders and both send offers; one rider gets *“driver cancelled”* a minute later."
+      ],
+      "show": [
+        "rider",
+        "match",
+        "geo",
+        "driver",
+        "ingest"
+      ],
+      "warn": [
+        "match"
+      ],
+      "nodeSub": {
+        "match": "straight-line · no locking"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request",
+          "label": "book"
+        },
+        {
+          "from": "match",
+          "to": "geo",
+          "kind": "request",
+          "label": "nearest 1"
+        },
+        {
+          "from": "match",
+          "to": "driver",
+          "kind": "miss",
+          "label": "D-88 offered twice"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "match",
+          "text": "bad ETAs, double offers",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "2 s (often wrong)",
+        "fresh": "≤ 4 s"
+      },
+      "quiz": {
+        "question": "How should matching work?",
+        "options": [
+          {
+            "text": "Take candidates from the geo index, rank them by real road ETA, and atomically reserve a driver before offering, with a timeout that releases them",
+            "correct": true,
+            "why": "Yes — geometry finds candidates, the routing engine ranks them, and an atomic reservation prevents double offers."
+          },
+          {
+            "text": "Offer the ride to every nearby driver at once",
+            "why": "Drivers race and most are disappointed; riders may still get two."
+          },
+          {
+            "text": "Use a bigger search radius",
+            "why": "More candidates, same wrong ranking and races."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Candidates, ETAs, reservation",
+      "body": [
+        "**Candidates**: search the rider's cell neighbourhood for available drivers (say 20 within 3 km). **Rank**: ask a **routing engine** for road ETAs from each candidate to the pickup, adjusted for heading — a driver facing away on a one-way street is far. **Reserve**: atomically mark the best driver as *offered* (only if still available), then send the offer with a 15-second timeout; on decline or timeout, release and try the next.",
+        "In dense hot spots, **batch matching** — collect requests for a second or two and solve the assignment for all riders and drivers together — beats greedy one-at-a-time and lowers total pickup time."
+      ],
+      "show": [
+        "rider",
+        "match",
+        "geo",
+        "driver",
+        "ingest"
+      ],
+      "focus": [
+        "match"
+      ],
+      "nodeSub": {
+        "match": "20 candidates → ETA → reserve"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request",
+          "label": "book"
+        },
+        {
+          "from": "match",
+          "to": "geo",
+          "kind": "request",
+          "label": "GEOSEARCH 3 km"
+        },
+        {
+          "from": "match",
+          "to": "driver",
+          "kind": "request",
+          "label": "offer (reserved 15 s)"
+        },
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "response",
+          "label": "accepted"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "match",
+          "text": "matched in 1.4 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "1.4 s p95",
+        "fresh": "≤ 4 s"
+      },
+      "code": {
+        "title": "Search, rank, reserve atomically",
+        "note": "The Lua script runs atomically in Redis, so only one matcher can move a driver from available to offered.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const RESERVE = `",
+              "  if redis.call('ZSCORE', KEYS[1], ARGV[1]) == false then return 0 end   -- no longer available",
+              "  redis.call('ZREM', KEYS[1], ARGV[1])                                    -- hide from other searches",
+              "  redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])                      -- offer:<driver> = rideId",
+              "  return 1`;",
+              "",
+              "export async function matchRide(ride) {",
+              "  const city = cityOf(ride.pickup.lat, ride.pickup.lng);",
+              "  const candidates = await redis.geoSearch(",
+              "    `drivers:${city}:available`,",
+              "    { longitude: ride.pickup.lng, latitude: ride.pickup.lat },",
+              "    { radius: 3, unit: \"km\" },",
+              "    { SORT: \"ASC\", COUNT: 20 });",
+              "",
+              "  const etas = await routing.etaMatrix(candidates.map(positionOf), ride.pickup);   // road ETAs, heading-aware",
+              "  const ranked = candidates.map((id, i) => ({ id, eta: etas[i] })).sort((a, b) => a.eta - b.eta);",
+              "",
+              "  for (const { id } of ranked) {",
+              "    const ok = await redis.eval(RESERVE, {",
+              "      keys: [`drivers:${city}:available`, `offer:${id}`],",
+              "      arguments: [id, ride.id, \"15000\"],",
+              "    });",
+              "    if (!ok) continue;                                    // someone else reserved them",
+              "    if (await offerAndWait(id, ride, 15_000)) return id;   // accepted",
+              "    await releaseDriver(city, id);                         // declined or timed out",
+              "  }",
+              "  return null;                                              // widen the radius or queue the request",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Live tracking during the trip",
+      "body": [
+        "Once matched, the driver's updates are also published on the **trip's channel**; the rider's app subscribes over its own persistent connection. Only trip participants receive them — not everyone nearby.",
+        "Updates every 4 s would look jumpy, so the app **interpolates** between positions along the heading and **snaps** to the road; if updates stop, it shows the last position with *“updated 20 s ago”* rather than inventing movement."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "track",
+        "rider"
+      ],
+      "focus": [
+        "track"
+      ],
+      "nodeSub": {
+        "track": "trip:7731 channel"
+      },
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request",
+          "label": "ping"
+        },
+        {
+          "from": "ingest",
+          "to": "track",
+          "kind": "request",
+          "label": "on-trip update"
+        },
+        {
+          "from": "track",
+          "to": "rider",
+          "kind": "response",
+          "label": "smooth marker"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "rider",
+          "text": "smooth, honest map",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "1.4 s p95",
+        "fresh": "≤ 4 s (+ interpolation)"
+      },
+      "code": {
+        "title": "Server fan-out and client-side smoothing",
+        "note": "Interpolation is presentation only: the server still sends real positions, and the marker never runs ahead of the last one.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// In the location gateway: drivers on a trip also feed the trip channel",
+              "if (status === \"on_trip\") {",
+              "  const tripId = await redis.get(`driver:${driverId}:trip`);",
+              "  await redis.publish(`trip:${tripId}`, JSON.stringify({ lat, lng, heading, ts }));",
+              "}"
+            ]
+          },
+          {
+            "lang": "react",
+            "lines": [
+              "import { useEffect, useRef, useState } from \"react\";",
+              "",
+              "// Animate the car marker from its previous position to the latest one over ~one update interval",
+              "export function useSmoothedPosition(latest, durationMs = 4000) {",
+              "  const [pos, setPos] = useState(latest);",
+              "  const from = useRef(latest);",
+              "",
+              "  useEffect(() => {",
+              "    if (!latest) return;",
+              "    const start = performance.now();",
+              "    const origin = from.current ?? latest;",
+              "    let frame;",
+              "    const step = (now) => {",
+              "      const t = Math.min(1, (now - start) / durationMs);",
+              "      setPos({",
+              "        lat: origin.lat + (latest.lat - origin.lat) * t,",
+              "        lng: origin.lng + (latest.lng - origin.lng) * t,",
+              "        heading: latest.heading,",
+              "      });",
+              "      if (t < 1) frame = requestAnimationFrame(step);",
+              "      else from.current = latest;",
+              "    };",
+              "    frame = requestAnimationFrame(step);",
+              "    return () => { cancelAnimationFrame(frame); from.current = latest; };",
+              "  }, [latest, durationMs]);",
+              "",
+              "  return pos;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "History, replay and graceful degradation",
+      "body": [
+        "Kafka feeds the **history**: a stream job writes trip traces to columnar files in object storage, used for fare calculation from the actual route, disputes and safety investigations, ETA model training and supply-and-demand heat maps per cell. Retention follows privacy rules.",
+        "Plan for failure per city: geo-index shards are rebuilt from the next 4 seconds of pings, so a lost shard heals itself quickly. If routing is slow, fall back to straight-line ETAs; if the rider's channel drops, the app reconnects and fetches the latest position. Show staleness honestly."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo",
+        "history",
+        "rider",
+        "match",
+        "track"
+      ],
+      "focus": [
+        "history"
+      ],
+      "nodeSub": {
+        "history": "trip traces · heat maps",
+        "geo": "rebuilt from pings"
+      },
+      "flows": [
+        {
+          "from": "ingest",
+          "to": "history",
+          "kind": "handshake",
+          "label": "all pings"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request",
+          "label": "self-healing state"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "1.4 s p95",
+        "fresh": "≤ 4 s"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Locations are **write-heavy and ephemeral**: keep only the latest position in an **in-memory geo index** sharded by city, with TTL liveness; send every ping to **Kafka** for history.  Use **cells** (geohash, S2, **H3**) to turn nearby search into a few key lookups.",
+        "Match by **candidates → road ETA → atomic reservation** with offer timeouts; batch-match hot spots.  Publish on-trip updates to a **trip channel** and smooth them on the client.  Rebuild lost state from fresh pings and degrade honestly.  See how Uber approached this in the real-world case."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo",
+        "history",
+        "rider",
+        "match",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request"
+        },
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request"
+        },
+        {
+          "from": "match",
+          "to": "geo",
+          "kind": "request"
+        },
+        {
+          "from": "match",
+          "to": "driver",
+          "kind": "request"
+        },
+        {
+          "from": "track",
+          "to": "rider",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "upd": "1.25M/s",
+        "match": "1.4 s p95",
+        "fresh": "≤ 4 s"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design the location and matching system for a ride-hailing app.”",
+      "body": [
+        "Numbers, the ingest path, nearby search, matching correctness and the live map."
+      ],
+      "show": [
+        "driver",
+        "ingest",
+        "geo",
+        "history",
+        "rider",
+        "match",
+        "track"
+      ],
+      "flows": [
+        {
+          "from": "driver",
+          "to": "ingest",
+          "kind": "request"
+        },
+        {
+          "from": "ingest",
+          "to": "geo",
+          "kind": "request"
+        },
+        {
+          "from": "rider",
+          "to": "match",
+          "kind": "request"
+        },
+        {
+          "from": "match",
+          "to": "driver",
+          "kind": "request"
+        },
+        {
+          "from": "track",
+          "to": "rider",
+          "kind": "response"
+        }
+      ],
+      "answer": [
+        "Five million online drivers sending GPS every four seconds is about 1.25 million writes a second, and almost all of it is stale within seconds. So I'd keep only the latest position per driver in an in-memory geospatial index — Redis GEO or a custom service — sharded by city, with a TTL heartbeat so dead apps vanish, and stream every ping to Kafka for durable history.",
+        "For nearby search I'd use a cell system like H3 or geohash: the rider's cell plus a ring of neighbours gives the candidate set, then an exact distance filter. Cells also serve as shard keys and as units for supply-and-demand aggregation.",
+        "Matching takes the top candidates, ranks them by real road ETA from a routing engine — not straight-line distance — and atomically reserves the best driver, for example with a Lua script that removes them from the available set, before sending an offer with a timeout. Declines or timeouts release the driver and we move to the next. In dense hot spots I'd batch requests for a second or two and solve the assignment jointly.",
+        "During the trip, the driver's updates go to a trip-specific channel the rider subscribes to; the app interpolates and snaps to roads but shows staleness if updates stop. Failures are mostly self-healing because state is rebuilt from the next pings, and history in Kafka and object storage supports fares, disputes and ETA models."
+      ]
+    }
+  ]
+}

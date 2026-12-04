@@ -524,7 +524,11 @@
         {
           "id": "ride-hailing",
           "title": "Ride-Hailing Location Tracking",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Write-heavy ephemeral location data, geospatial cells (geohash, H3), an in-memory geo index sharded by city, ETA-ranked matching with atomic driver reservation, live trip tracking and location history.",
+          "minutes": 14,
+          "level": "Advanced",
+          "caseId": "uber-location"
         },
         {
           "id": "notifications",
