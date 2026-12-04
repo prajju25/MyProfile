@@ -25,6 +25,10 @@ const useTrackTitles = (track: Track | undefined) =>
     return titles;
   }, [track]);
 
+/** Phones start on the flat diagram; larger screens start in 3D. A saved choice wins. */
+const defaultView = (): StageView =>
+  window.matchMedia?.("(max-width: 767px)").matches ? "2d" : "3d";
+
 type LessonViewProps = {
   lesson: Lesson;
   track: string;
@@ -36,7 +40,7 @@ type LessonViewProps = {
 const LessonView = ({ lesson, track, trackData, index, titles }: LessonViewProps) => {
   const navigate = useNavigate();
   const stageRef = useRef<StageHandle>(null);
-  const [view, setView] = usePersistentState<StageView>("pk-learn-view", "3d", STAGE_VIEWS);
+  const [view, setView] = usePersistentState<StageView>("pk-learn-view", defaultView(), STAGE_VIEWS);
   const [paused, setPaused] = useState(prefersReducedMotion);
   const [codeOpen, setCodeOpen] = useState(false);
   const [stageSize, setStageSize] = useState<SectionSize>("normal");

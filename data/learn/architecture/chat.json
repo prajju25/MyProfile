@@ -1,0 +1,906 @@
+{
+  "id": "chat",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Design Case Studies",
+  "title": "Chat (WhatsApp-style)",
+  "subtitle": "Design a messenger for 500 million daily users: messages arrive in well under a second, never get lost when phones go offline, stay in order, show ticks for sent, delivered and read — and the server can't read them.",
+  "minutes": 15,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Persistent connections and gateways",
+      "step": 3
+    },
+    {
+      "text": "Store, sequence, then deliver",
+      "step": 4
+    },
+    {
+      "text": "Offline sync, push and receipts",
+      "step": 6
+    },
+    {
+      "text": "Group fan-out",
+      "step": 7
+    },
+    {
+      "text": "Multi-device and end-to-end encryption",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "lat",
+      "label": "Delivery latency"
+    },
+    {
+      "id": "lost",
+      "label": "Lost messages"
+    },
+    {
+      "id": "conns",
+      "label": "Connections"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "alice",
+      "label": "Alice",
+      "sub": "phone",
+      "icon": "laptop",
+      "x": 110,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "bob",
+      "label": "Bob",
+      "sub": "phone + laptop",
+      "icon": "laptop",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "gw",
+      "label": "Gateways",
+      "sub": "WebSocket / MQTT",
+      "icon": "split",
+      "x": 340,
+      "y": 290,
+      "tone": "violet"
+    },
+    {
+      "id": "chat",
+      "label": "Chat service",
+      "sub": "sequence · route",
+      "icon": "server",
+      "x": 600,
+      "y": 290,
+      "tone": "green"
+    },
+    {
+      "id": "presence",
+      "label": "Presence registry",
+      "sub": "user → gateway",
+      "icon": "grid",
+      "x": 600,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "store",
+      "label": "Message store",
+      "sub": "per conversation",
+      "icon": "database",
+      "x": 620,
+      "y": 440,
+      "tone": "pink"
+    },
+    {
+      "id": "push",
+      "label": "Push",
+      "sub": "APNs / FCM",
+      "icon": "bolt",
+      "x": 870,
+      "y": 290,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "alice",
+      "to": "gw"
+    },
+    {
+      "from": "bob",
+      "to": "gw"
+    },
+    {
+      "from": "gw",
+      "to": "chat"
+    },
+    {
+      "from": "chat",
+      "to": "presence"
+    },
+    {
+      "from": "chat",
+      "to": "store"
+    },
+    {
+      "from": "chat",
+      "to": "push"
+    },
+    {
+      "from": "push",
+      "to": "bob",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "**500M daily users**, ~100 messages each: **50B messages/day**, ~580,000/s on average and over 1M/s at peaks. One-to-one chats and groups up to 1,000 members; text plus media; each user may have a phone and several linked devices.",
+        "Requirements: online delivery **< 300 ms**; **no message lost** even if the phone is offline for days; **per-conversation order**; sent ✓, delivered ✓✓ and read receipts; **end-to-end encryption** — servers relay and store ciphertext only."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store",
+        "push"
+      ],
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "send"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request",
+          "label": "persist"
+        },
+        {
+          "from": "chat",
+          "to": "gw",
+          "kind": "response",
+          "label": "deliver"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "lat": "< 300 ms target",
+        "lost": "0 target",
+        "conns": "~300M concurrent"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Polling for messages",
+      "body": [
+        "A first version uses HTTP: every app asks *“anything new?”* every 2 seconds. With 300 million phones online that's **150 million requests a second**, 99% of them returning nothing.",
+        "Messages still wait up to 2 seconds, batteries drain from constant radio wake-ups, and the servers burn CPU on TLS handshakes and empty responses."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat"
+      ],
+      "warn": [
+        "gw"
+      ],
+      "nodeSub": {
+        "gw": "150M polls/s · 99% empty"
+      },
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "anything new?"
+        },
+        {
+          "from": "bob",
+          "to": "gw",
+          "kind": "request",
+          "label": "anything new?"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "miss",
+          "label": "no · no · no"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "gw",
+          "text": "waste + 2 s delay",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lat": "up to 2 s",
+        "lost": "0",
+        "conns": "none persistent"
+      },
+      "quiz": {
+        "question": "How should messages reach an online phone?",
+        "options": [
+          {
+            "text": "Keep one long-lived connection per device and push messages down it the moment they arrive",
+            "correct": true,
+            "why": "Yes — WebSocket or MQTT connections held by gateway servers; idle connections cost memory, not requests."
+          },
+          {
+            "text": "Poll every 10 seconds instead",
+            "why": "Fewer requests, much worse latency."
+          },
+          {
+            "text": "Send every message as a push notification",
+            "why": "Push services are best-effort, rate-limited and slow for chat traffic."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Gateways hold the connections",
+      "body": [
+        "**Connection gateways** terminate long-lived WebSocket (or MQTT) connections — hundreds of thousands per server with tuned kernels — and do little else: authenticate, heartbeat, and pass frames to and from the chat service. They're stateless apart from the sockets, so they scale horizontally.",
+        "When a device connects, its gateway records *user:device → gateway-17* in a **presence registry** (Redis) with a short TTL refreshed by heartbeats. To reach Bob, the chat service looks him up and sends the message to *his* gateway's channel."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence"
+      ],
+      "focus": [
+        "gw",
+        "presence"
+      ],
+      "nodeSub": {
+        "gw": "500k sockets per node",
+        "presence": "bob:phone → gw-17"
+      },
+      "flows": [
+        {
+          "from": "bob",
+          "to": "gw",
+          "kind": "handshake",
+          "label": "connect + auth"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request",
+          "label": "register"
+        },
+        {
+          "from": "chat",
+          "to": "presence",
+          "kind": "request",
+          "label": "bob:phone → gw-17"
+        }
+      ],
+      "metrics": {
+        "lat": "—",
+        "lost": "0",
+        "conns": "~600 gateways × 500k"
+      },
+      "code": {
+        "title": "A gateway: sockets in, routing channel out",
+        "note": "Each gateway subscribes only to its own channel, so a delivery reaches exactly the server holding the socket.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { WebSocketServer } from \"ws\";",
+              "",
+              "const GATEWAY_ID = process.env.GATEWAY_ID;           // e.g. \"gw-17\"",
+              "const sockets = new Map();                           // \"userId:deviceId\" → socket",
+              "const wss = new WebSocketServer({ port: 8443, maxPayload: 64 * 1024 });",
+              "",
+              "wss.on(\"connection\", async (ws, req) => {",
+              "  const { userId, deviceId } = await authenticate(req);          // token from the upgrade request",
+              "  const key = `${userId}:${deviceId}`;",
+              "  sockets.set(key, ws);",
+              "  await redis.hSet(`presence:${userId}`, deviceId, GATEWAY_ID);",
+              "  await redis.expire(`presence:${userId}`, 90);                // refreshed by heartbeats",
+              "",
+              "  ws.on(\"message\", (frame) => chat.handle({ userId, deviceId, frame }));   // to the chat service",
+              "  ws.on(\"pong\", () => redis.expire(`presence:${userId}`, 90));",
+              "  ws.on(\"close\", () => { sockets.delete(key); redis.hDel(`presence:${userId}`, deviceId); });",
+              "});",
+              "",
+              "setInterval(() => wss.clients.forEach((ws) => ws.ping()), 30_000);      // detect dead connections",
+              "",
+              "// Deliveries for sockets on this gateway",
+              "await subscriber.subscribe(`gw:${GATEWAY_ID}`, (raw) => {",
+              "  const { to, frame } = JSON.parse(raw);",
+              "  sockets.get(to)?.send(frame);",
+              "});"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Kernel and process limits for hundreds of thousands of sockets per host",
+              "ulimit -n 1048576                                    # open file descriptors (one per socket)",
+              "sysctl -w fs.file-max=2097152",
+              "sysctl -w net.core.somaxconn=65535                   # accept backlog for reconnect storms",
+              "sysctl -w net.ipv4.tcp_keepalive_time=120",
+              "sysctl -w net.ipv4.ip_local_port_range=\"1024 65535\"  # for gateway → backend connections"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Store, sequence, then deliver",
+      "body": [
+        "Alice's app sends the encrypted message with a **client message ID**. The chat service checks it isn't a retry, assigns the next **sequence number** for the conversation, and **persists** it — only then acks *sent ✓* to Alice. Durable before acknowledged means a crash can't lose an acked message.",
+        "Then it looks up the recipients' devices in the presence registry and publishes to their gateways. Ordering comes from the sequence number, not arrival time; clients sort and detect gaps by it. The store is partitioned by **conversation** (and a time or sequence bucket) so a chat's history is one cheap range read."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store"
+      ],
+      "focus": [
+        "chat",
+        "store"
+      ],
+      "nodeSub": {
+        "chat": "seq 4,812 assigned",
+        "store": "written (quorum)"
+      },
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "msg (client id c-91)"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request",
+          "label": "persist seq 4812"
+        },
+        {
+          "from": "chat",
+          "to": "gw",
+          "kind": "response",
+          "label": "✓ sent"
+        },
+        {
+          "from": "chat",
+          "to": "presence",
+          "kind": "request",
+          "label": "where is bob?"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "response",
+          "label": "deliver"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "chat",
+          "text": "180 ms end to end",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lat": "180 ms p95",
+        "lost": "0",
+        "conns": "300M"
+      },
+      "code": {
+        "title": "The send path",
+        "note": "The client retries with the same client message ID until it gets an ack, so the dedupe check turns retries into no-ops.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function handleSend({ userId, deviceId, frame }) {",
+              "  const { clientMsgId, conversationId, ciphertext } = decode(frame);",
+              "  await assertMember(conversationId, userId);",
+              "",
+              "  const seen = await redis.get(`dedupe:${userId}:${clientMsgId}`);",
+              "  if (seen) return deliverTo(userId, deviceId, { type: \"ack\", clientMsgId, seq: Number(seen) });",
+              "",
+              "  const seq = await redis.incr(`seq:${conversationId}`);   // per-conversation order",
+              "  await cassandra.execute(INSERT_MESSAGE,",
+              "    [conversationId, Math.floor(seq / 10_000), seq, clientMsgId, userId, deviceId, ciphertext],",
+              "    { prepare: true, consistency: types.consistencies.localQuorum });",
+              "  await redis.set(`dedupe:${userId}:${clientMsgId}`, seq, { EX: 86_400 });",
+              "",
+              "  await deliverTo(userId, deviceId, { type: \"ack\", clientMsgId, seq });          // ✓ sent",
+              "",
+              "  for (const member of await membersOf(conversationId)) {",
+              "    const devices = await redis.hGetAll(`presence:${member}`);              // deviceId → gateway",
+              "    if (Object.keys(devices).length === 0) {",
+              "      await pushQueue.add(\"wake\", { userId: member, conversationId });      // offline: push later",
+              "      continue;",
+              "    }",
+              "    for (const [device, gateway] of Object.entries(devices)) {",
+              "      await redis.publish(`gw:${gateway}`, JSON.stringify({",
+              "        to: `${member}:${device}`, frame: encode({ type: \"msg\", conversationId, seq, ciphertext }),",
+              "      }));",
+              "    }",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Cassandra: one partition per conversation bucket, newest first",
+              "CREATE TABLE messages (",
+              "  conversation_id  uuid,",
+              "  bucket           int,          -- seq / 10000: keeps partitions bounded",
+              "  seq              bigint,",
+              "  client_msg_id    uuid,",
+              "  sender_id        uuid,",
+              "  sender_device    int,",
+              "  ciphertext       blob,         -- end-to-end encrypted; the server can't read it",
+              "  stored_at        timestamp,",
+              "  PRIMARY KEY ((conversation_id, bucket), seq)",
+              ") WITH CLUSTERING ORDER BY (seq DESC)",
+              "  AND default_time_to_live = 2592000;   -- relay copy kept 30 days for undelivered devices",
+              "",
+              "-- INSERT_MESSAGE",
+              "INSERT INTO messages (conversation_id, bucket, seq, client_msg_id, sender_id, sender_device, ciphertext, stored_at)",
+              "VALUES (?, ?, ?, ?, ?, ?, ?, toTimestamp(now()));"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Bob's phone is offline",
+      "body": [
+        "Bob is on a flight. The presence registry has no entry for him; a message published to his old gateway would vanish. When he lands, his phone reconnects to a *different* gateway — and some messages were sent while his previous connection was half-dead and silently dropped.",
+        "Alice sees *sent ✓* but never *delivered ✓✓*, and has no idea whether Bob will ever get it."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store"
+      ],
+      "warn": [
+        "bob"
+      ],
+      "nodeSub": {
+        "bob": "offline 9 h",
+        "presence": "no entry for bob"
+      },
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "3 messages"
+        },
+        {
+          "from": "chat",
+          "to": "presence",
+          "kind": "request",
+          "label": "where is bob?"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "miss",
+          "label": "nobody to deliver to"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bob",
+          "text": "still waiting",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "lat": "—",
+        "lost": "at risk",
+        "conns": "300M"
+      },
+      "quiz": {
+        "question": "How do you make delivery reliable across disconnects?",
+        "options": [
+          {
+            "text": "Treat live delivery as an optimisation: messages are already stored, each device syncs everything after its last acknowledged sequence on reconnect, and a push notification wakes offline phones",
+            "correct": true,
+            "why": "Yes — store-and-forward with per-device cursors; live pushes just make it fast."
+          },
+          {
+            "text": "Retry publishing to the gateway until Bob is online",
+            "why": "Ties up workers and still fails if he reconnects elsewhere."
+          },
+          {
+            "text": "Ask Alice to resend",
+            "why": "Users expect the system to do this."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Sync, push and receipts",
+      "body": [
+        "Every device remembers the **last sequence it has acked** per conversation. On reconnect it asks *“everything after 4,809”* and gets exactly the missing messages, in order — no matter which gateway it lands on. While offline, a **push notification** (APNs/FCM) wakes the app to sync.",
+        "**Receipts are messages too**: when Bob's device stores message 4,812 it sends *delivered up to 4,812*; when he opens the chat, *read up to 4,812*. Sending the highest sequence instead of one receipt per message keeps receipt traffic small."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store",
+        "push"
+      ],
+      "focus": [
+        "push",
+        "store"
+      ],
+      "nodeSub": {
+        "bob": "synced from seq 4,809",
+        "push": "wake + badge"
+      },
+      "flows": [
+        {
+          "from": "chat",
+          "to": "push",
+          "kind": "request",
+          "label": "wake bob"
+        },
+        {
+          "from": "push",
+          "to": "bob",
+          "kind": "response",
+          "label": "notification"
+        },
+        {
+          "from": "bob",
+          "to": "gw",
+          "kind": "request",
+          "label": "sync after 4809"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request",
+          "label": "range read"
+        },
+        {
+          "from": "gw",
+          "to": "alice",
+          "kind": "response",
+          "label": "✓✓ delivered up to 4812"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bob",
+          "text": "nothing lost",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "lat": "180 ms online · on reconnect offline",
+        "lost": "0",
+        "conns": "300M"
+      },
+      "code": {
+        "title": "Catch-up sync by cursor",
+        "note": "The same read serves a new linked device, a reinstall, or a phone back from a flight.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "// Called when a device reconnects, once per conversation with unread activity",
+              "export async function syncConversation({ userId, deviceId, conversationId, afterSeq, limit = 500 }) {",
+              "  await assertMember(conversationId, userId);",
+              "  const latest = Number(await redis.get(`seq:${conversationId}`));",
+              "  const out = [];",
+              "",
+              "  // Walk buckets from the cursor forward until caught up or the page is full",
+              "  for (let bucket = Math.floor((afterSeq + 1) / 10_000); out.length < limit && bucket * 10_000 <= latest; bucket++) {",
+              "    const rows = await cassandra.execute(",
+              "      \"SELECT seq, sender_id, ciphertext FROM messages WHERE conversation_id = ? AND bucket = ? AND seq > ? ORDER BY seq ASC LIMIT ?\",",
+              "      [conversationId, bucket, afterSeq, limit - out.length], { prepare: true });",
+              "    out.push(...rows.rows);",
+              "  }",
+              "  return { messages: out, hasMore: out.length === limit };",
+              "}",
+              "",
+              "// Receipts: one small frame acknowledges everything up to a sequence",
+              "export async function handleReceipt({ userId, conversationId, kind, upToSeq }) {   // kind: delivered | read",
+              "  await receipts.advance(conversationId, userId, kind, upToSeq);                   // monotonic max",
+              "  await notifyMembers(conversationId, { type: \"receipt\", userId, kind, upToSeq });",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Groups: fan-out on delivery, not on storage",
+      "body": [
+        "A message to a 1,000-member group is **stored once** in the group's conversation log, not copied into 1,000 inboxes. Delivery fans out: look up all members' devices, **group them by gateway**, and send one batch per gateway rather than one publish per device.",
+        "Offline members simply sync from the group log later. Very large or broadcast-style groups use fewer receipts (aggregated counts) and rate limits on senders, since every message multiplies into thousands of deliveries."
+      ],
+      "show": [
+        "alice",
+        "gw",
+        "chat",
+        "presence",
+        "store"
+      ],
+      "focus": [
+        "chat"
+      ],
+      "nodeSub": {
+        "chat": "1 write → 1,000 members → 62 gateway batches"
+      },
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "group message"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request",
+          "label": "store once"
+        },
+        {
+          "from": "chat",
+          "to": "presence",
+          "kind": "request",
+          "label": "1,000 lookups (pipelined)"
+        },
+        {
+          "from": "chat",
+          "to": "gw",
+          "kind": "response",
+          "label": "62 batches"
+        }
+      ],
+      "metrics": {
+        "lat": "250 ms p95 (groups)",
+        "lost": "0",
+        "conns": "300M"
+      },
+      "code": {
+        "title": "Batch deliveries per gateway",
+        "note": "Pipelining the presence lookups turns 1,000 round trips into one.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function fanOut(conversationId, frame, members) {",
+              "  // One pipelined round trip for all presence lookups",
+              "  const pipeline = redis.multi();",
+              "  members.forEach((m) => pipeline.hGetAll(`presence:${m}`));",
+              "  const presences = await pipeline.exec();",
+              "",
+              "  const byGateway = new Map();                       // gateway → [\"user:device\", …]",
+              "  const offline = [];",
+              "  presences.forEach((devices, i) => {",
+              "    const entries = Object.entries(devices ?? {});",
+              "    if (entries.length === 0) offline.push(members[i]);",
+              "    for (const [device, gw] of entries) {",
+              "      if (!byGateway.has(gw)) byGateway.set(gw, []);",
+              "      byGateway.get(gw).push(`${members[i]}:${device}`);",
+              "    }",
+              "  });",
+              "",
+              "  await Promise.all([...byGateway].map(([gw, targets]) =>",
+              "    redis.publish(`gw:${gw}`, JSON.stringify({ toMany: targets, frame }))));",
+              "  if (offline.length) await pushQueue.addBulk(offline.map((userId) => ({ name: \"wake\", data: { userId, conversationId } })));",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Multi-device and end-to-end encryption",
+      "body": [
+        "With **end-to-end encryption** (the Signal protocol), each device has its own identity keys; the sender encrypts a message separately for **every device** of every recipient (groups use *sender keys* to avoid encrypting N times). Servers route and store only ciphertext and can't read content or forge messages.",
+        "This shapes the design: no server-side search of message text, no server-side spam scanning of content, history on a new device comes from another of the user's devices or an encrypted backup, and **media** is encrypted on the device and uploaded to object storage, with only the key and URL sent inside the message."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store",
+        "push"
+      ],
+      "focus": [
+        "alice",
+        "bob"
+      ],
+      "nodeSub": {
+        "alice": "encrypts per device",
+        "bob": "phone + laptop keys",
+        "store": "ciphertext only"
+      },
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request",
+          "label": "2 ciphertexts (bob's 2 devices)"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "response",
+          "label": "each device decrypts its copy"
+        }
+      ],
+      "metrics": {
+        "lat": "180 ms p95",
+        "lost": "0",
+        "conns": "300M"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Devices keep **persistent connections** to stateless **gateways**; a **presence registry** maps user devices to gateways.  The chat service **dedupes** by client message ID, assigns a **per-conversation sequence**, **persists**, acks *sent*, then routes to recipients' gateways.",
+        "Reliability comes from **sync by cursor** on reconnect plus **push** to wake offline phones; **receipts** are watermark messages.  Groups store once and **fan out per gateway**.  **End-to-end encryption** encrypts per device, so servers relay ciphertext and media lives encrypted in object storage."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store",
+        "push"
+      ],
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "presence",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "response"
+        },
+        {
+          "from": "chat",
+          "to": "push",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "lat": "180 ms p95",
+        "lost": "0",
+        "conns": "300M"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design WhatsApp.”",
+      "body": [
+        "Connections, the send path, offline delivery, groups and encryption — with numbers."
+      ],
+      "show": [
+        "alice",
+        "bob",
+        "gw",
+        "chat",
+        "presence",
+        "store",
+        "push"
+      ],
+      "flows": [
+        {
+          "from": "alice",
+          "to": "gw",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "chat",
+          "kind": "request"
+        },
+        {
+          "from": "chat",
+          "to": "store",
+          "kind": "request"
+        },
+        {
+          "from": "gw",
+          "to": "bob",
+          "kind": "response"
+        },
+        {
+          "from": "chat",
+          "to": "push",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "With 500 million daily users sending around 100 messages each, that's 50 billion messages a day — roughly 600,000 a second on average and over a million at peak, with a few hundred million devices online at once. Polling can't work at that scale, so each device holds a persistent WebSocket or MQTT connection to a gateway tier; gateways only authenticate, heartbeat and relay, and register user-device-to-gateway mappings in a presence registry like Redis.",
+        "On send, the client includes a client message ID. The chat service dedupes retries, assigns a per-conversation sequence number, writes the message to a store partitioned by conversation and bucket — Cassandra or similar — and only then acks ‘sent’. It then looks up recipients' devices and publishes to their gateways. Ordering and gap detection come from the sequence number.",
+        "Delivery to online devices is just the fast path. Every device keeps a cursor per conversation and syncs everything after it on reconnect; offline phones get a push notification to wake up. Delivered and read receipts are small watermark messages, ‘up to sequence N’. Groups store each message once and fan out per gateway, with offline members syncing later.",
+        "With end-to-end encryption, the sender encrypts per recipient device, the server only stores ciphertext for a limited time, and media is encrypted client-side and uploaded to object storage. That rules out server-side content search, so features like search happen on the device."
+      ]
+    }
+  ]
+}

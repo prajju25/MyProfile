@@ -1,0 +1,872 @@
+{
+  "id": "finops",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Architecture Thinking",
+  "title": "FinOps",
+  "subtitle": "The cloud bill doubled in six months, 40% of it belongs to no one, and finance wants to know why. Make cost visible per team and per unit of business, remove idle spend, buy capacity smartly — and treat cost as an architecture quality like latency.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Allocating every dollar",
+      "step": 2
+    },
+    {
+      "text": "Unit economics",
+      "step": 3
+    },
+    {
+      "text": "Right-size, schedule, clean up",
+      "step": 5
+    },
+    {
+      "text": "Commitments and spot capacity",
+      "step": 6
+    },
+    {
+      "text": "Architecture as the biggest cost lever",
+      "step": 7
+    },
+    {
+      "text": "FinOps as a practice",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "bill",
+      "label": "Monthly bill"
+    },
+    {
+      "id": "alloc",
+      "label": "Allocated to owners"
+    },
+    {
+      "id": "unit",
+      "label": "Cost per order"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "teams",
+      "label": "Product teams",
+      "icon": "user",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "compute",
+      "label": "Compute",
+      "sub": "VMs · pods · functions",
+      "icon": "server",
+      "x": 360,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "storage",
+      "label": "Storage & network",
+      "sub": "disks · S3 · transfer",
+      "icon": "database",
+      "x": 360,
+      "y": 440,
+      "tone": "pink"
+    },
+    {
+      "id": "bill",
+      "label": "Cost data",
+      "sub": "billing export",
+      "icon": "bolt",
+      "x": 610,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "tags",
+      "label": "Allocation",
+      "sub": "tags · labels · shares",
+      "icon": "grid",
+      "x": 860,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "finops",
+      "label": "FinOps practice",
+      "sub": "budgets · unit cost",
+      "icon": "star",
+      "x": 860,
+      "y": 420,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "teams",
+      "to": "compute"
+    },
+    {
+      "from": "teams",
+      "to": "storage"
+    },
+    {
+      "from": "compute",
+      "to": "bill"
+    },
+    {
+      "from": "storage",
+      "to": "bill"
+    },
+    {
+      "from": "tags",
+      "to": "bill"
+    },
+    {
+      "from": "bill",
+      "to": "finops"
+    },
+    {
+      "from": "finops",
+      "to": "teams",
+      "optional": true
+    },
+    {
+      "from": "compute",
+      "to": "storage",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The bill doubled — whose is it?",
+      "body": [
+        "An e-commerce company's cloud bill went from $90k to $186k a month in six months. Orders grew 20%. Finance asks which teams and features drove the rest.",
+        "Nobody can answer: 40% of resources have no owner tag, Kubernetes clusters are shared by 15 teams, and engineers never see the bill. Every team assumes the growth is someone else's."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill"
+      ],
+      "warn": [
+        "bill"
+      ],
+      "nodeSub": {
+        "bill": "$186k · 40% untagged"
+      },
+      "flows": [
+        {
+          "from": "teams",
+          "to": "compute",
+          "kind": "request",
+          "label": "launch freely"
+        },
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "miss",
+          "label": "no owner"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "miss",
+          "label": "no owner"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bill",
+          "text": "+107% vs orders +20%",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "bill": "$186k",
+        "alloc": "60%",
+        "unit": "unknown"
+      },
+      "quiz": {
+        "question": "What has to come first?",
+        "options": [
+          {
+            "text": "Visibility: attribute every cost to an owning team and service, and put it in front of the engineers who create it",
+            "correct": true,
+            "why": "Yes — you can't optimise or govern what nobody owns. Inform first, then optimise."
+          },
+          {
+            "text": "A company-wide 30% cut",
+            "why": "Cuts blindly — maybe the one service that drives revenue."
+          },
+          {
+            "text": "Buy reserved capacity for everything",
+            "why": "Commits to today's waste for years."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Allocate every dollar",
+      "body": [
+        "Define a small **tagging standard** — `team`, `service`, `environment`, `cost-centre` — and enforce it: provider default tags in Terraform, policies that block untagged resources, and Kubernetes **labels** with a tool like OpenCost/Kubecost to split shared clusters by namespace and requests.",
+        "Split **shared costs** (networking, platform, support) by a fair key such as usage share. Then publish **showback** — each team sees its costs weekly — or **chargeback** to budgets. The billing export (CUR, BigQuery billing export) becomes queryable data."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill",
+        "tags",
+        "finops"
+      ],
+      "focus": [
+        "tags"
+      ],
+      "nodeSub": {
+        "tags": "team · service · env",
+        "bill": "97% allocated"
+      },
+      "flows": [
+        {
+          "from": "tags",
+          "to": "bill",
+          "kind": "request",
+          "label": "owner on every line"
+        },
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request",
+          "label": "showback by team"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bill",
+          "text": "97% allocated",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "bill": "$186k",
+        "alloc": "97%",
+        "unit": "—"
+      },
+      "code": {
+        "title": "Tag by default, then query the bill",
+        "note": "Tags must be activated as cost-allocation tags in billing before they appear in the export.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Athena over the CUR 2.0 export: last month's cost by team and service",
+              "SELECT",
+              "  coalesce(nullif(resource_tags['user_team'], ''), 'UNTAGGED') AS team,",
+              "  line_item_product_code                                       AS service,",
+              "  round(sum(line_item_unblended_cost), 2)                      AS cost_usd",
+              "FROM cur2",
+              "WHERE billing_period = '2026-11'",
+              "GROUP BY 1, 2",
+              "ORDER BY cost_usd DESC",
+              "LIMIT 20;"
+            ]
+          },
+          {
+            "lang": "hcl",
+            "lines": [
+              "provider \"aws\" {",
+              "  region = \"ap-south-1\"",
+              "  default_tags {                     # applied to every resource this provider creates",
+              "    tags = {",
+              "      team        = var.team",
+              "      service     = var.service",
+              "      environment = var.environment  # prod | staging | dev",
+              "      cost-centre = var.cost_centre",
+              "      managed-by  = \"terraform\"",
+              "    }",
+              "  }",
+              "}",
+              "",
+              "variable \"team\" {",
+              "  type = string",
+              "  validation {",
+              "    condition     = contains([\"checkout\", \"catalog\", \"payments\", \"platform\", \"search\"], var.team)",
+              "    error_message = \"team must be one of the registered owning teams.\"",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Unit economics: cost per order",
+      "body": [
+        "Total spend should grow with the business; what matters is the **unit cost** — cost per order, per active user, per tenant, per GB processed. If orders grow 20% and cost per order is flat, the bill growing 20% is healthy.",
+        "Track unit cost per service over time and next to revenue per unit. It turns cost into an engineering metric: *checkout costs 2.1¢ per order, search 0.9¢*. Design reviews and ADRs can then compare options in cost per unit, not just monthly totals."
+      ],
+      "show": [
+        "teams",
+        "bill",
+        "finops"
+      ],
+      "focus": [
+        "finops"
+      ],
+      "nodeSub": {
+        "finops": "checkout 2.1¢ · search 0.9¢ per order"
+      },
+      "flows": [
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request",
+          "label": "cost ÷ orders"
+        }
+      ],
+      "metrics": {
+        "bill": "$186k",
+        "alloc": "97%",
+        "unit": "6.2¢"
+      },
+      "code": {
+        "title": "Cost per order, per service",
+        "note": "Divide each service's allocated monthly cost by the business volume it serves.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "monthly_cost_usd = {          # from the allocation query, last month",
+              "    \"checkout\": 63_000, \"search\": 27_000, \"catalog\": 21_000,",
+              "    \"recommendations\": 48_000, \"platform-shared\": 27_000,",
+              "}",
+              "orders = 3_000_000",
+              "",
+              "total = sum(monthly_cost_usd.values())",
+              "print(f\"total ${total:,} → {total / orders * 100:.1f}¢ per order\")",
+              "for service, cost in sorted(monthly_cost_usd.items(), key=lambda kv: -kv[1]):",
+              "    print(f\"{service:<16} {cost / orders * 100:5.2f}¢ per order  ({cost / total:.0%})\")",
+              "",
+              "# total $186,000 → 6.2¢ per order",
+              "# recommendations   1.60¢ per order  (26%)   ← worth asking what it adds per order",
+              "# checkout          2.10¢ per order  (34%)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Paying for idle",
+      "body": [
+        "Now that costs have owners, the waste is visible: production VMs average **12% CPU**, the database is two sizes larger than its p95 needs, and 14 dev and staging environments run 24/7 though they're used 50 hours a week.",
+        "Also found: 180 unattached disks, three years of daily snapshots, and logs at DEBUG level stored for a year."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill"
+      ],
+      "warn": [
+        "compute",
+        "storage"
+      ],
+      "nodeSub": {
+        "compute": "avg CPU 12% · dev 24/7",
+        "storage": "180 orphan disks"
+      },
+      "flows": [
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "miss",
+          "label": "idle capacity"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "miss",
+          "label": "forgotten storage"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "compute",
+          "text": "~35% waste",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "bill": "$186k",
+        "alloc": "97%",
+        "unit": "6.2¢"
+      },
+      "quiz": {
+        "question": "Which actions remove the most waste with the least risk?",
+        "options": [
+          {
+            "text": "Right-size from measured usage, scale non-production to zero outside working hours, and delete or tier storage nobody reads",
+            "correct": true,
+            "why": "Yes — the classic first wave: low risk, often 20–40% savings."
+          },
+          {
+            "text": "Move everything to the smallest instance type",
+            "why": "Ignores real peaks and breaks production."
+          },
+          {
+            "text": "Rewrite services in a faster language",
+            "why": "Expensive and slow; idle capacity is the cheaper target."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Right-size, schedule, clean up",
+      "body": [
+        "**Right-size** from p95 utilisation over 2–4 weeks, not averages; prefer autoscaling over fixed peak capacity; move to newer or ARM instance families. **Schedule** dev and staging to scale to zero nights and weekends — 168 hours become ~50.",
+        "**Clean up** with automation: orphaned disks and IPs, old snapshots, idle load balancers. Add **lifecycle policies** that move old objects to cheaper tiers and expire them, and cut log volume (levels, sampling, shorter retention)."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill"
+      ],
+      "focus": [
+        "compute",
+        "storage"
+      ],
+      "nodeSub": {
+        "compute": "autoscaled · dev off at night",
+        "storage": "lifecycle tiers"
+      },
+      "flows": [
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "hit",
+          "label": "−$38k"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "hit",
+          "label": "−$14k"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bill",
+          "text": "$134k",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "bill": "$134k",
+        "alloc": "97%",
+        "unit": "4.5¢"
+      },
+      "code": {
+        "title": "Find orphans, expire old data",
+        "note": "Run the clean-up reports weekly and send them to the owning team (from tags) before deleting anything.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_s3_bucket_lifecycle_configuration\" \"logs\" {",
+              "  bucket = aws_s3_bucket.logs.id",
+              "",
+              "  rule {",
+              "    id     = \"tier-then-expire\"",
+              "    status = \"Enabled\"",
+              "    filter {}",
+              "",
+              "    transition {",
+              "      days          = 30",
+              "      storage_class = \"STANDARD_IA\"     # infrequent access: cheaper storage",
+              "    }",
+              "    transition {",
+              "      days          = 90",
+              "      storage_class = \"GLACIER_IR\"      # archive with millisecond retrieval",
+              "    }",
+              "    expiration {",
+              "      days = 400                        # keep ~13 months, then delete",
+              "    }",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Unattached EBS volumes — paid for, used by nothing",
+              "aws ec2 describe-volumes --filters Name=status,Values=available \\",
+              "  --query 'Volumes[].{id:VolumeId,gb:Size,created:CreateTime,team:Tags[?Key==`team`]|[0].Value}' \\",
+              "  --output table",
+              "",
+              "# Snapshots older than 90 days",
+              "aws ec2 describe-snapshots --owner-ids self \\",
+              "  --query \"Snapshots[?StartTime<='$(date -d '-90 days' +%F)'].[SnapshotId,VolumeSize,StartTime]\" \\",
+              "  --output text | wc -l"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Commit for the baseline, spot for the flexible",
+      "body": [
+        "Look at the usage curve: a steady **baseline** runs 24/7, **peaks** come and go. Cover the baseline with **commitments** (Savings Plans, reserved instances, committed-use discounts) — large discounts for 1–3 year commitments. Leave peaks on-demand and autoscaled.",
+        "Run interruptible work — CI runners, batch jobs, stateless workers with retries — on **spot** capacity at a deep discount, spread across many instance types and handling the interruption notice. Commit only *after* right-sizing, or you lock in waste."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "bill",
+        "finops"
+      ],
+      "focus": [
+        "compute"
+      ],
+      "nodeSub": {
+        "compute": "baseline committed · batch on spot"
+      },
+      "flows": [
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "hit",
+          "label": "−$21k"
+        },
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request",
+          "label": "coverage 75%"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "bill",
+          "text": "$113k",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "bill": "$113k",
+        "alloc": "97%",
+        "unit": "3.8¢"
+      },
+      "code": {
+        "title": "Spot-first nodes for batch work; size the commitment",
+        "note": "Karpenter picks spot when it's available and falls back to on-demand; consolidation packs pods onto fewer nodes.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "# Commit to the level you're confident you'll use every hour, not the average",
+              "hourly_compute_spend = load_hourly_spend(days=60)            # $/hour on-demand-equivalent, after right-sizing",
+              "",
+              "baseline = sorted(hourly_compute_spend)[int(len(hourly_compute_spend) * 0.10)]   # 10th percentile hour",
+              "print(f\"commit ≈ ${baseline:,.0f}/hour\")",
+              "",
+              "covered = sum(min(h, baseline) for h in hourly_compute_spend) / sum(hourly_compute_spend)",
+              "print(f\"commitment would cover {covered:.0%} of compute spend\")   # the rest stays on-demand or spot"
+            ]
+          },
+          {
+            "lang": "yaml",
+            "lines": [
+              "apiVersion: karpenter.sh/v1",
+              "kind: NodePool",
+              "metadata:",
+              "  name: batch",
+              "spec:",
+              "  template:",
+              "    spec:",
+              "      requirements:",
+              "        - key: karpenter.sh/capacity-type",
+              "          operator: In",
+              "          values: [\"spot\", \"on-demand\"]      # spot preferred, on-demand as fallback",
+              "        - key: kubernetes.io/arch",
+              "          operator: In",
+              "          values: [\"arm64\"]                  # Graviton: better price-performance",
+              "        - key: karpenter.k8s.aws/instance-category",
+              "          operator: In",
+              "          values: [\"c\", \"m\", \"r\"]            # many types = fewer spot interruptions",
+              "      taints:",
+              "        - { key: workload, value: batch, effect: NoSchedule }   # only batch pods land here",
+              "      nodeClassRef: { group: karpenter.k8s.aws, kind: EC2NodeClass, name: default }",
+              "  disruption:",
+              "    consolidationPolicy: WhenEmptyOrUnderutilized",
+              "    consolidateAfter: 1m",
+              "  limits:",
+              "    cpu: \"400\""
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Architecture is the biggest lever",
+      "body": [
+        "Many costs are designed in. **Data transfer**: traffic between availability zones is charged in both directions, NAT gateways charge per GB processed, and internet egress is expensive — a chatty service mesh across zones or pulling container images through NAT can cost more than the compute.",
+        "Fixes are architectural: keep traffic **zone-local** where possible, use **private endpoints** for cloud storage, cache at the edge, compress, batch small messages, choose **managed or serverless** where utilisation is low, and keep **observability** volume proportional to value."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill"
+      ],
+      "focus": [
+        "storage"
+      ],
+      "nodeSub": {
+        "storage": "cross-AZ + NAT: $11k → $3k"
+      },
+      "flows": [
+        {
+          "from": "compute",
+          "to": "storage",
+          "kind": "request",
+          "label": "zone-local"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "hit",
+          "label": "−$8k"
+        }
+      ],
+      "metrics": {
+        "bill": "$105k",
+        "alloc": "97%",
+        "unit": "3.5¢"
+      },
+      "code": {
+        "title": "Keep traffic local and off the NAT",
+        "note": "A gateway endpoint for S3 has no hourly or per-GB charge, unlike sending the same traffic through a NAT gateway.",
+        "snippets": [
+          {
+            "lang": "yaml",
+            "lines": [
+              "# Kubernetes: prefer endpoints in the caller's own zone to cut cross-AZ traffic",
+              "apiVersion: v1",
+              "kind: Service",
+              "metadata:",
+              "  name: catalog",
+              "  annotations:",
+              "    service.kubernetes.io/topology-mode: Auto   # topology-aware routing",
+              "spec:",
+              "  selector: { app: catalog }",
+              "  ports: [{ port: 80, targetPort: 8080 }]"
+            ]
+          },
+          {
+            "lang": "hcl",
+            "lines": [
+              "# S3 traffic from private subnets goes direct instead of through the NAT gateway",
+              "resource \"aws_vpc_endpoint\" \"s3\" {",
+              "  vpc_id            = aws_vpc.main.id",
+              "  service_name      = \"com.amazonaws.ap-south-1.s3\"",
+              "  vpc_endpoint_type = \"Gateway\"",
+              "  route_table_ids   = aws_route_table.private[*].id",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "FinOps as a continuous practice",
+      "body": [
+        "FinOps is a loop, not a project: **inform** (allocation, showback, unit costs), **optimise** (right-sizing, commitments, architecture), **operate** (budgets, anomaly alerts, policies, reviews). Engineering, finance and product share the numbers and the decisions.",
+        "Bring cost into the engineering workflow: **cost estimates on pull requests** for infrastructure changes, cost as a criterion in ADRs, **budgets with forecast alerts** per team, **anomaly detection** for sudden spikes, and a monthly review of unit cost trends with each team."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill",
+        "tags",
+        "finops"
+      ],
+      "focus": [
+        "finops"
+      ],
+      "nodeSub": {
+        "finops": "budgets · anomalies · PR estimates"
+      },
+      "flows": [
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request",
+          "label": "daily data"
+        },
+        {
+          "from": "finops",
+          "to": "teams",
+          "kind": "hit",
+          "label": "alerts + reviews"
+        }
+      ],
+      "metrics": {
+        "bill": "$105k",
+        "alloc": "97%",
+        "unit": "3.5¢"
+      },
+      "code": {
+        "title": "Budgets and cost in the pull request",
+        "note": "A forecast alert fires before the money is spent; the PR estimate shows the cost before the change is merged.",
+        "snippets": [
+          {
+            "lang": "hcl",
+            "lines": [
+              "resource \"aws_budgets_budget\" \"payments_team\" {",
+              "  name         = \"payments-team-monthly\"",
+              "  budget_type  = \"COST\"",
+              "  limit_amount = \"25000\"",
+              "  limit_unit   = \"USD\"",
+              "  time_unit    = \"MONTHLY\"",
+              "",
+              "  cost_filter {",
+              "    name   = \"TagKeyValue\"",
+              "    values = [\"user:team$payments\"]",
+              "  }",
+              "",
+              "  notification {",
+              "    comparison_operator        = \"GREATER_THAN\"",
+              "    threshold                  = 90",
+              "    threshold_type             = \"PERCENTAGE\"",
+              "    notification_type          = \"FORECASTED\"     # alert on the projected month-end total",
+              "    subscriber_email_addresses = [\"payments-leads@example.com\"]",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# CI: compare the cost of the infrastructure on this branch with main",
+              "git checkout main && infracost breakdown --path infra/ --format json --out-file /tmp/base.json",
+              "git checkout \"$PR_BRANCH\"",
+              "infracost diff --path infra/ --compare-to /tmp/base.json",
+              "",
+              "#  + aws_db_instance.orders   db.r6g.large → db.r6g.2xlarge   +$530/month",
+              "#  Monthly cost change: +$530 (+4%)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Inform first**: enforce tags and labels, allocate shared costs, show each team its spend, and track **unit cost** (per order, user, tenant).  **Optimise**: right-size from p95, schedule non-production, clean up orphans, tier and expire storage, then **commit** for the baseline and use **spot** for interruptible work.",
+        "Remember **architecture drives cost**: data transfer, NAT, logs, utilisation.  **Operate** continuously: budgets with forecast alerts, anomaly detection, cost estimates in PRs and cost as an ADR criterion."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill",
+        "tags",
+        "finops"
+      ],
+      "flows": [
+        {
+          "from": "teams",
+          "to": "compute",
+          "kind": "request"
+        },
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "request"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "request"
+        },
+        {
+          "from": "tags",
+          "to": "bill",
+          "kind": "request"
+        },
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request"
+        },
+        {
+          "from": "finops",
+          "to": "teams",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "bill": "$105k",
+        "alloc": "97%",
+        "unit": "3.5¢"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Our cloud costs are growing faster than revenue. What do you do?”",
+      "body": [
+        "Show a sequence — visibility, quick wins, structural changes — and how you keep it from recurring."
+      ],
+      "show": [
+        "teams",
+        "compute",
+        "storage",
+        "bill",
+        "tags",
+        "finops"
+      ],
+      "flows": [
+        {
+          "from": "compute",
+          "to": "bill",
+          "kind": "request"
+        },
+        {
+          "from": "storage",
+          "to": "bill",
+          "kind": "request"
+        },
+        {
+          "from": "bill",
+          "to": "finops",
+          "kind": "request"
+        },
+        {
+          "from": "finops",
+          "to": "teams",
+          "kind": "hit"
+        }
+      ],
+      "answer": [
+        "I'd start with visibility. Enforce a tagging standard — team, service, environment — through Terraform default tags and policies, split shared Kubernetes and platform costs with something like OpenCost, and give every team a weekly showback. Then I'd express cost per unit of business — per order or per active tenant — because total spend should grow with volume; the question is whether unit cost is rising.",
+        "Quick wins come next: right-size from p95 utilisation, autoscale instead of provisioning for peak, turn off dev and staging outside working hours, delete orphaned disks and snapshots, add storage lifecycle policies and reduce log volume. Only after that would I buy Savings Plans or reservations for the steady baseline, and move CI and batch to spot with interruption handling.",
+        "The bigger savings are often architectural: cross-zone and NAT data transfer, chatty services, over-retained data, or always-on services with low utilisation that would be cheaper as serverless.",
+        "To keep it from recurring I'd make cost part of engineering: Infracost estimates on infrastructure PRs, cost as a criterion in ADRs, per-team budgets with forecast alerts, anomaly detection, and a monthly unit-cost review with each team."
+      ]
+    }
+  ]
+}

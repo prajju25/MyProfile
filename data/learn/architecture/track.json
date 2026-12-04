@@ -494,7 +494,10 @@
         {
           "id": "finops",
           "title": "FinOps",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Cost allocation and tagging, unit economics, right-sizing and scheduling, commitments and spot, architectural cost drivers like data transfer, and FinOps as a continuous practice.",
+          "minutes": 13,
+          "level": "Intermediate"
         }
       ]
     },
@@ -505,27 +508,43 @@
         {
           "id": "url-shortener",
           "title": "URL Shortener",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Capacity estimates, collision-free short codes from leased ID ranges, key-value storage with conditional writes, CDN and cache layers for redirects, 301 vs 302, async click analytics and abuse controls.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "chat",
           "title": "Chat (WhatsApp-style)",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Persistent connections and gateways, a presence registry, store-then-deliver with per-conversation sequence numbers, offline sync and push, receipts, group fan-out, multi-device and end-to-end encryption.",
+          "minutes": 15,
+          "level": "Advanced"
         },
         {
           "id": "ride-hailing",
           "title": "Ride-Hailing Location Tracking",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Write-heavy ephemeral location data, geospatial cells (geohash, H3), an in-memory geo index sharded by city, ETA-ranked matching with atomic driver reservation, live trip tracking and location history.",
+          "minutes": 14,
+          "level": "Advanced",
+          "caseId": "uber-location"
         },
         {
           "id": "notifications",
           "title": "Notification System",
-          "status": "soon"
+          "status": "ready",
+          "summary": "A central notification API, preferences and idempotency, priority queues per channel, rate-limited workers with retries, campaign fan-out by segment and time zone, provider failover and delivery tracking.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "mobile-money",
           "title": "Mobile Money & Payments",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Double-entry ledgers in one transaction, idempotent transfers with a state machine, USSD channel constraints, hot accounts on salary day, KYC limits, fraud checks and reconciliation against the trust account.",
+          "minutes": 15,
+          "level": "Advanced"
         }
       ]
     }
@@ -571,10 +590,13 @@
       {
         "id": "uber-location",
         "title": "Uber: Live Driver Locations",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "ride-hailing"
-        ]
+        ],
+        "summary": "Why hexagons (H3) beat squares for marketplace data, sharding dispatch by cell with consistent hashing, hot-spot handling, map matching noisy GPS to roads, and supply–demand per hexagon.",
+        "minutes": 13,
+        "level": "Advanced"
       }
     ]
   }

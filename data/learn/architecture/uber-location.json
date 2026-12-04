@@ -1,0 +1,722 @@
+{
+  "id": "uber-location",
+  "kind": "case",
+  "track": "architecture",
+  "module": "Real-World Problems",
+  "title": "Uber: Live Driver Locations",
+  "subtitle": "A ride-hailing marketplace across hundreds of cities: rectangles distort supply and demand, a stadium emptying overloads one shard, and GPS in dense downtowns puts cars on the wrong street. Walk through the ideas Uber has described publicly — hexagons, cell-sharded dispatch and map matching.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "ride-hailing"
+  ],
+  "learn": [
+    {
+      "text": "Why hexagons: H3",
+      "step": 3
+    },
+    {
+      "text": "Sharding dispatch by cell",
+      "step": 5
+    },
+    {
+      "text": "Map matching noisy GPS",
+      "step": 7
+    },
+    {
+      "text": "Supply and demand per hexagon",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "shard",
+      "label": "Hottest shard"
+    },
+    {
+      "id": "match",
+      "label": "Time to match"
+    },
+    {
+      "id": "route",
+      "label": "Points on the right road"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "drivers",
+      "label": "Driver apps",
+      "sub": "GPS stream",
+      "icon": "laptop",
+      "x": 110,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "riders",
+      "label": "Rider apps",
+      "icon": "user",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "edge",
+      "label": "Edge gateways",
+      "icon": "split",
+      "x": 340,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "supply",
+      "label": "Supply index",
+      "sub": "sharded by cell",
+      "icon": "grid",
+      "x": 600,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "dispatch",
+      "label": "Dispatch",
+      "sub": "matching",
+      "icon": "server",
+      "x": 600,
+      "y": 440,
+      "tone": "green"
+    },
+    {
+      "id": "market",
+      "label": "Marketplace",
+      "sub": "demand & pricing per hexagon",
+      "icon": "star",
+      "x": 870,
+      "y": 280,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "drivers",
+      "to": "edge"
+    },
+    {
+      "from": "riders",
+      "to": "edge"
+    },
+    {
+      "from": "edge",
+      "to": "supply"
+    },
+    {
+      "from": "edge",
+      "to": "dispatch"
+    },
+    {
+      "from": "dispatch",
+      "to": "supply"
+    },
+    {
+      "from": "supply",
+      "to": "market"
+    },
+    {
+      "from": "dispatch",
+      "to": "market",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "Millions of drivers stream GPS; riders in hundreds of cities request rides; prices respond to local supply and demand. The general design is in the ride-hailing lesson — this case looks at three problems that appear at Uber's scale and the approaches Uber has described in public talks and posts.",
+        "**One**: how to divide cities into areas for search, pricing and analytics. **Two**: how to shard dispatch so one busy area can't overload the system. **Three**: how to turn noisy GPS into the road a car is actually on. (Numbers below are illustrative.)"
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "edge",
+        "supply",
+        "dispatch",
+        "market"
+      ],
+      "flows": [
+        {
+          "from": "drivers",
+          "to": "edge",
+          "kind": "request",
+          "label": "GPS"
+        },
+        {
+          "from": "edge",
+          "to": "supply",
+          "kind": "request"
+        },
+        {
+          "from": "riders",
+          "to": "edge",
+          "kind": "request",
+          "label": "book"
+        },
+        {
+          "from": "edge",
+          "to": "dispatch",
+          "kind": "request"
+        },
+        {
+          "from": "dispatch",
+          "to": "supply",
+          "kind": "request",
+          "label": "nearby"
+        },
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "request",
+          "label": "supply per area"
+        }
+      ],
+      "metrics": {
+        "shard": "—",
+        "match": "—",
+        "route": "—"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Squares distort the marketplace",
+      "body": [
+        "Pricing and positioning need counts per area: *riders waiting* vs *drivers free*. With square grid cells (or geohash rectangles) a cell has neighbours at two different distances — edge-adjacent and corner-adjacent — so smoothing demand across neighbours over-weights some directions. Rectangles also change shape with latitude.",
+        "Neighbourhood polygons drawn by hand are worse: uneven sizes, constant redrawing as cities grow, and no way to compare areas across cities."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "supply",
+        "market"
+      ],
+      "warn": [
+        "market"
+      ],
+      "nodeSub": {
+        "market": "square cells · uneven neighbours"
+      },
+      "flows": [
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "miss",
+          "label": "skewed demand smoothing"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "market",
+          "text": "prices jump at cell edges",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "shard": "—",
+        "match": "—",
+        "route": "—"
+      },
+      "quiz": {
+        "question": "Which grid suits analysis that spreads values to neighbours?",
+        "options": [
+          {
+            "text": "A hexagonal grid — every neighbour shares an edge and sits at the same distance from the centre",
+            "correct": true,
+            "why": "Yes — that's the motivation Uber gave for building H3, its hierarchical hexagonal index."
+          },
+          {
+            "text": "Smaller squares",
+            "why": "Still two neighbour distances, just at a finer scale."
+          },
+          {
+            "text": "Postal codes",
+            "why": "Wildly different sizes and shapes, and different in every country."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "H3: a hierarchical hexagonal grid",
+      "body": [
+        "Uber built **H3** and open-sourced it in 2018: the globe is tiled with hexagons (plus 12 pentagons) at **16 resolutions**, each cell a 64-bit ID. Neighbours are uniform, so *k-rings* approximate circles and smoothing behaves the same in every direction; parents and children allow zooming from neighbourhood to city.",
+        "Hexagons don't nest perfectly (a parent's children only approximately cover it), so H3 is used for **indexing and aggregation**, with exact geometry where precision matters — such as city boundaries for regulation."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "supply",
+        "market"
+      ],
+      "focus": [
+        "market",
+        "supply"
+      ],
+      "nodeSub": {
+        "market": "H3 res 8 cells",
+        "supply": "drivers keyed by H3"
+      },
+      "flows": [
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "request",
+          "label": "counts per hexagon"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "market",
+          "text": "smooth gradients",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "shard": "—",
+        "match": "—",
+        "route": "—"
+      },
+      "code": {
+        "title": "Cover a city, aggregate by hexagon",
+        "note": "polygon_to_cells fills a boundary with hexagons; counting by cell ID is then a simple group-by.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import collections",
+              "import h3   # h3-py v4",
+              "",
+              "# Cover a service area with resolution-8 hexagons (~0.7 km² each)",
+              "service_area = h3.LatLngPoly([(12.86, 77.46), (12.86, 77.76), (13.10, 77.76), (13.10, 77.46)])",
+              "cells = h3.polygon_to_cells(service_area, 8)",
+              "print(len(cells), \"cells\")",
+              "",
+              "# Supply and demand per cell from the last minute of events",
+              "supply = collections.Counter(h3.latlng_to_cell(lat, lng, 8) for lat, lng in free_driver_positions)",
+              "demand = collections.Counter(h3.latlng_to_cell(lat, lng, 8) for lat, lng in open_request_positions)",
+              "",
+              "# Smooth demand over each cell's ring of neighbours — uniform in every direction",
+              "def smoothed(counter, cell, k=1):",
+              "    ring = h3.grid_disk(cell, k)",
+              "    return sum(counter[c] for c in ring) / len(ring)",
+              "",
+              "pressure = {c: smoothed(demand, c) / max(smoothed(supply, c), 1) for c in cells}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A stadium empties",
+      "body": [
+        "Dispatch is sharded by city. At 22:40 a cricket match ends: 40,000 people, thousands of ride requests in a few square kilometres within ten minutes. Every request — and every driver heading there — lands on the one shard that owns the city.",
+        "That shard's CPU hits 100%; matching for the whole city slows from 1.5 s to 12 s, including riders nowhere near the stadium."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "edge",
+        "supply",
+        "dispatch",
+        "market"
+      ],
+      "warn": [
+        "dispatch",
+        "supply"
+      ],
+      "nodeSub": {
+        "dispatch": "city shard at 100%",
+        "supply": "one shard per city"
+      },
+      "flows": [
+        {
+          "from": "riders",
+          "to": "edge",
+          "kind": "request",
+          "label": "3,000 requests / min"
+        },
+        {
+          "from": "edge",
+          "to": "dispatch",
+          "kind": "miss",
+          "label": "all to one shard"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dispatch",
+          "text": "whole city slow",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "shard": "100% CPU",
+        "match": "12 s",
+        "route": "—"
+      },
+      "quiz": {
+        "question": "What sharding keeps a local hot spot local?",
+        "options": [
+          {
+            "text": "Shard by small geographic cells spread across many nodes with consistent hashing, so a busy area maps to a few cells whose ownership can move",
+            "correct": true,
+            "why": "Yes — fine-grained cells spread load, and only the hot cells' owners work hard."
+          },
+          {
+            "text": "Give big cities bigger servers",
+            "why": "Vertical scaling has a ceiling, and the hot spot still competes with the rest of the city."
+          },
+          {
+            "text": "Shard by rider ID",
+            "why": "Nearby drivers would then be spread across every shard, so each search hits them all."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Shard dispatch by cell",
+      "body": [
+        "Uber engineers have described an earlier dispatch system that sharded supply by **geographic cells** (Google S2 at the time) across many nodes, using **Ringpop** — an open-source library combining **SWIM gossip** membership with a **consistent-hash ring**. Any node can receive a request and forward it to the cell's owner; when nodes join or leave, only a small share of cells move.",
+        "A search touches the owners of the few cells around the pickup. A hot spot concentrates on a handful of cells, which can be split to a finer resolution or given dedicated capacity, while the rest of the city is unaffected."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "edge",
+        "supply",
+        "dispatch",
+        "market"
+      ],
+      "focus": [
+        "supply",
+        "dispatch"
+      ],
+      "nodeSub": {
+        "supply": "cells on a hash ring · 120 nodes",
+        "dispatch": "forwards to cell owners"
+      },
+      "flows": [
+        {
+          "from": "riders",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "dispatch",
+          "kind": "request"
+        },
+        {
+          "from": "dispatch",
+          "to": "supply",
+          "kind": "request",
+          "label": "owners of 7 cells"
+        },
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "dispatch",
+          "text": "hot cells only",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "shard": "68% (stadium cells)",
+        "match": "1.6 s",
+        "route": "—"
+      },
+      "code": {
+        "title": "Cell → owner with a consistent-hash ring",
+        "note": "Virtual nodes spread each server around the ring, so load evens out and membership changes move few keys.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "",
+              "const hash32 = (s) => createHash(\"sha1\").update(s).digest().readUInt32BE(0);",
+              "",
+              "export class HashRing {",
+              "  constructor(members, vnodes = 128) {",
+              "    this.points = members",
+              "      .flatMap((m) => Array.from({ length: vnodes }, (_, i) => ({ at: hash32(`${m}#${i}`), member: m })))",
+              "      .sort((a, b) => a.at - b.at);",
+              "  }",
+              "",
+              "  owner(key) {",
+              "    const h = hash32(key);",
+              "    let lo = 0, hi = this.points.length;                 // first point clockwise from h",
+              "    while (lo < hi) { const mid = (lo + hi) >> 1; if (this.points[mid].at < h) lo = mid + 1; else hi = mid; }",
+              "    return this.points[lo % this.points.length].member;",
+              "  }",
+              "}",
+              "",
+              "// Membership comes from gossip (SWIM); the ring is rebuilt when it changes",
+              "let ring = new HashRing(membership.alive());",
+              "membership.on(\"change\", (alive) => { ring = new HashRing(alive); });",
+              "",
+              "export async function nearbyDrivers(pickupCell) {",
+              "  const cells = h3.gridDisk(pickupCell, 1);              // pickup cell + 6 neighbours",
+              "  const byOwner = Map.groupBy(cells, (c) => ring.owner(c));",
+              "  const results = await Promise.all([...byOwner].map(([node, owned]) =>",
+              "    node === SELF ? localIndex.query(owned) : rpc(node, \"query\", owned)));   // forward to owners",
+              "  return results.flat();",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "GPS puts cars on the wrong road",
+      "body": [
+        "Downtown, tall buildings reflect satellite signals; positions drift 30–50 m and jump between parallel streets. On a flyover the car appears on the road below. In tunnels there's no signal at all.",
+        "Riders see their car driving through buildings, ETAs to pickups are wrong, and fares computed from raw points are too long or too short."
+      ],
+      "show": [
+        "drivers",
+        "edge",
+        "supply"
+      ],
+      "warn": [
+        "drivers"
+      ],
+      "nodeSub": {
+        "drivers": "±40 m drift downtown"
+      },
+      "flows": [
+        {
+          "from": "drivers",
+          "to": "edge",
+          "kind": "miss",
+          "label": "zig-zag between streets"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "drivers",
+          "text": "wrong road",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "shard": "68%",
+        "match": "1.6 s",
+        "route": "82%"
+      },
+      "quiz": {
+        "question": "How do you recover the true path from noisy points?",
+        "options": [
+          {
+            "text": "Match the sequence of points to the road network, choosing the most likely chain of road segments given distances and drivable transitions",
+            "correct": true,
+            "why": "Yes — map matching, commonly with a hidden Markov model solved by the Viterbi algorithm."
+          },
+          {
+            "text": "Snap each point to its nearest road independently",
+            "why": "Flips between parallel roads and ignores whether a move is drivable."
+          },
+          {
+            "text": "Average the last few points",
+            "why": "Smooths jitter but cuts corners and still picks the wrong street."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Map matching with a hidden Markov model",
+      "body": [
+        "Treat the true road segment as a hidden state. For each GPS point, candidate segments within ~50 m get an **emission** score (closer is likelier); between consecutive points, a **transition** score favours moves whose road distance is close to the straight-line distance — so jumping to a parallel street or the road under a flyover is unlikely. **Viterbi** picks the best whole sequence.",
+        "Live views use a short sliding window for low latency; fares and trip records use the full trace afterwards. In tunnels, **dead reckoning** from speed and heading bridges the gap, and phone sensor fusion improves raw positions."
+      ],
+      "show": [
+        "drivers",
+        "edge",
+        "supply"
+      ],
+      "focus": [
+        "edge"
+      ],
+      "nodeSub": {
+        "edge": "HMM map matching"
+      },
+      "flows": [
+        {
+          "from": "drivers",
+          "to": "edge",
+          "kind": "request",
+          "label": "raw points"
+        },
+        {
+          "from": "edge",
+          "to": "supply",
+          "kind": "hit",
+          "label": "snapped to road"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "edge",
+          "text": "right road, right fare",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "shard": "68%",
+        "match": "1.6 s",
+        "route": "97%"
+      },
+      "code": {
+        "title": "Viterbi over candidate road segments",
+        "note": "The scoring follows the widely used Newson–Krumm approach; σ and β are tuned to the GPS noise and road density.",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import math",
+              "",
+              "SIGMA = 10.0   # GPS noise, metres",
+              "BETA = 5.0     # tolerance for route vs. straight-line difference, metres",
+              "",
+              "def emission(dist_to_segment):",
+              "    return -0.5 * (dist_to_segment / SIGMA) ** 2              # log-probability",
+              "",
+              "def transition(straight_m, route_m):",
+              "    return -abs(straight_m - route_m) / BETA                  # detours are unlikely",
+              "",
+              "def map_match(points, candidates_for, route_distance, distance):",
+              "    \"\"\"points: GPS fixes; candidates_for(p) → [(segment, dist_m)] within ~50 m.\"\"\"",
+              "    layers = [candidates_for(p) for p in points]",
+              "    score = {seg: emission(d) for seg, d in layers[0]}",
+              "    back = [{}]",
+              "",
+              "    for i in range(1, len(points)):",
+              "        straight = distance(points[i - 1], points[i])",
+              "        new_score, pointers = {}, {}",
+              "        for seg, d in layers[i]:",
+              "            best_prev, best = max(",
+              "                ((prev, s + transition(straight, route_distance(prev, seg))) for prev, s in score.items()),",
+              "                key=lambda t: t[1])",
+              "            new_score[seg], pointers[seg] = best + emission(d), best_prev",
+              "        score, back = new_score, back + [pointers]",
+              "",
+              "    seg = max(score, key=score.get)                          # best final segment, then walk back",
+              "    path = [seg]",
+              "    for pointers in reversed(back[1:]):",
+              "        seg = pointers[seg]",
+              "        path.append(seg)",
+              "    return list(reversed(path))"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Supply and demand, hexagon by hexagon",
+      "body": [
+        "With clean positions keyed by hexagon, a stream job counts open requests and free drivers per cell every few seconds, smooths over neighbouring rings, and publishes **pressure** per hexagon. That drives dynamic pricing where it applies, driver heat maps that show where to head, and ETA predictions.",
+        "Because the same cell IDs are used everywhere — dispatch shards, pricing, analytics, experiments — data from different systems joins on one key, and cities can be compared at the same resolution."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "edge",
+        "supply",
+        "dispatch",
+        "market"
+      ],
+      "focus": [
+        "market"
+      ],
+      "nodeSub": {
+        "market": "pressure per hexagon · every 5 s"
+      },
+      "flows": [
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "request",
+          "label": "free drivers per cell"
+        },
+        {
+          "from": "dispatch",
+          "to": "market",
+          "kind": "request",
+          "label": "open requests per cell"
+        },
+        {
+          "from": "market",
+          "to": "supply",
+          "kind": "response",
+          "label": "heat map → drivers"
+        }
+      ],
+      "metrics": {
+        "shard": "68%",
+        "match": "1.4 s",
+        "route": "97%"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “How would you handle a hot spot in a geo-sharded system?”",
+      "body": [
+        "Use the stadium example: grid choice, sharding, and keeping one area from hurting the rest."
+      ],
+      "show": [
+        "drivers",
+        "riders",
+        "edge",
+        "supply",
+        "dispatch",
+        "market"
+      ],
+      "flows": [
+        {
+          "from": "riders",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "dispatch",
+          "kind": "request"
+        },
+        {
+          "from": "dispatch",
+          "to": "supply",
+          "kind": "request"
+        },
+        {
+          "from": "supply",
+          "to": "market",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd shard by small geographic cells rather than by city. Using a hexagonal grid like H3 gives uniform neighbours, so a search around a pickup is the pickup cell plus a ring, and cells double as the unit for supply and demand. Cells are placed on a consistent-hash ring with virtual nodes, and membership comes from something like SWIM gossip — similar to what Uber described with Ringpop — so any node can forward a request to the cell's owner and node changes move few cells.",
+        "When a stadium empties, the load lands on a handful of cells. Those can be split to a finer resolution or given dedicated capacity while the rest of the city's cells stay on lightly loaded nodes. I'd also batch-match requests in that area for a second or two, which improves assignments and smooths the spike.",
+        "Upstream, I'd protect the system with per-area admission control: if a cell's queue grows, accept the requests but extend the matching window and tell riders the expected wait, rather than letting the whole service slow down.",
+        "And because hot spots attract drivers, I'd publish per-hexagon demand pressure to drivers early so supply moves toward the area before the peak."
+      ]
+    }
+  ]
+}
