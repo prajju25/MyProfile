@@ -105,7 +105,9 @@
           "id": "linear-sorts",
           "title": "Counting & Radix Sort",
           "summary": "Beating O(n log n) by not comparing at all.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "timsort",
