@@ -516,7 +516,10 @@
         {
           "id": "chat",
           "title": "Chat (WhatsApp-style)",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Persistent connections and gateways, a presence registry, store-then-deliver with per-conversation sequence numbers, offline sync and push, receipts, group fan-out, multi-device and end-to-end encryption.",
+          "minutes": 15,
+          "level": "Advanced"
         },
         {
           "id": "ride-hailing",
