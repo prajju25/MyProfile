@@ -89,7 +89,9 @@
           "id": "merge-sort",
           "title": "Merge Sort",
           "summary": "Divide, sort, merge — stable O(n log n) and sorting data bigger than RAM.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "quick-sort",
