@@ -73,7 +73,9 @@
           "id": "two-pointers",
           "title": "Two Pointers & Sliding Window",
           "summary": "Turn O(n²) scans into one pass over the data.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "simple-sorts",
