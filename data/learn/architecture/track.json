@@ -541,7 +541,10 @@
         {
           "id": "mobile-money",
           "title": "Mobile Money & Payments",
-          "status": "soon"
+          "status": "ready",
+          "summary": "Double-entry ledgers in one transaction, idempotent transfers with a state machine, USSD channel constraints, hot accounts on salary day, KYC limits, fraud checks and reconciliation against the trust account.",
+          "minutes": 15,
+          "level": "Advanced"
         }
       ]
     }

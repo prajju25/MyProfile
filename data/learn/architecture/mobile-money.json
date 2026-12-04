@@ -1,0 +1,947 @@
+{
+  "id": "mobile-money",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Design Case Studies",
+  "title": "Mobile Money & Payments",
+  "subtitle": "Design a mobile wallet for 50 million people — many on basic phones dialling *123#, with cash handled by 300,000 neighbourhood agents. Money must never be created or lost, every transfer must have a clear outcome, and salary day must not melt the ledger.",
+  "minutes": 15,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Double-entry ledger",
+      "step": 3
+    },
+    {
+      "text": "Idempotent transfers and a state machine",
+      "step": 4
+    },
+    {
+      "text": "Designing for USSD",
+      "step": 6
+    },
+    {
+      "text": "Hot accounts",
+      "step": 8
+    },
+    {
+      "text": "Limits, fraud checks and reconciliation",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "tps",
+      "label": "Transfers / s"
+    },
+    {
+      "id": "drift",
+      "label": "Ledger imbalance"
+    },
+    {
+      "id": "unclear",
+      "label": "Unclear outcomes"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "phone",
+      "label": "Customer",
+      "sub": "app · USSD *123#",
+      "icon": "laptop",
+      "x": 110,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "agent",
+      "label": "Cash agent",
+      "sub": "cash in / out",
+      "icon": "user",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "channels",
+      "label": "Channel gateway",
+      "sub": "USSD · app · API",
+      "icon": "split",
+      "x": 340,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "risk",
+      "label": "Risk & KYC",
+      "sub": "limits · fraud score",
+      "icon": "shield",
+      "x": 590,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "core",
+      "label": "Wallet core",
+      "sub": "transfers",
+      "icon": "server",
+      "x": 590,
+      "y": 280,
+      "tone": "green"
+    },
+    {
+      "id": "ledger",
+      "label": "Ledger",
+      "sub": "double-entry",
+      "icon": "database",
+      "x": 600,
+      "y": 460,
+      "tone": "pink"
+    },
+    {
+      "id": "bank",
+      "label": "Banks & billers",
+      "sub": "trust account · bill pay",
+      "icon": "globe",
+      "x": 860,
+      "y": 280,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "phone",
+      "to": "channels"
+    },
+    {
+      "from": "agent",
+      "to": "channels"
+    },
+    {
+      "from": "channels",
+      "to": "core"
+    },
+    {
+      "from": "core",
+      "to": "risk"
+    },
+    {
+      "from": "core",
+      "to": "ledger"
+    },
+    {
+      "from": "core",
+      "to": "bank"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "A mobile-money service: **50M customers**, many on basic phones using **USSD** menus (*123#) over the mobile network; **300,000 agents** convert cash to e-money and back; person-to-person transfers, bill payments, merchant payments, salary disbursements. Typical peak **3,000 transfers/s**, salary days **10,000/s**.",
+        "Requirements: **money is never created or destroyed** — every e-money unit is backed by funds in a bank **trust account**; no negative balances; each transfer has exactly one clear outcome even if the phone session drops; KYC-tier **limits**; fraud checks; **99.99%** availability."
+      ],
+      "show": [
+        "phone",
+        "agent",
+        "channels",
+        "risk",
+        "core",
+        "ledger",
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request",
+          "label": "send 500"
+        },
+        {
+          "from": "agent",
+          "to": "channels",
+          "kind": "request",
+          "label": "cash in 2,000"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "risk",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "bank",
+          "kind": "request",
+          "label": "bill pay"
+        }
+      ],
+      "metrics": {
+        "tps": "3k · 10k salary day",
+        "drift": "0 required",
+        "unclear": "0 required"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Money that vanishes",
+      "body": [
+        "Version one keeps a `balance` column per wallet. A transfer runs two statements: subtract from Asha, add to Ravi. A deploy restarts the server between them — ₹500 leaves Asha's wallet and never arrives. Ops finds out weeks later when totals don't match the bank.",
+        "Separately, Asha starts two transfers at the same moment from the app and USSD; both read ₹600, both succeed, and her wallet goes to **−₹400**."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger"
+      ],
+      "warn": [
+        "ledger"
+      ],
+      "nodeSub": {
+        "ledger": "UPDATE balance … (×2, no transaction)"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request",
+          "label": "send ₹500"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "miss",
+          "label": "debit done, credit lost"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ledger",
+          "text": "−₹500 unaccounted",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "tps": "3k",
+        "drift": "₹4.1 lakh / month",
+        "unclear": "many"
+      },
+      "quiz": {
+        "question": "What makes it impossible to create or lose money?",
+        "options": [
+          {
+            "text": "Record every movement as balanced ledger entries — debits equal credits — written atomically in one database transaction, with balances checked under a lock",
+            "correct": true,
+            "why": "Yes — double-entry bookkeeping plus atomicity: either the whole journal exists or none of it does."
+          },
+          {
+            "text": "Retry the credit if the server restarts",
+            "why": "Needs to know what was half-done; without a journal it can't."
+          },
+          {
+            "text": "Reconcile with the bank every night",
+            "why": "Necessary, but it detects losses — it doesn't prevent them."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A double-entry ledger",
+      "body": [
+        "Every movement is a **journal** of **entries** across **accounts** — customer wallets, agent float, merchant wallets, fee income, the bank settlement account — and **entries in a journal sum to zero**. *Asha sends ₹500 with a ₹5 fee*: Asha −505, Ravi +500, fee income +5.",
+        "The journal, its entries and the balance updates commit in **one database transaction**. Rows are locked **in a fixed order** (by account ID) to avoid deadlocks, and balances are checked after locking, so concurrent transfers serialise per wallet and can't overdraw it."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger"
+      ],
+      "focus": [
+        "ledger"
+      ],
+      "nodeSub": {
+        "ledger": "Asha −505 · Ravi +500 · fees +5 = 0"
+      },
+      "flows": [
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request",
+          "label": "transfer"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request",
+          "label": "1 transaction, 3 entries"
+        },
+        {
+          "from": "ledger",
+          "to": "core",
+          "kind": "response",
+          "label": "committed"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ledger",
+          "text": "always balances",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "tps": "3k",
+        "drift": "0",
+        "unclear": "—"
+      },
+      "code": {
+        "title": "Schema and a transfer in one transaction",
+        "note": "The CHECK constraint is a last line of defence; the application checks the balance first and fails cleanly.",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "@Transactional",
+              "public Journal transfer(TransferCommand cmd) {",
+              "    Optional<Journal> existing = journals.findByClientRef(cmd.clientRef());",
+              "    if (existing.isPresent()) return existing.get();                   // retried request: same result",
+              "",
+              "    // Lock both wallets in a fixed order so two opposite transfers can't deadlock",
+              "    List<UUID> ids = Stream.of(cmd.fromAccount(), cmd.toAccount()).sorted().toList();",
+              "    Map<UUID, Account> locked = accounts.lockForUpdate(ids);            // SELECT … FOR UPDATE ORDER BY id",
+              "    Account from = locked.get(cmd.fromAccount());",
+              "    Account to = locked.get(cmd.toAccount());",
+              "",
+              "    long fee = tariff.feeFor(cmd.type(), cmd.amountMinor());",
+              "    limits.check(from, cmd.amountMinor());                              // KYC-tier daily / monthly limits",
+              "    if (from.balanceMinor() < cmd.amountMinor() + fee) throw new InsufficientFunds(from.id());",
+              "",
+              "    Account feeIncome = accounts.feeIncomeShardFor(cmd.clientRef());    // see \"hot accounts\"",
+              "    Journal journal = Journal.of(cmd.clientRef(), cmd.type(), List.of(",
+              "        Entry.debit(from, cmd.amountMinor() + fee),",
+              "        Entry.credit(to, cmd.amountMinor()),",
+              "        Entry.credit(feeIncome, fee)));                                  // Journal.of asserts the sum is 0",
+              "",
+              "    journal.entries().forEach(e -> accounts.applyDelta(e.accountId(), e.amountMinor()));",
+              "    return journals.save(journal.completed());",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "CREATE TABLE accounts (",
+              "  id             uuid PRIMARY KEY,",
+              "  kind           text   NOT NULL,          -- customer_wallet | agent_float | merchant | fee_income | settlement",
+              "  currency       char(3) NOT NULL,",
+              "  balance_minor  bigint NOT NULL DEFAULT 0,  -- paise / cents, never floats",
+              "  CHECK (kind NOT IN ('customer_wallet', 'agent_float', 'merchant') OR balance_minor >= 0)",
+              ");",
+              "",
+              "CREATE TABLE journals (",
+              "  id          uuid PRIMARY KEY,",
+              "  client_ref  text UNIQUE NOT NULL,        -- idempotency: one journal per request",
+              "  type        text NOT NULL,               -- p2p | cash_in | cash_out | bill_pay | salary",
+              "  status      text NOT NULL,",
+              "  created_at  timestamptz NOT NULL DEFAULT now()",
+              ");",
+              "",
+              "CREATE TABLE entries (",
+              "  journal_id    uuid   NOT NULL REFERENCES journals(id),",
+              "  account_id    uuid   NOT NULL REFERENCES accounts(id),",
+              "  amount_minor  bigint NOT NULL,           -- negative = debit, positive = credit",
+              "  PRIMARY KEY (journal_id, account_id)",
+              ");",
+              "",
+              "-- Invariant check (also run continuously): every journal sums to zero",
+              "SELECT journal_id FROM entries GROUP BY journal_id HAVING sum(amount_minor) <> 0;   -- must return nothing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Every transfer has exactly one outcome",
+      "body": [
+        "Networks fail between every hop, so each request carries a **client reference** (generated by the app, or derived from the USSD session). The ledger's unique constraint on it means a retry returns the **original result** instead of moving money twice.",
+        "Transfers that touch external systems — bill payments, bank withdrawals — use a **forward-only state machine**: *initiated → pending_external → completed* or *→ reversed*. Money is held in a suspense account while pending; a timeout never guesses — a status check with the partner, or reconciliation, decides. Customers can always ask *“what happened to my last transaction?”*"
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger",
+        "bank"
+      ],
+      "focus": [
+        "core"
+      ],
+      "nodeSub": {
+        "core": "client_ref u-77f · state machine"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request",
+          "label": "retry (same ref)"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "hit",
+          "label": "already done → same receipt"
+        },
+        {
+          "from": "core",
+          "to": "bank",
+          "kind": "request",
+          "label": "bill pay (pending)"
+        }
+      ],
+      "metrics": {
+        "tps": "3k",
+        "drift": "0",
+        "unclear": "0"
+      },
+      "code": {
+        "title": "Pending external payments, resolved by status check",
+        "note": "A timeout means “unknown”, not “failed”: refunding on timeout can pay twice if the biller did receive it.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const NEXT = {",
+              "  initiated: [\"pending_external\"],",
+              "  pending_external: [\"completed\", \"reversed\"],",
+              "  completed: [],",
+              "  reversed: [],",
+              "};",
+              "",
+              "export async function payBill(cmd) {",
+              "  // Step 1 (one ledger transaction): customer → suspense, state = pending_external",
+              "  const journal = await ledger.postOnce(cmd.clientRef, \"bill_pay\", [",
+              "    debit(cmd.wallet, cmd.amount), credit(SUSPENSE, cmd.amount),",
+              "  ], { status: \"pending_external\" });",
+              "  if (journal.status !== \"pending_external\") return journal;          // retry of a finished request",
+              "",
+              "  try {",
+              "    const r = await biller.pay({ ref: cmd.clientRef, account: cmd.billerAccount, amount: cmd.amount }, { timeoutMs: 8_000 });",
+              "    return settle(journal, r.ok ? \"completed\" : \"reversed\");",
+              "  } catch (err) {",
+              "    if (err.isTimeout) {",
+              "      await statusChecks.schedule(cmd.clientRef, { inSeconds: 30 });   // ask the biller later; don't guess",
+              "      return journal;                                                  // customer told: \"processing\"",
+              "    }",
+              "    return settle(journal, \"reversed\");                                // clear rejection: refund",
+              "  }",
+              "}",
+              "",
+              "async function settle(journal, to) {",
+              "  if (!NEXT[journal.status].includes(to)) return journal;              // forward only",
+              "  const legs = to === \"completed\"",
+              "    ? [debit(SUSPENSE, journal.amount), credit(BILLER_SETTLEMENT, journal.amount)]",
+              "    : [debit(SUSPENSE, journal.amount), credit(journal.wallet, journal.amount)];",
+              "  return ledger.post(`${journal.clientRef}:${to}`, to, legs, { parent: journal.id, status: to });",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The USSD session dies",
+      "body": [
+        "Most customers use USSD: a text menu over the mobile network, with **no app and no internet**. Each screen must be answered within a few seconds, and the whole session times out after a short period or when the phone loses signal.",
+        "The first version calls the wallet core synchronously on the final *Confirm* screen. When the core is slow on salary day, the telco ends the session; the customer sees *“Connection problem”*, doesn't know if money was sent, and tries again."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core"
+      ],
+      "warn": [
+        "channels"
+      ],
+      "nodeSub": {
+        "channels": "session killed at confirm",
+        "core": "slow (salary day)"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request",
+          "label": "*123# → 1 → number → amount → PIN"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "miss",
+          "label": "session timed out"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "channels",
+          "text": "did it send?",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "tps": "10k",
+        "drift": "0",
+        "unclear": "31k / day"
+      },
+      "quiz": {
+        "question": "How should the USSD channel handle transfers?",
+        "options": [
+          {
+            "text": "Keep every screen fast and stateless to the core, accept the transfer with the session as its reference, process it asynchronously, and confirm by SMS — with a menu option to check the last transaction",
+            "correct": true,
+            "why": "Yes — USSD is a fragile, slow channel; do the work behind it and close the loop with SMS."
+          },
+          {
+            "text": "Ask the telco for longer session timeouts",
+            "why": "Rarely granted, and signal loss still ends sessions."
+          },
+          {
+            "text": "Tell USSD users to install the app",
+            "why": "Excludes the customers the service exists for."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Designing for USSD",
+      "body": [
+        "The gateway keeps **menu state in Redis** keyed by session ID, so each screen needs no wallet call except quick validations (recipient exists, within limits). PINs are verified against a salted hash and never logged — USSD input arrives as plain text from the operator.",
+        "On *Confirm*, the gateway enqueues the transfer with **client reference = session ID** and ends the session immediately: *“Request received, ref 7QK2…”*. The core processes it in milliseconds normally, seconds on salary day, and an **SMS receipt** confirms the outcome. Retrying from a new session can't double-send: duplicates within a short window are flagged for confirmation."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger"
+      ],
+      "focus": [
+        "channels"
+      ],
+      "nodeSub": {
+        "channels": "Redis session · async submit",
+        "phone": "SMS receipt"
+      },
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request",
+          "label": "Confirm"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request",
+          "label": "queued (ref = session)"
+        },
+        {
+          "from": "channels",
+          "to": "phone",
+          "kind": "response",
+          "label": "END Request received"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request",
+          "label": "posted"
+        },
+        {
+          "from": "core",
+          "to": "channels",
+          "kind": "response",
+          "label": "SMS receipt"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "channels",
+          "text": "every screen < 1 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "tps": "10k",
+        "drift": "0",
+        "unclear": "~0"
+      },
+      "code": {
+        "title": "A USSD handler: CON continues, END closes",
+        "note": "The operator sends all inputs so far joined by '*'; each request re-derives the screen from them.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.post(\"/ussd\", express.urlencoded({ extended: false }), async (req, res) => {",
+              "  const { sessionId, phoneNumber, text } = req.body;      // text: \"1*9876543210*500*1234\"",
+              "  const input = text ? text.split(\"*\") : [];",
+              "  const reply = (kind, msg) => res.type(\"text/plain\").send(`${kind} ${msg}`);   // CON = wait, END = close",
+              "",
+              "  if (input.length === 0) return reply(\"CON\", \"1. Send money\\n2. Balance\\n3. Last transaction\");",
+              "  if (input[0] === \"2\") return reply(\"END\", `Balance: ${await wallets.balanceText(phoneNumber)}`);",
+              "  if (input[0] === \"3\") return reply(\"END\", await transfers.lastOutcomeText(phoneNumber));",
+              "",
+              "  const [, recipient, amount, pin] = input;                // \"1\" = send money",
+              "  if (!recipient) return reply(\"CON\", \"Enter recipient number:\");",
+              "  if (!(await wallets.exists(recipient))) return reply(\"END\", \"Recipient not registered.\");",
+              "  if (!amount) return reply(\"CON\", \"Enter amount:\");",
+              "  if (!pin) return reply(\"CON\", `Send ${amount} to ${recipient}? Enter PIN:`);",
+              "",
+              "  if (!(await pins.verify(phoneNumber, pin))) return reply(\"END\", \"Wrong PIN.\");  // hashed; never logged",
+              "  await transferQueue.add(\"p2p\", {",
+              "    clientRef: `ussd:${sessionId}`, from: phoneNumber, to: recipient, amountMinor: toMinor(amount),",
+              "  }, { jobId: `ussd:${sessionId}` });",
+              "  return reply(\"END\", `Request received. Ref ${sessionId.slice(-6).toUpperCase()}. You will get an SMS.`);",
+              "});"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Salary day: one account, every transfer",
+      "body": [
+        "On the 1st, large employers pay 2 million salaries in an hour. Every transfer **debits the employer's account** and **credits the fee-income account** — so every transaction locks the same two rows.",
+        "Throughput collapses to the speed of one row lock: about 1,500 transfers/s instead of 10,000. Queues back up, and ordinary customers' transfers wait behind salaries."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger"
+      ],
+      "warn": [
+        "ledger"
+      ],
+      "nodeSub": {
+        "ledger": "fee_income + employer rows locked by every txn"
+      },
+      "flows": [
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request",
+          "label": "2M salaries"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "miss",
+          "label": "row-lock queue"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ledger",
+          "text": "1.5k/s ceiling",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "tps": "1.5k (stuck)",
+        "drift": "0",
+        "unclear": "~0"
+      },
+      "quiz": {
+        "question": "How do you remove a hot-account bottleneck without weakening correctness?",
+        "options": [
+          {
+            "text": "Split credit-heavy system accounts into many sub-accounts and spread entries across them, and pre-fund a batch's debits so the source isn't locked per transfer",
+            "correct": true,
+            "why": "Yes — the total is the sum of sub-accounts; lock contention is spread out, and invariants still hold."
+          },
+          {
+            "text": "Remove the balance check on system accounts",
+            "why": "Fee income can't go negative anyway — the lock is the problem, not the check."
+          },
+          {
+            "text": "Update the fee balance once a night",
+            "why": "Gives up an exact ledger for the whole day."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Sharded system accounts and batch funding",
+      "body": [
+        "**Credit-heavy accounts** (fee income, a popular biller's collection account) become N **sub-accounts**; each journal credits one chosen by hashing its reference. Reports sum them. Credits never need a balance check, so this is safe.",
+        "For **disbursements**, the employer funds a batch once: one journal moves the whole payroll from the employer to a **batch account** (one lock), split into sub-accounts; individual salary journals then debit those sub-accounts in parallel. Customer wallets keep strict per-row locking — they're rarely hot."
+      ],
+      "show": [
+        "phone",
+        "channels",
+        "core",
+        "ledger"
+      ],
+      "focus": [
+        "ledger"
+      ],
+      "nodeSub": {
+        "ledger": "fee_income × 32 · batch × 32"
+      },
+      "flows": [
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request",
+          "label": "2M salaries"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "hit",
+          "label": "spread over 32 sub-accounts"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ledger",
+          "text": "10k/s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "tps": "10k",
+        "drift": "0",
+        "unclear": "~0"
+      },
+      "code": {
+        "title": "Pick a shard, report the total",
+        "note": "The hash makes the choice deterministic, so a retried journal hits the same sub-account.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- 32 sub-accounts under the fee-income parent",
+              "ALTER TABLE accounts ADD COLUMN parent_id uuid REFERENCES accounts(id);",
+              "",
+              "-- Choose the sub-account for this journal",
+              "SELECT id",
+              "FROM accounts",
+              "WHERE parent_id = :fee_income_parent",
+              "ORDER BY id",
+              "OFFSET (abs(hashtext(:client_ref)) % 32)",
+              "LIMIT 1;",
+              "",
+              "-- Reported balance: the sum of the shards",
+              "SELECT sum(balance_minor) AS fee_income_minor",
+              "FROM accounts",
+              "WHERE parent_id = :fee_income_parent;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Limits, fraud and reconciliation",
+      "body": [
+        "**KYC tiers** set limits — a phone-number-only account might hold and move far less than a fully verified one — enforced inside the ledger transaction with daily and monthly counters. **Fraud scoring** (velocity, new device, SIM swap signals, unusual recipients) runs inline with a strict timeout; high-risk transfers are held for review rather than rejected silently.",
+        "**Reconciliation** closes the loop: every day, the sum of all e-money balances must equal the money in the **trust account** at the bank; agent float must match agents' records; partner settlement files are matched journal by journal. Any difference is an incident."
+      ],
+      "show": [
+        "phone",
+        "agent",
+        "channels",
+        "risk",
+        "core",
+        "ledger",
+        "bank"
+      ],
+      "focus": [
+        "risk",
+        "bank"
+      ],
+      "nodeSub": {
+        "risk": "tier limits · score < 50 ms",
+        "bank": "trust balance = e-money"
+      },
+      "flows": [
+        {
+          "from": "core",
+          "to": "risk",
+          "kind": "request",
+          "label": "limits + score"
+        },
+        {
+          "from": "core",
+          "to": "bank",
+          "kind": "request",
+          "label": "daily settlement"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "tps": "10k",
+        "drift": "0 (reconciled daily)",
+        "unclear": "~0"
+      },
+      "code": {
+        "title": "The invariant behind e-money",
+        "note": "Customers' e-money is a liability backed 1:1 by the trust account; the daily check proves it.",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- e-money outstanding: everything customers, agents and merchants hold",
+              "WITH e_money AS (",
+              "  SELECT sum(balance_minor) AS total",
+              "  FROM accounts",
+              "  WHERE kind IN ('customer_wallet', 'agent_float', 'merchant')",
+              "),",
+              "trust AS (",
+              "  SELECT closing_balance_minor AS total",
+              "  FROM bank_statements",
+              "  WHERE account = 'TRUST-001' AND statement_date = current_date - 1",
+              ")",
+              "SELECT e_money.total AS e_money_minor,",
+              "       trust.total   AS trust_minor,",
+              "       trust.total - e_money.total AS difference_minor   -- must be 0 (after known in-flight items)",
+              "FROM e_money, trust;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Keep money in a **double-entry ledger**: balanced journals, integer minor units, one transaction, locks in a fixed order.  Give every request a **client reference** for idempotency, and use a forward-only **state machine** with suspense accounts and status checks for anything external — never guess on timeouts.",
+        "Treat **USSD** as a fragile channel: session state at the gateway, async submission, **SMS receipts** and a *last transaction* menu.  Spread **hot accounts** across sub-accounts and fund batches once.  Enforce **KYC limits** and fraud checks inline, and **reconcile** e-money against the trust account every day."
+      ],
+      "show": [
+        "phone",
+        "agent",
+        "channels",
+        "risk",
+        "core",
+        "ledger",
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request"
+        },
+        {
+          "from": "agent",
+          "to": "channels",
+          "kind": "request"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "risk",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "tps": "10k",
+        "drift": "0",
+        "unclear": "~0"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a mobile wallet.”",
+      "body": [
+        "Correctness of money first, then channels, scale and controls."
+      ],
+      "show": [
+        "phone",
+        "agent",
+        "channels",
+        "risk",
+        "core",
+        "ledger",
+        "bank"
+      ],
+      "flows": [
+        {
+          "from": "phone",
+          "to": "channels",
+          "kind": "request"
+        },
+        {
+          "from": "channels",
+          "to": "core",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "ledger",
+          "kind": "request"
+        },
+        {
+          "from": "core",
+          "to": "bank",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd start with the ledger, because correctness of money is the requirement everything else serves. Every movement is a double-entry journal whose entries sum to zero, in integer minor units, committed in a single database transaction together with the balance updates. Wallet rows are locked in a fixed order to avoid deadlocks, balances are checked after locking, and constraints prevent negative customer balances. A continuous check confirms every journal balances.",
+        "Every request carries a client reference with a unique constraint, so retries return the original result. Anything involving an external party — bill payments, bank transfers — goes through a forward-only state machine with a suspense account; timeouts lead to status checks or reconciliation, never to a guess.",
+        "Many customers use USSD, which has short, fragile sessions. The gateway keeps menu state in Redis, makes each screen fast, submits the transfer asynchronously with the session ID as the reference, and confirms by SMS, with a menu option to check the last transaction.",
+        "For scale I'd watch for hot accounts — fee income, billers, payroll — and split them into sub-accounts, with batch funding for disbursements. Controls include KYC-tier limits inside the transaction, inline fraud scoring with a strict timeout, and daily reconciliation proving that total e-money equals the trust account balance."
+      ]
+    }
+  ]
+}
