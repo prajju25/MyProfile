@@ -584,10 +584,13 @@
       {
         "id": "uber-location",
         "title": "Uber: Live Driver Locations",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "ride-hailing"
-        ]
+        ],
+        "summary": "Why hexagons (H3) beat squares for marketplace data, sharding dispatch by cell with consistent hashing, hot-spot handling, map matching noisy GPS to roads, and supply–demand per hexagon.",
+        "minutes": 13,
+        "level": "Advanced"
       }
     ]
   }
