@@ -43,7 +43,9 @@
           "id": "stacks-queues",
           "title": "Stacks, Queues & Deques",
           "summary": "Undo, the call stack, ring buffers and monotonic stacks.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Beginner"
         },
         {
           "id": "recursion",
