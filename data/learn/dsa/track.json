@@ -19,7 +19,9 @@
           "id": "arrays",
           "title": "Arrays & Dynamic Arrays",
           "summary": "Contiguous memory, cache lines, and why appends are O(1) on average.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         },
         {
           "id": "hash-tables",
