@@ -81,7 +81,9 @@
           "id": "simple-sorts",
           "title": "Simple Sorts",
           "summary": "Bubble, selection and insertion sort — and why insertion sort still ships.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         },
         {
           "id": "merge-sort",

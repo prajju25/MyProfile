@@ -1,0 +1,822 @@
+{
+  "id": "simple-sorts",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Simple Sorts",
+  "subtitle": "A hand-written bubble sort re-sorted 50,000 rows on every page load. The simple O(n²) sorts are rarely the right tool — but one of them is inside every fast sort you use.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Bubble sort: adjacent swaps until nothing moves",
+      "step": 2
+    },
+    {
+      "text": "Selection sort: fewest writes",
+      "step": 3
+    },
+    {
+      "text": "Insertion sort: fast on nearly sorted data",
+      "step": 4
+    },
+    {
+      "text": "Stability: keeping equal items in order",
+      "step": 7
+    },
+    {
+      "text": "Why real sorts switch to insertion sort for small runs",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "pass",
+      "label": "Pass"
+    },
+    {
+      "id": "compares",
+      "label": "Comparisons"
+    },
+    {
+      "id": "swaps",
+      "label": "Swaps / shifts"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "algo",
+      "label": "Sorter",
+      "icon": "flow",
+      "x": 500,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 330,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "a0",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "2.5 seconds to sort a table",
+      "body": [
+        "An admin page sorts 50,000 rows client-side with a hand-written bubble sort. On every load: **~1.25 billion comparisons**, 2.5 s of frozen tab.",
+        "`rows.sort(compare)` would have taken about 20 ms."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "42",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "26",
+        "a6": "12",
+        "algo": "bubble sort"
+      },
+      "flows": [
+        {
+          "from": "a0",
+          "to": "a1",
+          "kind": "miss",
+          "label": "compare"
+        },
+        {
+          "from": "a1",
+          "to": "a2",
+          "kind": "miss",
+          "label": "compare"
+        }
+      ],
+      "metrics": {
+        "pass": "—",
+        "compares": "≈ n²/2",
+        "swaps": "≈ n²/4"
+      },
+      "quiz": {
+        "question": "Why is the built-in sort so much faster here?",
+        "options": [
+          {
+            "text": "It's O(n log n): ~800k comparisons for 50k rows, not ~1.25 billion",
+            "correct": true,
+            "why": "Right — the gap is the algorithm, not the language."
+          },
+          {
+            "text": "It's written in C++",
+            "why": "A native O(n²) sort would still need over a billion comparisons."
+          },
+          {
+            "text": "It uses multiple threads",
+            "why": "Array.prototype.sort is single-threaded."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Bubble sort: swap neighbours",
+      "body": [
+        "Walk the array comparing **neighbours**; swap if they're out of order. After one pass the **largest** value has bubbled to the end. Repeat on the rest.",
+        "**O(n²)** comparisons and up to n²/2 swaps. Its one virtue: if a pass makes **no swaps**, the array is sorted — so an already-sorted input takes one O(n) pass."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "largest in place"
+      },
+      "nodeLabel": {
+        "a0": "7",
+        "a1": "31",
+        "a2": "4",
+        "a3": "19",
+        "a4": "26",
+        "a5": "12",
+        "a6": "42",
+        "algo": "pass 1 done"
+      },
+      "flows": [
+        {
+          "from": "a4",
+          "to": "a5",
+          "kind": "request",
+          "label": "swap"
+        },
+        {
+          "from": "a5",
+          "to": "a6",
+          "kind": "request",
+          "label": "swap"
+        }
+      ],
+      "metrics": {
+        "pass": "1",
+        "compares": "6",
+        "swaps": "5"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Selection sort: pick the minimum",
+      "body": [
+        "Scan the unsorted part for the **minimum** and swap it into the next position. Always **n²/2 comparisons**, even on sorted input — but only **n − 1 swaps**.",
+        "Useful only where writes are far more expensive than reads (e.g. wearing out flash memory). Not stable."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a0",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "sorted",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "swapped out",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "31",
+        "a3": "42",
+        "a4": "19",
+        "a5": "26",
+        "a6": "12",
+        "algo": "min → front"
+      },
+      "flows": [
+        {
+          "from": "a0",
+          "to": "a3",
+          "kind": "request",
+          "label": "swap min (4)"
+        }
+      ],
+      "metrics": {
+        "pass": "1",
+        "compares": "6",
+        "swaps": "1"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Insertion sort: like sorting playing cards",
+      "body": [
+        "Grow a sorted prefix. Take the next element and **shift larger elements right** until its spot opens up, then drop it in.",
+        "Each element moves only as far as it's out of place. Cost is **O(n + inversions)**: O(n²) on reversed data, but **nearly O(n)** when the data is almost sorted."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1"
+      ],
+      "warn": [
+        "a2",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "sorted",
+        "a1": "19 lands here",
+        "a2": "shifted →",
+        "a3": "shifted →",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "19",
+        "a2": "31",
+        "a3": "42",
+        "a4": "7",
+        "a5": "26",
+        "a6": "12",
+        "algo": "insert 19"
+      },
+      "flows": [
+        {
+          "from": "a1",
+          "to": "a2",
+          "kind": "request",
+          "label": "shift"
+        },
+        {
+          "from": "a2",
+          "to": "a3",
+          "kind": "request",
+          "label": "shift"
+        }
+      ],
+      "metrics": {
+        "pass": "i = 4",
+        "compares": "3",
+        "swaps": "2 shifts"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Insertion sort is short, in-place, **stable**, and has tiny constant factors. Bubble sort with an early exit is shown for comparison — but in real code there's no reason to choose it."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "sorted"
+      },
+      "metrics": {
+        "pass": "—",
+        "compares": "O(n²) worst",
+        "swaps": "O(n²) worst"
+      },
+      "code": {
+        "title": "Insertion sort (and bubble sort with early exit)",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function insertionSort(arr, cmp = (a, b) => a - b) {",
+              "  for (let i = 1; i < arr.length; i++) {",
+              "    const item = arr[i];",
+              "    let j = i - 1;",
+              "    while (j >= 0 && cmp(arr[j], item) > 0) {   // strictly greater → stable",
+              "      arr[j + 1] = arr[j];                       // shift right",
+              "      j--;",
+              "    }",
+              "    arr[j + 1] = item;                           // drop into the gap",
+              "  }",
+              "  return arr;",
+              "}",
+              "",
+              "function bubbleSort(arr) {",
+              "  for (let end = arr.length - 1; end > 0; end--) {",
+              "    let swapped = false;",
+              "    for (let i = 0; i < end; i++) {",
+              "      if (arr[i] > arr[i + 1]) { [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]]; swapped = true; }",
+              "    }",
+              "    if (!swapped) break;                         // already sorted",
+              "  }",
+              "  return arr;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static void insertionSort(int[] arr) {",
+              "    for (int i = 1; i < arr.length; i++) {",
+              "        int item = arr[i];",
+              "        int j = i - 1;",
+              "        while (j >= 0 && arr[j] > item) {",
+              "            arr[j + 1] = arr[j];          // shift right",
+              "            j--;",
+              "        }",
+              "        arr[j + 1] = item;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def insertion_sort(arr, key=lambda x: x):",
+              "    for i in range(1, len(arr)):",
+              "        item = arr[i]",
+              "        j = i - 1",
+              "        while j >= 0 and key(arr[j]) > key(item):   # '>' keeps it stable",
+              "            arr[j + 1] = arr[j]                      # shift right",
+              "            j -= 1",
+              "        arr[j + 1] = item",
+              "    return arr"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "template <typename It>",
+              "void insertionSort(It first, It last) {",
+              "    for (It i = std::next(first); i < last; ++i) {",
+              "        auto item = std::move(*i);",
+              "        It j = i;",
+              "        while (j != first && item < *std::prev(j)) {",
+              "            *j = std::move(*std::prev(j));   // shift right",
+              "            --j;",
+              "        }",
+              "        *j = std::move(item);",
+              "    }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Nearly sorted data",
+      "body": [
+        "Events arrive from many servers **a few positions out of order** (clock skew, network jitter). Re-sorting the buffer with insertion sort costs O(n · d) where d is how far items stray — effectively **linear**.",
+        "Same for appending a few new rows to an already-sorted list, or re-ranking a leaderboard after small score changes."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "out by 1",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "out by 1"
+      },
+      "nodeLabel": {
+        "a0": "10:00",
+        "a1": "10:01",
+        "a2": "10:03",
+        "a3": "10:02",
+        "a4": "10:04",
+        "a5": "10:06",
+        "a6": "10:05",
+        "algo": "1 shift each"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "a3",
+          "kind": "request",
+          "label": "swap"
+        },
+        {
+          "from": "a5",
+          "to": "a6",
+          "kind": "request",
+          "label": "swap"
+        }
+      ],
+      "metrics": {
+        "pass": "1",
+        "compares": "≈ n",
+        "swaps": "2"
+      },
+      "quiz": {
+        "question": "Which input makes insertion sort do the most work?",
+        "options": [
+          {
+            "text": "Reverse-sorted data",
+            "correct": true,
+            "why": "Yes — every element shifts all the way to the front: n²/2 shifts."
+          },
+          {
+            "text": "Already-sorted data",
+            "why": "That's the best case: one comparison per element, O(n)."
+          },
+          {
+            "text": "Data with many equal values",
+            "why": "Equal values don't shift past each other (stable), so that's cheap."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Stability",
+      "body": [
+        "A sort is **stable** if equal elements keep their original order. Sort employees by name, then **stably** by team: within each team, names stay alphabetical. With an unstable sort they get shuffled.",
+        "Stable: insertion, bubble, merge sort, Timsort (Python, Java objects, JS since ES2019). **Not** stable: selection, quick sort, heap sort, Java's primitive `Arrays.sort`, C++ `std::sort` (use `std::stable_sort`)."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a2"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "UI #1",
+        "a2": "UI #2",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "Ana·DB",
+        "a1": "Bo·UI",
+        "a2": "Cy·UI",
+        "a3": "Di·DB",
+        "a4": "Ed·UI",
+        "a5": "Fe·DB",
+        "a6": "Gu·UI",
+        "algo": "by team, stable"
+      },
+      "metrics": {
+        "pass": "—",
+        "compares": "—",
+        "swaps": "order kept"
+      },
+      "quiz": {
+        "question": "You sort orders by date, then sort the result by customer with `std::sort`. Are each customer's orders still in date order?",
+        "options": [
+          {
+            "text": "Not guaranteed — std::sort isn't stable; use std::stable_sort or sort by (customer, date)",
+            "correct": true,
+            "why": "Right. Or compare on both keys in one pass."
+          },
+          {
+            "text": "Yes, sorting never reorders equal keys",
+            "why": "Only stable sorts promise that."
+          },
+          {
+            "text": "Yes, because dates are unique",
+            "why": "Dates being unique doesn't matter — customers are the equal keys here."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Why insertion sort still ships",
+      "body": [
+        "For **small arrays** (roughly under 16–64 elements) insertion sort beats merge and quick sort: no recursion, no extra buffers, sequential memory access, great branch prediction.",
+        "So production sorts are **hybrids**: Timsort (Python, Java objects, V8) builds runs with binary insertion sort; introsort (C++ `std::sort`) and Java's dual-pivot quicksort switch to insertion sort for small partitions."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "n ≤ 32 → insertion"
+      },
+      "metrics": {
+        "pass": "—",
+        "compares": "small n",
+        "swaps": "low overhead"
+      },
+      "keyIdea": "Big-O decides the winner for large n; constant factors decide it for small n. Good libraries use both."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Bubble**: teaching only. **Selection**: fewest writes, not stable. **Insertion**: stable, in-place, **O(n) on nearly sorted** data.",
+        "All three are **O(n²)** in general — never for large unsorted input.",
+        "**Stability** matters when sorting by several keys.",
+        "Real sorts are **hybrids** that use insertion sort on small pieces."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "sorted"
+      },
+      "metrics": {
+        "pass": "—",
+        "compares": "O(n²)",
+        "swaps": "—"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Sort an array of 0s, 1s and 2s in one pass”",
+      "body": [
+        "Ticket priorities are LOW/MEDIUM/HIGH. Sort a large array of them in place, in a single pass, O(1) extra space."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "low",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "mid",
+        "a6": "high"
+      },
+      "nodeLabel": {
+        "a0": "0",
+        "a1": "0",
+        "a2": "1",
+        "a3": "1",
+        "a4": "2",
+        "a5": "1",
+        "a6": "2",
+        "algo": "Dutch flag"
+      },
+      "metrics": {
+        "pass": "1",
+        "compares": "n",
+        "swaps": "≤ n"
+      },
+      "answer": [
+        "**Dutch national flag** (Dijkstra): three pointers `low`, `mid`, `high`. Everything before `low` is 0; between low and mid is 1; after high is 2.",
+        "Look at `arr[mid]`: **0** → swap with low, advance both; **1** → advance mid; **2** → swap with high, decrement high (don't advance mid — the swapped-in value is unchecked).",
+        "O(n) time, O(1) space, one pass. Not stable.",
+        "Alternative: **counting sort** (count each value, then overwrite) — two passes, and stable if you place records rather than counts."
+      ]
+    }
+  ]
+}
