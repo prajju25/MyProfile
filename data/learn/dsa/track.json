@@ -113,7 +113,9 @@
           "id": "timsort",
           "title": "Timsort: Your Language's Sort",
           "summary": "What Array.sort, list.sort and Collections.sort really do.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     },

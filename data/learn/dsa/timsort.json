@@ -1,0 +1,790 @@
+{
+  "id": "timsort",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Timsort: Your Language's Sort",
+  "subtitle": "A developer replaced the built-in sort with a hand-tuned quicksort and made the feed 8× slower. Real data is full of already-sorted runs — and the built-in sort is designed to find them.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Natural runs: real data is partly sorted already",
+      "step": 2
+    },
+    {
+      "text": "Minrun and binary insertion sort",
+      "step": 3
+    },
+    {
+      "text": "Balanced merging and galloping",
+      "step": 4
+    },
+    {
+      "text": "Which sort each language uses",
+      "step": 6
+    },
+    {
+      "text": "Comparator contracts and the errors they cause",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "runs",
+      "label": "Runs found"
+    },
+    {
+      "id": "work",
+      "label": "Work"
+    },
+    {
+      "id": "note",
+      "label": "Note"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stack",
+      "label": "Run stack",
+      "sub": "pending merges",
+      "icon": "split",
+      "x": 300,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "cmp",
+      "label": "Comparator",
+      "sub": "a vs b",
+      "icon": "bolt",
+      "x": 700,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 340,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "stack",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "stack",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "cmp",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a3",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "The “faster” sort that was 8× slower",
+      "body": [
+        "A social feed merges each user's new posts into an already time-ordered list, then sorts. A developer swaps `list.sort()` for a textbook quicksort that wins on random-number benchmarks.",
+        "In production the feed gets **8× slower**. The real input is mostly sorted with a few new items at the end — and the built-in sort handles that in nearly **O(n)**."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4"
+      ],
+      "warn": [
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "sorted run",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "sorted run",
+        "a5": "new",
+        "a6": "new"
+      },
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:12",
+        "a3": "09:30",
+        "a4": "09:41",
+        "a5": "09:07",
+        "a6": "09:35"
+      },
+      "metrics": {
+        "runs": "2",
+        "work": "≈ n for Timsort",
+        "note": "quicksort ignores runs"
+      },
+      "quiz": {
+        "question": "What property of real-world data does the built-in sort exploit?",
+        "options": [
+          {
+            "text": "Long stretches that are already in order (runs)",
+            "correct": true,
+            "why": "Yes — Timsort detects runs and merges them instead of re-sorting them."
+          },
+          {
+            "text": "That values are usually small integers",
+            "why": "That's what counting sort exploits; Timsort is comparison-based."
+          },
+          {
+            "text": "That the data fits in CPU cache",
+            "why": "Helps every sort equally."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Find the natural runs",
+      "body": [
+        "Timsort (Tim Peters, Python, 2002) first scans for **runs**: maximal stretches that are ascending, or **strictly descending** (which it reverses in place — strictly, so reversing doesn't break stability).",
+        "Already-sorted input is one run: **n − 1 comparisons and done**. Reversed input: one run, reversed — also O(n)."
+      ],
+      "show": [
+        "stack",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "run A start",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "run A end",
+        "a5": "run B",
+        "a6": "run B"
+      },
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:12",
+        "a3": "09:30",
+        "a4": "09:41",
+        "a5": "09:07",
+        "a6": "09:35"
+      },
+      "flows": [
+        {
+          "from": "a3",
+          "to": "a4",
+          "kind": "hit",
+          "label": "still ascending"
+        },
+        {
+          "from": "a4",
+          "to": "a5",
+          "kind": "miss",
+          "label": "run ends"
+        }
+      ],
+      "metrics": {
+        "runs": "A (5), B (2)",
+        "work": "1 scan",
+        "note": "descending runs reversed"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Minrun: short runs get topped up",
+      "body": [
+        "Random data has tiny runs, and merging thousands of 2-element runs is wasteful. So Timsort picks a **minrun** (32–64, chosen so n / minrun is close to a power of two) and extends any short run to that length using **binary insertion sort**.",
+        "Insertion sort is the fastest thing going for ~32 elements, and binary search cuts its comparisons to log₂ 32 = 5 per insert."
+      ],
+      "show": [
+        "stack",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "extend to minrun",
+        "a6": "binary insert"
+      },
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:12",
+        "a3": "09:30",
+        "a4": "09:41",
+        "a5": "09:07",
+        "a6": "09:35"
+      },
+      "metrics": {
+        "runs": "≥ minrun each",
+        "work": "insertion on ≤ 64",
+        "note": "minrun 32–64"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Merging runs — balanced, and galloping",
+      "body": [
+        "Runs are pushed on a **stack**; Timsort merges neighbours whenever the stack's lengths violate rules like `len[−3] > len[−2] + len[−1]`. That keeps merges **balanced**, like merge sort's levels → **O(n log n) worst case**.",
+        "**Galloping**: if one run keeps winning (say 7 times in a row), Timsort switches to **exponential search** to find how many elements it can copy at once. Merging `[1…1000]` with `[1001…2000]` becomes a handful of comparisons."
+      ],
+      "show": [
+        "stack",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "stack"
+      ],
+      "nodeSub": {
+        "a0": "merged",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "merged"
+      },
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:07",
+        "a3": "09:12",
+        "a4": "09:30",
+        "a5": "09:35",
+        "a6": "09:41"
+      },
+      "flows": [
+        {
+          "from": "stack",
+          "to": "a0",
+          "kind": "request",
+          "label": "merge A + B"
+        },
+        {
+          "from": "a2",
+          "to": "a5",
+          "kind": "request",
+          "label": "gallop"
+        }
+      ],
+      "metrics": {
+        "runs": "1",
+        "work": "O(n log n) worst",
+        "note": "stable"
+      },
+      "goodToKnow": "In 2015 researchers formally verifying Java's Timsort (with the KeY tool) found the original stack invariant could be violated for huge crafted inputs, causing an ArrayIndexOutOfBoundsException. Java and Python fixed the merge rule."
+    },
+    {
+      "kind": "concept",
+      "title": "Best, worst and memory",
+      "body": [
+        "**Best case O(n)** (already sorted or reversed). **Worst case O(n log n)**. **Stable**. Needs up to **n/2 extra memory** for merges (it merges using a copy of the smaller run).",
+        "Python 3.11 replaced the merge rule with **Powersort**, which picks provably near-optimal merge orders — same idea, better merge tree."
+      ],
+      "show": [
+        "stack",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:07",
+        "a3": "09:12",
+        "a4": "09:30",
+        "a5": "09:35",
+        "a6": "09:41"
+      },
+      "metrics": {
+        "runs": "1",
+        "work": "O(n) … O(n log n)",
+        "note": "n/2 buffer"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What your language actually runs",
+      "body": [
+        "**Python** `list.sort`/`sorted`: Timsort (Powersort merge policy from 3.11). **Java** `Arrays.sort(Object[])`, `Collections.sort`, `List.sort`: Timsort; `Arrays.sort(int[])` etc.: **dual-pivot quicksort** (stability is meaningless for primitives). **JavaScript** (V8, since 2018) `Array.prototype.sort`: Timsort — and **stable by spec** since ES2019.",
+        "**C++** `std::sort`: introsort (not stable); `std::stable_sort`: merge sort. **Go** `slices.Sort`/`sort.Sort`: pdqsort; `sort.Stable`: insertion + symmerge. **Rust** `sort`: driftsort (stable), `sort_unstable`: ipnsort. **.NET** `Array.Sort`: introsort."
+      ],
+      "show": [
+        "stack",
+        "cmp",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "Timsort",
+        "a1": "Timsort",
+        "a2": "Timsort",
+        "a3": "dual-pivot QS",
+        "a4": "introsort",
+        "a5": "pdqsort",
+        "a6": "driftsort"
+      },
+      "nodeLabel": {
+        "a0": "Python",
+        "a1": "Java obj",
+        "a2": "JS (V8)",
+        "a3": "Java int[]",
+        "a4": "C++",
+        "a5": "Go",
+        "a6": "Rust"
+      },
+      "metrics": {
+        "runs": "—",
+        "work": "—",
+        "note": "stable for objects"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "“Comparison method violates its general contract!”",
+      "body": [
+        "A Java service sorting promotions starts throwing `IllegalArgumentException: Comparison method violates its general contract!` — only for some inputs. Timsort noticed the comparator **contradicting itself** during a merge.",
+        "Typical culprits: `return a.price - b.price` (**int overflow** flips signs), comparators that use **random** or the current time, treating **NaN** inconsistently, or `compare(a,b) > 0` and `compare(b,a) > 0` both being true."
+      ],
+      "show": [
+        "cmp",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "cmp"
+      ],
+      "nodeSub": {
+        "cmp": "overflows!"
+      },
+      "nodeLabel": {
+        "a0": "-2³¹",
+        "a1": "5",
+        "a2": "2³¹−1",
+        "a3": "12",
+        "a4": "NaN",
+        "a5": "7",
+        "a6": "3",
+        "cmp": "a − b"
+      },
+      "flows": [
+        {
+          "from": "cmp",
+          "to": "a0",
+          "kind": "miss",
+          "label": "−2³¹ − 5 → positive"
+        },
+        {
+          "from": "cmp",
+          "to": "a2",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "runs": "—",
+        "work": "—",
+        "note": "comparator inconsistent"
+      },
+      "quiz": {
+        "question": "Which comparator is safe for Java ints?",
+        "options": [
+          {
+            "text": "`Integer.compare(a, b)` / `Comparator.comparingInt(X::price)`",
+            "correct": true,
+            "why": "Yes — no subtraction, no overflow, consistent signs."
+          },
+          {
+            "text": "`(a, b) -> a - b`",
+            "why": "Overflows for large magnitudes: −2³¹ − 1 wraps to a large positive."
+          },
+          {
+            "text": "`(a, b) -> Math.random() < 0.5 ? -1 : 1`",
+            "why": "Not a total order — violates the contract by design (and is a terrible shuffle)."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Writing comparators that can't break",
+      "body": [
+        "A comparator must define a **total order**: consistent (same answer every time), antisymmetric, transitive. Prefer **key-based** sorting — let the library compare keys — and chain keys for tie-breaks.",
+        "Sorting by a key also lets the library compute each key **once** (Python's `key=` does this; in JS, precompute for expensive keys)."
+      ],
+      "show": [
+        "cmp",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "cmp"
+      ],
+      "nodeLabel": {
+        "a0": "Ana·DB",
+        "a1": "Di·DB",
+        "a2": "Fe·DB",
+        "a3": "Bo·UI",
+        "a4": "Cy·UI",
+        "a5": "Ed·UI",
+        "a6": "Gu·UI",
+        "cmp": "(team, name)"
+      },
+      "metrics": {
+        "runs": "—",
+        "work": "—",
+        "note": "total order"
+      },
+      "code": {
+        "title": "Safe multi-key sorting",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// Sort by team, then by name (locale-aware), then by id as a final tie-break",
+              "people.sort((a, b) =>",
+              "  a.team.localeCompare(b.team) ||",
+              "  a.name.localeCompare(b.name) ||",
+              "  a.id - b.id                       // safe: small integers, no overflow risk",
+              ");",
+              "",
+              "// Numbers: never rely on the default sort — it compares as strings!",
+              "[10, 9, 1].sort();                  // [1, 10, 9]",
+              "[10, 9, 1].sort((a, b) => a - b);   // [1, 9, 10]"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "people.sort(",
+              "    Comparator.comparing(Person::team)",
+              "              .thenComparing(Person::name, String.CASE_INSENSITIVE_ORDER)",
+              "              .thenComparingLong(Person::id)        // no subtraction, no overflow",
+              ");",
+              "",
+              "// Nulls and reversals are explicit:",
+              "offers.sort(Comparator.comparing(Offer::expiry, Comparator.nullsLast(Comparator.naturalOrder()))",
+              "                      .reversed());"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from operator import attrgetter",
+              "",
+              "# Key-based: each key computed once, compared as tuples (team, then name)",
+              "people.sort(key=attrgetter(\"team\", \"name\"))",
+              "",
+              "# Descending on one key, ascending on another: sort twice (stability makes this work)",
+              "people.sort(key=attrgetter(\"name\"))",
+              "people.sort(key=attrgetter(\"score\"), reverse=True)"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "slices.SortStableFunc(people, func(a, b Person) int {",
+              "    return cmp.Or(",
+              "        cmp.Compare(a.Team, b.Team),   // cmp.Compare handles NaN consistently",
+              "        cmp.Compare(a.Name, b.Name),",
+              "        cmp.Compare(a.ID, b.ID),",
+              "    )",
+              "})"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Timsort finds **natural runs**, tops them up with **binary insertion sort**, and **merges** them balanced, with **galloping**.",
+        "**O(n) on sorted/reversed data**, O(n log n) worst, **stable**, n/2 extra memory.",
+        "Know your library: Timsort for objects, quicksort variants for primitives; JS sorts numbers as strings by default.",
+        "Comparators must be a **total order** — compare keys, never subtract."
+      ],
+      "show": [
+        "stack",
+        "cmp",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "09:00",
+        "a1": "09:05",
+        "a2": "09:07",
+        "a3": "09:12",
+        "a4": "09:30",
+        "a5": "09:35",
+        "a6": "09:41"
+      },
+      "metrics": {
+        "runs": "1",
+        "work": "≈ n",
+        "note": "stable"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Why does Java sort int[] and Integer[] differently?”",
+      "body": [
+        "`Arrays.sort(int[])` uses dual-pivot quicksort; `Arrays.sort(Integer[])` uses Timsort. Why?"
+      ],
+      "show": [
+        "stack",
+        "cmp",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "int[]",
+        "a1": "QS",
+        "a2": "in place",
+        "a3": "Integer[]",
+        "a4": "Timsort",
+        "a5": "stable",
+        "a6": "n/2 buf"
+      },
+      "metrics": {
+        "runs": "—",
+        "work": "—",
+        "note": "stability vs speed"
+      },
+      "answer": [
+        "**Stability** only matters when equal elements are distinguishable. Two equal `int`s are identical, so primitives can use a faster **unstable** in-place quicksort.",
+        "Objects can be equal by the comparator but different records (same price, different product) — users expect **stable** results, especially when sorting by several keys in passes.",
+        "Memory: quicksort is in place; Timsort needs a merge buffer — acceptable for object arrays, which already hold references.",
+        "Comparisons on objects are expensive (virtual calls, comparator chains), and Timsort does **fewer comparisons** on real, partly sorted data."
+      ]
+    }
+  ]
+}
