@@ -533,7 +533,10 @@
         {
           "id": "notifications",
           "title": "Notification System",
-          "status": "soon"
+          "status": "ready",
+          "summary": "A central notification API, preferences and idempotency, priority queues per channel, rate-limited workers with retries, campaign fan-out by segment and time zone, provider failover and delivery tracking.",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "mobile-money",

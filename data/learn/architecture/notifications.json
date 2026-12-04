@@ -1,0 +1,940 @@
+{
+  "id": "notifications",
+  "kind": "lesson",
+  "track": "architecture",
+  "module": "Design Case Studies",
+  "title": "Notification System",
+  "subtitle": "Design one platform for every push, SMS, email and in-app message: one-time passwords arrive in seconds even during a 30-million-user sale blast, nobody gets a message twice or after opting out, and a failing SMS provider doesn't stop logins.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "A central API: preferences, templates, idempotency",
+      "step": 3
+    },
+    {
+      "text": "Priority queues and rate-limited workers",
+      "step": 4
+    },
+    {
+      "text": "Campaign fan-out",
+      "step": 6
+    },
+    {
+      "text": "Provider failover and delivery tracking",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "otp",
+      "label": "OTP delivery p95"
+    },
+    {
+      "id": "dup",
+      "label": "Duplicates"
+    },
+    {
+      "id": "blast",
+      "label": "30M-user campaign"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "services",
+      "label": "Product services",
+      "sub": "orders · payments · social",
+      "icon": "server",
+      "x": 110,
+      "y": 280,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Notification API",
+      "sub": "intent → messages",
+      "icon": "split",
+      "x": 330,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "prefs",
+      "label": "Preferences",
+      "sub": "opt-ins · quiet hours · caps",
+      "icon": "grid",
+      "x": 330,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "queue",
+      "label": "Queues",
+      "sub": "per channel · priority",
+      "icon": "flow",
+      "x": 580,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "log",
+      "label": "Delivery log",
+      "sub": "status per message",
+      "icon": "database",
+      "x": 580,
+      "y": 460,
+      "tone": "green"
+    },
+    {
+      "id": "push",
+      "label": "Push",
+      "sub": "APNs / FCM",
+      "icon": "bolt",
+      "x": 850,
+      "y": 100,
+      "tone": "pink"
+    },
+    {
+      "id": "sms",
+      "label": "SMS",
+      "sub": "providers A + B",
+      "icon": "globe",
+      "x": 860,
+      "y": 280,
+      "tone": "pink"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "sub": "ESP",
+      "icon": "mail",
+      "x": 850,
+      "y": 460,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "services",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "prefs"
+    },
+    {
+      "from": "api",
+      "to": "queue"
+    },
+    {
+      "from": "queue",
+      "to": "push"
+    },
+    {
+      "from": "queue",
+      "to": "sms"
+    },
+    {
+      "from": "queue",
+      "to": "email"
+    },
+    {
+      "from": "queue",
+      "to": "log"
+    },
+    {
+      "from": "sms",
+      "to": "log",
+      "optional": true
+    },
+    {
+      "from": "services",
+      "to": "sms",
+      "optional": true
+    },
+    {
+      "from": "services",
+      "to": "push",
+      "optional": true
+    },
+    {
+      "from": "services",
+      "to": "email",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "An e-commerce app with **200M users** sends **~1B notifications a day** across push, SMS, email and in-app. Two very different kinds: **transactional** (OTPs, payment confirmations, delivery updates — must arrive in seconds) and **marketing** (campaigns to tens of millions, which can wait minutes).",
+        "Requirements: OTP **p95 < 5 s** at all times; respect **opt-outs, quiet hours and frequency caps** (legally required for marketing); **no duplicates**; templates in 12 languages; survive provider outages; track sent, delivered, opened."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue",
+        "log",
+        "push",
+        "sms",
+        "email"
+      ],
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request",
+          "label": "order.shipped"
+        },
+        {
+          "from": "api",
+          "to": "prefs",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "push",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "email",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "otp": "< 5 s target",
+        "dup": "0 target",
+        "blast": "< 30 min target"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Every service sends its own",
+      "body": [
+        "Each team calls the SMS and email providers directly from its own code. When marketing launches a 30-million-user SMS campaign, it saturates the shared provider account's rate limit — **login OTPs wait 6 minutes** behind promotions, and users can't sign in.",
+        "Meanwhile, the orders service retries on timeouts and customers get *“Your order shipped”* three times; one team's code ignores the marketing opt-out list, which is a compliance violation."
+      ],
+      "show": [
+        "services",
+        "sms",
+        "email",
+        "push"
+      ],
+      "warn": [
+        "sms"
+      ],
+      "nodeSub": {
+        "services": "12 services, 12 integrations",
+        "sms": "rate limit hit by campaign"
+      },
+      "flows": [
+        {
+          "from": "services",
+          "to": "push",
+          "kind": "request",
+          "label": "direct integration"
+        },
+        {
+          "from": "services",
+          "to": "email",
+          "kind": "request",
+          "label": "direct integration"
+        },
+        {
+          "from": "services",
+          "to": "sms",
+          "kind": "miss",
+          "label": "OTP stuck behind campaign"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "sms",
+          "text": "OTP 6 min late",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "otp": "6 min",
+        "dup": "3× on retries",
+        "blast": "starves OTPs"
+      },
+      "quiz": {
+        "question": "What's the core architectural change?",
+        "options": [
+          {
+            "text": "One notification service that every product calls with an intent: it applies preferences, dedupes, renders templates and sends through separate priority queues per channel",
+            "correct": true,
+            "why": "Yes — centralise policy and delivery; separate critical traffic from bulk."
+          },
+          {
+            "text": "Buy a higher SMS rate limit",
+            "why": "The next campaign fills it again, and duplicates and opt-outs remain."
+          },
+          {
+            "text": "Ask marketing to send at night",
+            "why": "Fragile, and quiet hours make night-time sends worse."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A notification API with policy built in",
+      "body": [
+        "Services send an **intent**, not a message: *notify user 42 of `order.shipped` with these variables*, plus an **idempotency key** and a **category** (security, transactional, marketing). The API resolves the user's devices and addresses, checks **preferences** and legal rules for that category, picks channels, renders a localised **template**, and enqueues one job per channel.",
+        "Security and transactional categories bypass marketing opt-outs and quiet hours (but not invalid addresses); marketing obeys all of them plus **frequency caps**. Duplicates are dropped by the idempotency key."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue"
+      ],
+      "focus": [
+        "api",
+        "prefs"
+      ],
+      "nodeSub": {
+        "api": "dedupe · prefs · template",
+        "prefs": "user 42: push ✓ · SMS ✗ marketing"
+      },
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request",
+          "label": "intent + idempotency key"
+        },
+        {
+          "from": "api",
+          "to": "prefs",
+          "kind": "request",
+          "label": "allowed channels?"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request",
+          "label": "push job (transactional)"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "1 integration for 12 teams",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "otp": "—",
+        "dup": "0",
+        "blast": "—"
+      },
+      "code": {
+        "title": "Intent in, policy-checked jobs out",
+        "note": "Using the idempotency key as the job ID makes a retried call a no-op at the queue as well.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "app.post(\"/v1/notifications\", authenticateService, async (req, res) => {",
+              "  const { userId, type, category, data, idempotencyKey } = NotifyRequest.parse(req.body);",
+              "",
+              "  const fresh = await redis.set(`notif:idem:${idempotencyKey}`, \"1\", { NX: true, EX: 86_400 });",
+              "  if (!fresh) return res.status(200).json({ status: \"duplicate_ignored\" });",
+              "",
+              "  const [user, prefs] = await Promise.all([users.get(userId), preferences.get(userId)]);",
+              "  const channels = chooseChannels({ type, category, prefs, user, now: new Date() });",
+              "  // marketing: opt-ins, quiet hours in the user's time zone, frequency cap",
+              "  // security/transactional: always allowed on verified channels",
+              "",
+              "  for (const channel of channels) {",
+              "    const message = await templates.render(type, channel, user.locale, data);   // localised",
+              "    await queues[channel].add(type, { userId, channel, message, category }, {",
+              "      jobId: `${idempotencyKey}:${channel}`,",
+              "      priority: category === \"marketing\" ? 10 : 1,                             // lower = sooner",
+              "      attempts: 5,",
+              "      backoff: { type: \"exponential\", delay: 2_000 },",
+              "    });",
+              "  }",
+              "  res.status(202).json({ status: \"queued\", channels });",
+              "});"
+            ]
+          },
+          {
+            "lang": "http",
+            "lines": [
+              "POST /v1/notifications HTTP/1.1",
+              "Host: notify.internal",
+              "Authorization: Bearer <service token for orders-service>",
+              "Content-Type: application/json",
+              "",
+              "{",
+              "  \"userId\": \"u_42\",",
+              "  \"type\": \"order.shipped\",",
+              "  \"category\": \"transactional\",",
+              "  \"idempotencyKey\": \"order-88213-shipped\",",
+              "  \"data\": { \"orderId\": \"88213\", \"carrier\": \"BlueDart\", \"eta\": \"2026-12-06\" }",
+              "}",
+              "",
+              "HTTP/1.1 202 Accepted",
+              "{ \"status\": \"queued\", \"channels\": [\"push\", \"inapp\"] }"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Priority queues and rate-limited workers",
+      "body": [
+        "Separate **queues per channel and priority**: `sms-critical` for OTPs and payment alerts, `sms-bulk` for campaigns, and the same for push and email. Each has its **own worker pool and its own share of the provider's rate limit**, so a campaign can only ever use the bulk share — OTPs always have capacity.",
+        "Workers call providers with timeouts, **retry with exponential backoff** on transient errors, never retry permanent ones (invalid number, unsubscribed token), and send exhausted jobs to a **dead-letter queue**. Every attempt is written to the delivery log."
+      ],
+      "show": [
+        "api",
+        "queue",
+        "push",
+        "sms",
+        "email",
+        "log"
+      ],
+      "focus": [
+        "queue"
+      ],
+      "nodeSub": {
+        "queue": "sms-critical 300/s · sms-bulk 700/s"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "request",
+          "label": "critical lane"
+        },
+        {
+          "from": "queue",
+          "to": "push",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "email",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "log",
+          "kind": "request",
+          "label": "attempt recorded"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "sms",
+          "text": "OTP p95 2.1 s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "otp": "2.1 s",
+        "dup": "0",
+        "blast": "—"
+      },
+      "code": {
+        "title": "Separate lanes with separate limits",
+        "note": "The provider allows 1,000 SMS/s on this account: 300 reserved for critical traffic, 700 for bulk.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "import { Worker, UnrecoverableError } from \"bullmq\";",
+              "",
+              "const sendSms = async (job) => {",
+              "  const { userId, message } = job.data;",
+              "  const phone = await users.verifiedPhone(userId);",
+              "  try {",
+              "    const result = await smsProvider.send({ to: phone, body: message.text, timeoutMs: 3_000 });",
+              "    await deliveryLog.record(job.id, \"sent\", { providerId: result.id });",
+              "  } catch (err) {",
+              "    await deliveryLog.record(job.id, \"failed_attempt\", { code: err.code, attempt: job.attemptsMade + 1 });",
+              "    if (err.permanent) throw new UnrecoverableError(err.code);   // invalid number: don't retry",
+              "    throw err;                                                   // transient: BullMQ retries with backoff",
+              "  }",
+              "};",
+              "",
+              "// Critical lane: OTPs and payment alerts",
+              "new Worker(\"sms-critical\", sendSms, { connection, concurrency: 100, limiter: { max: 300, duration: 1_000 } });",
+              "",
+              "// Bulk lane: campaigns and digests can never take more than their share",
+              "new Worker(\"sms-bulk\", sendSms, { connection, concurrency: 200, limiter: { max: 700, duration: 1_000 } });"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The 30-million-user campaign",
+      "body": [
+        "Marketing schedules a Diwali sale message to 30 million users at 09:00. The first version builds all 30 million jobs at once: Redis memory spikes, the push lane is flooded, and users in time zones where it's 03:30 get woken up.",
+        "Some users also receive four promotions that day from different teams, and opt-out rates double."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue",
+        "push"
+      ],
+      "warn": [
+        "queue"
+      ],
+      "nodeSub": {
+        "queue": "30M jobs at once",
+        "push": "flooded"
+      },
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request",
+          "label": "send to segment (30M)"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "miss",
+          "label": "30M jobs instantly"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "queue",
+          "text": "memory spike · 03:30 wake-ups",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "otp": "2.1 s",
+        "dup": "0",
+        "blast": "chaotic"
+      },
+      "quiz": {
+        "question": "How should a campaign fan out?",
+        "options": [
+          {
+            "text": "Stream the segment in pages, apply preferences, caps and local time per user, and feed the bulk lane at a controlled rate",
+            "correct": true,
+            "why": "Yes — incremental, throttled fan-out that respects each user's rules."
+          },
+          {
+            "text": "Send it from a separate copy of the system",
+            "why": "Two systems to keep compliant, and the same blast problem inside it."
+          },
+          {
+            "text": "Split the campaign by hand into 30 batches",
+            "why": "Manual, error-prone, and still ignores time zones and caps."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Throttled, time-zone-aware fan-out",
+      "body": [
+        "A **campaign scheduler** reads the segment with keyset pagination, 10,000 users at a time. For each user it checks opt-in, **frequency cap** (*max 2 marketing pushes a day*, an atomic counter) and **local time**: users in quiet hours are scheduled for their morning instead.",
+        "Batches enter the bulk lane only as fast as it drains (backpressure), so 30 million messages flow over ~25 minutes without touching the critical lanes. A kill switch stops a campaign instantly if something's wrong."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue",
+        "push",
+        "log"
+      ],
+      "focus": [
+        "api",
+        "queue"
+      ],
+      "nodeSub": {
+        "api": "pages of 10k · caps · local time",
+        "queue": "bulk lane at 20k/s"
+      },
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request",
+          "label": "campaign c-diwali"
+        },
+        {
+          "from": "api",
+          "to": "prefs",
+          "kind": "request",
+          "label": "caps + quiet hours"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request",
+          "label": "batches with backpressure"
+        },
+        {
+          "from": "queue",
+          "to": "push",
+          "kind": "request",
+          "label": "20k/s"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "push",
+          "text": "steady 20k/s",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "otp": "2.1 s",
+        "dup": "0",
+        "blast": "25 min, no 3 am sends"
+      },
+      "code": {
+        "title": "Paged fan-out with caps and quiet hours",
+        "note": "Keyset pagination keeps each page query fast no matter how deep into the segment it is.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "export async function runCampaign(campaign) {",
+              "  let after = \"00000000-0000-0000-0000-000000000000\";",
+              "  for (;;) {",
+              "    if (await killSwitch.isOn(campaign.id)) return;",
+              "    const users = await segmentPage(campaign.segmentId, after, 10_000);     // see SQL tab",
+              "    if (users.length === 0) break;",
+              "    after = users.at(-1).id;",
+              "",
+              "    const jobs = [];",
+              "    for (const u of users) {",
+              "      if (!u.marketingPushOptIn) continue;",
+              "      const sentToday = await redis.incr(`cap:${u.id}:${localDate(u.tz)}`);",
+              "      await redis.expire(`cap:${u.id}:${localDate(u.tz)}`, 2 * 86_400);",
+              "      if (sentToday > 2) continue;                                             // frequency cap",
+              "      jobs.push({",
+              "        name: campaign.type,",
+              "        data: { userId: u.id, channel: \"push\", category: \"marketing\", campaignId: campaign.id },",
+              "        opts: { jobId: `${campaign.id}:${u.id}`, delay: delayUntilAwake(u.tz), priority: 10 },",
+              "      });",
+              "    }",
+              "    await queues.pushBulk.addBulk(jobs);",
+              "    await waitWhile(() => queues.pushBulk.count().then((n) => n > 200_000));   // backpressure",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- segmentPage: keyset pagination over the campaign's audience",
+              "SELECT u.id, u.tz, p.marketing_push AS marketing_push_opt_in",
+              "FROM segment_members sm",
+              "JOIN users u        ON u.id = sm.user_id",
+              "JOIN preferences p  ON p.user_id = u.id",
+              "WHERE sm.segment_id = $1",
+              "  AND u.id > $2                      -- after the last id of the previous page",
+              "ORDER BY u.id",
+              "LIMIT $3;"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The SMS provider goes down",
+      "body": [
+        "At 19:10 SMS provider A starts timing out. Retries pile up in the critical lane; OTPs stop arriving and logins fail across the country.",
+        "Even when sends succeed, nobody knows if messages were **delivered**: provider receipts arrive later by webhook, sometimes twice, sometimes never. Push tokens for uninstalled apps keep failing silently."
+      ],
+      "show": [
+        "queue",
+        "sms",
+        "push",
+        "log"
+      ],
+      "warn": [
+        "sms"
+      ],
+      "nodeSub": {
+        "sms": "provider A timing out"
+      },
+      "flows": [
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "miss",
+          "label": "timeouts · retries pile up"
+        },
+        {
+          "from": "queue",
+          "to": "log",
+          "kind": "request",
+          "label": "status unknown"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "sms",
+          "text": "logins failing",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "otp": "timeouts",
+        "dup": "0",
+        "blast": "25 min"
+      },
+      "quiz": {
+        "question": "How do you keep OTPs flowing through a provider outage?",
+        "options": [
+          {
+            "text": "Track each provider's health, trip a circuit breaker on failures, route to a second provider, and fall back to another channel if a critical message isn't delivered in time",
+            "correct": true,
+            "why": "Yes — redundancy at the provider and channel level, driven by delivery status."
+          },
+          {
+            "text": "Retry provider A more aggressively",
+            "why": "Adds load to a failing service and delays every OTP further."
+          },
+          {
+            "text": "Show users an error and ask them to try later",
+            "why": "Logins are critical; the system should route around the failure."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Failover and delivery tracking",
+      "body": [
+        "Each provider sits behind a **circuit breaker** fed by error rates and latency; when A trips, sends route to **provider B** automatically and A is probed periodically. For critical messages, an **escalation timer** checks the delivery log: OTP not delivered in 10 s → resend via the other provider, or offer voice or email.",
+        "The **delivery log** is a per-message state machine (*queued → sent → delivered / failed → opened*), updated by provider **webhooks** that are verified and deduplicated. Permanent failures clean up data: uninstalled-app tokens are removed, bouncing emails suppressed."
+      ],
+      "show": [
+        "queue",
+        "sms",
+        "push",
+        "email",
+        "log"
+      ],
+      "focus": [
+        "sms",
+        "log"
+      ],
+      "nodeSub": {
+        "sms": "A open (breaker) → B",
+        "log": "queued → sent → delivered"
+      },
+      "flows": [
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "request",
+          "label": "route to provider B"
+        },
+        {
+          "from": "sms",
+          "to": "log",
+          "kind": "response",
+          "label": "delivery webhook"
+        },
+        {
+          "from": "queue",
+          "to": "log",
+          "kind": "request",
+          "label": "escalation check at 10 s"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "sms",
+          "text": "OTP p95 3.4 s during outage",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "otp": "3.4 s (outage)",
+        "dup": "0",
+        "blast": "25 min"
+      },
+      "code": {
+        "title": "Breaker-driven routing and receipt handling",
+        "note": "Receipts can arrive twice or out of order, so the state machine only moves forward.",
+        "snippets": [
+          {
+            "lang": "node",
+            "lines": [
+              "const providers = [",
+              "  { name: \"A\", client: smsA, breaker: new CircuitBreaker({ failureRate: 0.3, windowSec: 30, probeEverySec: 15 }) },",
+              "  { name: \"B\", client: smsB, breaker: new CircuitBreaker({ failureRate: 0.3, windowSec: 30, probeEverySec: 15 }) },",
+              "];",
+              "",
+              "export async function sendViaHealthyProvider(msg) {",
+              "  for (const p of providers.filter((x) => x.breaker.allowsRequest())) {",
+              "    try {",
+              "      const res = await p.breaker.run(() => p.client.send(msg, { timeoutMs: 3_000 }));",
+              "      return { provider: p.name, providerMessageId: res.id };",
+              "    } catch (err) {",
+              "      if (err.permanent) throw err;          // bad number: no other provider will help",
+              "    }",
+              "  }",
+              "  throw new Error(\"no SMS provider available\");",
+              "}",
+              "",
+              "const ORDER = [\"queued\", \"sent\", \"delivered\", \"opened\"];",
+              "app.post(\"/webhooks/sms/:provider\", verifyProviderSignature, async (req, res) => {",
+              "  const { providerMessageId, status } = normalise(req.params.provider, req.body);",
+              "  await db.query(",
+              "    `UPDATE deliveries SET status = $2, updated_at = now()",
+              "     WHERE provider_message_id = $1",
+              "       AND array_position($3::text[], status) < array_position($3::text[], $2)`,   // forward only",
+              "    [providerMessageId, status, ORDER]);",
+              "  res.status(204).end();",
+              "});"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Services send **intents** to one **notification API**, which dedupes by **idempotency key**, applies **preferences**, legal rules and **frequency caps**, renders localised **templates** and enqueues per channel.  **Separate priority lanes** with their own workers and rate-limit shares keep OTPs fast during campaigns.",
+        "Campaigns **fan out in pages** with backpressure and local-time scheduling.  **Circuit breakers** route around failing providers, **escalation** resends critical messages on another provider or channel, and a forward-only **delivery log** fed by verified webhooks tracks every message."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue",
+        "log",
+        "push",
+        "sms",
+        "email"
+      ],
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "prefs",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "push",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "email",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "log",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "otp": "2.1 s",
+        "dup": "0",
+        "blast": "25 min"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a notification system.”",
+      "body": [
+        "Separate critical from bulk, respect users, and survive providers failing."
+      ],
+      "show": [
+        "services",
+        "api",
+        "prefs",
+        "queue",
+        "log",
+        "push",
+        "sms",
+        "email"
+      ],
+      "flows": [
+        {
+          "from": "services",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "queue",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "sms",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "push",
+          "kind": "request"
+        },
+        {
+          "from": "queue",
+          "to": "log",
+          "kind": "request"
+        }
+      ],
+      "answer": [
+        "I'd build one notification service that product teams call with an intent — user, type, category and variables — plus an idempotency key. It resolves the user's channels, applies preferences, opt-outs, quiet hours and frequency caps according to the category, renders localised templates and enqueues one job per channel, using the idempotency key as the job ID so retries never duplicate.",
+        "Delivery runs on separate queues per channel and priority. OTPs and payment alerts have their own critical lane, worker pool and reserved share of each provider's rate limit, so a marketing campaign can't delay them. Workers retry transient errors with exponential backoff, don't retry permanent ones, and send exhausted jobs to a dead-letter queue.",
+        "Campaigns fan out incrementally: page through the segment with keyset pagination, check opt-in, caps and local time per user, and feed the bulk lane with backpressure, with a kill switch.",
+        "For reliability, each provider has a circuit breaker and there's a second provider per channel. A delivery log tracks each message through a forward-only state machine from verified, deduplicated webhooks, and critical messages escalate — resend via another provider or channel — if they aren't delivered within a few seconds."
+      ]
+    }
+  ]
+}
