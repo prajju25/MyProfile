@@ -1,0 +1,1020 @@
+{
+  "id": "hash-tables",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Hash Tables",
+  "subtitle": "Looking up a user by email meant scanning a million records. A hash table turns the key itself into an array index — one jump instead of a million comparisons.",
+  "minutes": 14,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Turn a key into an array index with a hash function",
+      "step": 2
+    },
+    {
+      "text": "Handle collisions with chaining or open addressing",
+      "step": 3
+    },
+    {
+      "text": "Load factor and resizing keep lookups O(1)",
+      "step": 5
+    },
+    {
+      "text": "The hashCode/equals contract and mutable-key bugs",
+      "step": 7
+    },
+    {
+      "text": "Hash flooding attacks and how runtimes defend",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ops",
+      "label": "Steps per lookup"
+    },
+    {
+      "id": "load",
+      "label": "Load factor"
+    },
+    {
+      "id": "size",
+      "label": "Buckets"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "key",
+      "label": "Key",
+      "sub": "\"alice@x.io\"",
+      "icon": "user",
+      "x": 140,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "hash",
+      "label": "Hash function",
+      "sub": "key → number",
+      "icon": "bolt",
+      "x": 500,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "attacker",
+      "label": "Attacker",
+      "sub": "crafted keys",
+      "icon": "shield",
+      "x": 860,
+      "y": 110,
+      "tone": "red"
+    },
+    {
+      "id": "b0",
+      "label": "bucket 0",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 70,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b1",
+      "label": "bucket 1",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 210,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b2",
+      "label": "bucket 2",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 350,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b3",
+      "label": "bucket 3",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 490,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b4",
+      "label": "bucket 4",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 630,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b5",
+      "label": "bucket 5",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 770,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "b6",
+      "label": "bucket 6",
+      "sub": "empty",
+      "icon": "grid",
+      "x": 910,
+      "y": 380,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "key",
+      "to": "hash"
+    },
+    {
+      "from": "attacker",
+      "to": "hash",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b0",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b1",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b2",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b3",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b4",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b5",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "b6",
+      "optional": true
+    },
+    {
+      "from": "b0",
+      "to": "b1",
+      "optional": true
+    },
+    {
+      "from": "b1",
+      "to": "b2",
+      "optional": true
+    },
+    {
+      "from": "b2",
+      "to": "b3",
+      "optional": true
+    },
+    {
+      "from": "b3",
+      "to": "b4",
+      "optional": true
+    },
+    {
+      "from": "b4",
+      "to": "b5",
+      "optional": true
+    },
+    {
+      "from": "b5",
+      "to": "b6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A million comparisons per login",
+      "body": [
+        "Sessions are kept in a list of `{ email, user }` pairs. Every request finds its user with `list.find(s => s.email === email)` — up to **1 million comparisons** per request at peak.",
+        "Sorting the list and binary-searching would cut it to 20 comparisons, but every sign-up then needs an O(n) insert into the sorted list."
+      ],
+      "show": [
+        "key",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "warn": [
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "nodeSub": {
+        "b0": "compare",
+        "b1": "compare",
+        "b2": "compare",
+        "b3": "compare",
+        "b4": "compare",
+        "b5": "compare",
+        "b6": "1 M more"
+      },
+      "nodeLabel": {
+        "b0": "bob",
+        "b1": "eve",
+        "b2": "raj",
+        "b3": "ana",
+        "b4": "li",
+        "b5": "kim",
+        "b6": "…"
+      },
+      "flows": [
+        {
+          "from": "b0",
+          "to": "b1",
+          "kind": "miss",
+          "label": "no"
+        },
+        {
+          "from": "b1",
+          "to": "b2",
+          "kind": "miss",
+          "label": "no"
+        },
+        {
+          "from": "b2",
+          "to": "b3",
+          "kind": "miss",
+          "label": "no"
+        }
+      ],
+      "metrics": {
+        "ops": "up to 1,000,000",
+        "load": "—",
+        "size": "—"
+      },
+      "quiz": {
+        "question": "What would let you jump straight to alice's record?",
+        "options": [
+          {
+            "text": "Compute the slot from the key itself",
+            "correct": true,
+            "why": "Yes — that's hashing: index = hash(key) mod size."
+          },
+          {
+            "text": "Keep the list sorted and binary search",
+            "why": "O(log n) lookups, but O(n) inserts. Hashing gets O(1) for both."
+          },
+          {
+            "text": "Cache the last 100 lookups",
+            "why": "Helps hot users only; the other million still scan."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Key → number → slot",
+      "body": [
+        "A **hash function** turns any key into a big integer, deterministically: same key, same number, every time. Take it **modulo the number of buckets** and you have an array index.",
+        "`hash(\"alice@x.io\") = 9,812,334,113` → `% 7 = 3` → look only in **bucket 3**. One computation, one jump: **O(1)**.",
+        "A good hash spreads keys evenly, so each bucket holds about n / buckets entries."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash",
+        "b3"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "empty",
+        "b2": "empty",
+        "b3": "alice → user#42",
+        "b4": "empty",
+        "b5": "empty",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request",
+          "label": "alice@x.io"
+        },
+        {
+          "from": "hash",
+          "to": "b3",
+          "kind": "hit",
+          "label": "% 7 = 3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "b3",
+          "text": "1 jump",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "load": "1/7",
+        "size": "7"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Collisions: two keys, one bucket",
+      "body": [
+        "With more keys than buckets — or just bad luck — two keys land in the same bucket. **Chaining** keeps a small list per bucket; a lookup hashes to the bucket, then compares keys in that short list.",
+        "**Open addressing** stores everything in the array itself: if the slot is taken, **probe** the next one (linear probing), or jump by a second hash. Cache-friendly, but deletes need tombstones and performance falls off a cliff as the table fills."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b3"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "raj",
+        "b2": "empty",
+        "b3": "alice → bob",
+        "b4": "empty",
+        "b5": "eve",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request",
+          "label": "bob@y.com"
+        },
+        {
+          "from": "hash",
+          "to": "b3",
+          "kind": "miss",
+          "label": "collision → chain"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "b3",
+          "text": "compare 2 keys",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "ops": "1 + chain length",
+        "load": "4/7",
+        "size": "7"
+      },
+      "quiz": {
+        "question": "A table uses linear probing. Bucket 3 is taken, so bob goes into 4. Later alice (in 3) is deleted by emptying slot 3. What breaks?",
+        "options": [
+          {
+            "text": "Looking up bob stops at the now-empty slot 3 and says “not found”",
+            "correct": true,
+            "why": "Right — probes stop at an empty slot. Deletes must leave a tombstone marker instead."
+          },
+          {
+            "text": "Nothing — bob is still in slot 4",
+            "why": "He is, but the lookup never gets there."
+          },
+          {
+            "text": "The table has to resize",
+            "why": "Deletion doesn't trigger a resize here."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Building a chained hash map",
+      "body": [
+        "Buckets are an array of small lists. `put` hashes to a bucket and updates or appends; `get` hashes and searches one short list. Resize when the table gets too full (next step)."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "raj",
+        "b2": "empty",
+        "b3": "alice → bob",
+        "b4": "empty",
+        "b5": "eve",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request"
+        },
+        {
+          "from": "hash",
+          "to": "b5",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "ops": "O(1) average",
+        "load": "4/7",
+        "size": "7"
+      },
+      "code": {
+        "title": "Separate chaining",
+        "note": "Production maps also cache each key's hash and use power-of-two sizes with bit masks instead of %.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class HashMap {",
+              "  #buckets = Array.from({ length: 8 }, () => []);",
+              "  #size = 0;",
+              "",
+              "  #index(key) {",
+              "    let h = 0;",
+              "    for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) | 0;   // simple string hash",
+              "    return Math.abs(h) % this.#buckets.length;",
+              "  }",
+              "",
+              "  get(key) {",
+              "    const entry = this.#buckets[this.#index(key)].find(([k]) => k === key);",
+              "    return entry?.[1];                                  // O(1 + chain length)",
+              "  }",
+              "",
+              "  set(key, value) {",
+              "    const bucket = this.#buckets[this.#index(key)];",
+              "    const entry = bucket.find(([k]) => k === key);",
+              "    if (entry) { entry[1] = value; return; }            // update in place",
+              "    bucket.push([key, value]);",
+              "    if (++this.#size / this.#buckets.length > 0.75) this.#resize();",
+              "  }",
+              "",
+              "  #resize() {",
+              "    const old = this.#buckets.flat();",
+              "    this.#buckets = Array.from({ length: this.#buckets.length * 2 }, () => []);",
+              "    this.#size = 0;",
+              "    for (const [k, v] of old) this.set(k, v);           // every key re-hashed",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "public class ChainedMap<K, V> {",
+              "    private static final class Node<K, V> {",
+              "        final K key; V value; Node<K, V> next;",
+              "        Node(K key, V value, Node<K, V> next) { this.key = key; this.value = value; this.next = next; }",
+              "    }",
+              "",
+              "    private Node<K, V>[] table = newTable(8);",
+              "    private int size;",
+              "",
+              "    @SuppressWarnings(\"unchecked\")",
+              "    private static <K, V> Node<K, V>[] newTable(int n) { return (Node<K, V>[]) new Node[n]; }",
+              "",
+              "    private int index(Object key, int length) {",
+              "        int h = key.hashCode();",
+              "        h ^= (h >>> 16);                       // mix high bits in, like java.util.HashMap",
+              "        return h & (length - 1);               // length is a power of two",
+              "    }",
+              "",
+              "    public V get(K key) {",
+              "        for (Node<K, V> n = table[index(key, table.length)]; n != null; n = n.next)",
+              "            if (n.key.equals(key)) return n.value;",
+              "        return null;",
+              "    }",
+              "",
+              "    public void put(K key, V value) {",
+              "        int i = index(key, table.length);",
+              "        for (Node<K, V> n = table[i]; n != null; n = n.next)",
+              "            if (n.key.equals(key)) { n.value = value; return; }",
+              "        table[i] = new Node<>(key, value, table[i]);",
+              "        if (++size > table.length * 3 / 4) resize();",
+              "    }",
+              "",
+              "    private void resize() {",
+              "        Node<K, V>[] old = table;",
+              "        table = newTable(old.length * 2);",
+              "        for (Node<K, V> head : old)",
+              "            for (Node<K, V> n = head; n != null; n = n.next) {",
+              "                int i = index(n.key, table.length);",
+              "                table[i] = new Node<>(n.key, n.value, table[i]);",
+              "            }",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class HashMap:",
+              "    def __init__(self, capacity=8):",
+              "        self._buckets = [[] for _ in range(capacity)]",
+              "        self._size = 0",
+              "",
+              "    def _index(self, key):",
+              "        return hash(key) % len(self._buckets)",
+              "",
+              "    def get(self, key, default=None):",
+              "        for k, v in self._buckets[self._index(key)]:",
+              "            if k == key:",
+              "                return v",
+              "        return default",
+              "",
+              "    def put(self, key, value):",
+              "        bucket = self._buckets[self._index(key)]",
+              "        for i, (k, _) in enumerate(bucket):",
+              "            if k == key:",
+              "                bucket[i] = (key, value)                # update in place",
+              "                return",
+              "        bucket.append((key, value))",
+              "        self._size += 1",
+              "        if self._size / len(self._buckets) > 0.75:",
+              "            self._resize()",
+              "",
+              "    def _resize(self):",
+              "        items = [kv for b in self._buckets for kv in b]",
+              "        self._buckets = [[] for _ in range(len(self._buckets) * 2)]",
+              "        self._size = 0",
+              "        for k, v in items:",
+              "            self.put(k, v)                              # every key re-hashed"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "// In practice: std::unordered_map<std::string, User> users;",
+              "// It is a chained hash table. The knobs worth knowing:",
+              "std::unordered_map<std::string, User> users;",
+              "users.reserve(1'000'000);          // pre-size buckets: no rehash while loading",
+              "users.max_load_factor(0.75f);      // resize threshold (default 1.0)",
+              "",
+              "users[\"alice@x.io\"] = alice;       // O(1) average insert",
+              "if (auto it = users.find(email); it != users.end()) {",
+              "    use(it->second);               // O(1) average lookup",
+              "}",
+              "// bucket_count(), load_factor() and bucket_size(b) let you inspect collisions."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Load factor and resizing",
+      "body": [
+        "**Load factor** = entries / buckets. As it rises, chains get longer and probes get further. Most maps resize at **0.75** (Java HashMap) or keep it around **2/3** (Python dict).",
+        "Resizing **doubles** the bucket array and **re-hashes every key** — O(n) once, but like a dynamic array, it's **O(1) amortised** per insert.",
+        "That rare O(n) pause matters for latency-sensitive code: pre-size maps you'll fill to a known size, or use incremental rehashing (Redis moves a few buckets per operation)."
+      ],
+      "show": [
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash"
+      ],
+      "nodeSub": {
+        "b0": "2",
+        "b1": "1",
+        "b2": "2",
+        "b3": "3",
+        "b4": "1",
+        "b5": "2",
+        "b6": "2"
+      },
+      "flows": [
+        {
+          "from": "hash",
+          "to": "b0",
+          "kind": "request",
+          "label": "rehash"
+        },
+        {
+          "from": "hash",
+          "to": "b3",
+          "kind": "request",
+          "label": "rehash"
+        },
+        {
+          "from": "hash",
+          "to": "b6",
+          "kind": "request",
+          "label": "rehash"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "hash",
+          "text": "13/7 > 0.75 → ×2",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "ops": "chains ≈ 2",
+        "load": "1.86 → 0.93",
+        "size": "7 → 14"
+      },
+      "keyIdea": "Hash tables are O(1) on average only while the load factor stays bounded — resizing is what keeps that promise."
+    },
+    {
+      "kind": "concept",
+      "title": "What a good hash function does",
+      "body": [
+        "It must be **deterministic** and fast, and should **spread similar keys far apart**: `user1` and `user2` should land in unrelated buckets (the avalanche effect).",
+        "A table hash (MurmurHash, xxHash, SipHash, wyhash) is **not** a cryptographic hash. SHA-256 is far slower than needed for buckets; MD5/SHA-1 are broken for security but fine for spreading load.",
+        "Java's `String.hashCode` is a simple polynomial (`s[0]·31ⁿ⁻¹ + …`); HashMap then mixes the high bits down because it indexes with `hash & (n−1)`."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash"
+      ],
+      "nodeSub": {
+        "b0": "user7",
+        "b1": "empty",
+        "b2": "user2",
+        "b3": "empty",
+        "b4": "user1",
+        "b5": "empty",
+        "b6": "user9"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request",
+          "label": "user1 … user9"
+        },
+        {
+          "from": "hash",
+          "to": "b4",
+          "kind": "hit"
+        },
+        {
+          "from": "hash",
+          "to": "b2",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "load": "even",
+        "size": "7"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The key that went missing",
+      "body": [
+        "A `HashSet<Point>` reports `contains(p) == false` for a point that was definitely added. The class overrides `equals` but **not `hashCode`** — so equal points get different hashes and look in different buckets.",
+        "A cousin bug: a key **mutated after insertion**. Its hash changes, but the entry stays in the old bucket — unreachable, and never removed (a memory leak).",
+        "Rule: **equal objects must have equal hashes**, and keys should be **immutable** (or at least never change the fields that are hashed)."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b2"
+      ],
+      "warn": [
+        "b5"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "empty",
+        "b2": "Point(1,2) stored",
+        "b3": "empty",
+        "b4": "empty",
+        "b5": "looked here",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request",
+          "label": "Point(1,2)"
+        },
+        {
+          "from": "hash",
+          "to": "b5",
+          "kind": "miss",
+          "label": "different hash"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "load": "—",
+        "size": "7"
+      },
+      "quiz": {
+        "question": "Which of these is a safe HashMap key?",
+        "options": [
+          {
+            "text": "A Java record / Kotlin data class / Python frozen dataclass",
+            "correct": true,
+            "why": "Yes — immutable, with equals and hashCode generated from the same fields."
+          },
+          {
+            "text": "A mutable class whose equals compares fields but hashCode uses the default",
+            "why": "Equal objects get different hashes: lookups miss."
+          },
+          {
+            "text": "A list you keep appending to",
+            "why": "Its hash changes as it grows; Python refuses lists as dict keys for this reason."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Hash flooding: making O(1) into O(n)",
+      "body": [
+        "If an attacker knows your hash function, they can send thousands of keys that **all collide** — e.g. form fields or JSON keys. Every insert walks one giant chain: n inserts cost **O(n²)**, and one request pins a CPU core.",
+        "Defences: **randomised hash seeds** per process (Python, Ruby, Rust, Go maps use keyed hashes like SipHash), **tree-ified buckets** (Java 8 turns a chain longer than 8 into a red-black tree → O(log n)), and limits on the number of request parameters."
+      ],
+      "show": [
+        "attacker",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "warn": [
+        "b3",
+        "attacker"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "empty",
+        "b2": "empty",
+        "b3": "50,000 keys",
+        "b4": "empty",
+        "b5": "empty",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "attacker",
+          "to": "hash",
+          "kind": "miss",
+          "label": "crafted keys"
+        },
+        {
+          "from": "hash",
+          "to": "b3",
+          "kind": "miss",
+          "label": "all collide"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "b3",
+          "text": "O(n) per insert",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ops": "50,000",
+        "load": "skewed",
+        "size": "7"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Hash structures you use every day",
+      "body": [
+        "**HashMap / dict / Map / unordered_map** — key → value · **HashSet / set** — membership · **LinkedHashMap / Python dict** — also remember insertion order (handy for LRU caches) · **ConcurrentHashMap** — striped locking / CAS for threads.",
+        "Beyond memory: **database hash indexes** (equality only, no ranges), **hash partitioning** to spread rows across shards, **consistent hashing** for caches, and **Bloom filters** for “definitely not present”."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash"
+      ],
+      "nodeSub": {
+        "b0": "1/7 of rows",
+        "b1": "1/7 of rows",
+        "b2": "1/7 of rows",
+        "b3": "1/7 of rows",
+        "b4": "1/7 of rows",
+        "b5": "1/7 of rows",
+        "b6": "1/7 of rows"
+      },
+      "nodeLabel": {
+        "b0": "shard 0",
+        "b1": "shard 1",
+        "b2": "shard 2",
+        "b3": "shard 3",
+        "b4": "shard 4",
+        "b5": "shard 5",
+        "b6": "shard 6"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request",
+          "label": "user_id"
+        },
+        {
+          "from": "hash",
+          "to": "b2",
+          "kind": "hit",
+          "label": "shard 2"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "load": "even",
+        "size": "7 shards"
+      },
+      "goodToKnow": "Plain hash(key) % N re-homes almost every key when N changes. Consistent hashing (Architecture track) fixes that for shards and caches."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**index = hash(key) mod buckets** → O(1) average get/put.",
+        "**Collisions**: chaining or open addressing (with tombstones).",
+        "**Load factor** bounded by resizing ×2 → amortised O(1).",
+        "**Equal ⇒ same hash**, immutable keys; seeded hashes and tree buckets defeat **hash flooding**.",
+        "No ordering: for ranges or sorted iteration use a tree map instead."
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash",
+        "b3"
+      ],
+      "nodeSub": {
+        "b0": "empty",
+        "b1": "empty",
+        "b2": "empty",
+        "b3": "alice → user#42",
+        "b4": "empty",
+        "b5": "empty",
+        "b6": "empty"
+      },
+      "flows": [
+        {
+          "from": "key",
+          "to": "hash",
+          "kind": "request"
+        },
+        {
+          "from": "hash",
+          "to": "b3",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "load": "≤ 0.75",
+        "size": "2ᵏ"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a hash map”",
+      "body": [
+        "You're asked to implement get/put/remove without using the built-in map. What do you cover beyond the happy path?"
+      ],
+      "show": [
+        "key",
+        "hash",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "hash"
+      ],
+      "metrics": {
+        "ops": "O(1) avg",
+        "load": "0.75",
+        "size": "2ᵏ"
+      },
+      "answer": [
+        "**Structure:** array of buckets, power-of-two size, `index = mix(hash) & (n−1)`.",
+        "**Collisions:** chaining (simple, tolerant of high load) or open addressing with linear probing (cache-friendly; needs tombstones and lower load factor ~0.5–0.7).",
+        "**Resize:** double at load factor 0.75, rehash all — O(1) amortised; mention incremental rehash for latency.",
+        "**Correctness:** equals/hashCode contract, null keys, updates vs inserts, iteration while modifying.",
+        "**Security & worst case:** seeded hash, treeify long chains (O(log n) worst case).",
+        "**Concurrency:** lock striping or CAS per bucket (ConcurrentHashMap) rather than one global lock."
+      ]
+    }
+  ]
+}

@@ -27,7 +27,9 @@
           "id": "hash-tables",
           "title": "Hash Tables",
           "summary": "Hashing, collisions, load factor and resizing — and the attack that exploits them.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Beginner"
         },
         {
           "id": "linked-lists",
