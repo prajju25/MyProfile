@@ -97,7 +97,9 @@
           "id": "quick-sort",
           "title": "Quick Sort",
           "summary": "Partitioning, pivot choice, the O(n²) trap and introsort.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "linear-sorts",
