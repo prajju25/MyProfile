@@ -1,7 +1,7 @@
 import React, { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import Icon from "../../../Components/Icons";
 import { Flow, StageNode } from "../model/learnTypes";
-import { activeFlows, edgeKey, edgeView, flowLabels, nodeState, nodeSubtitle, packetWindow } from "../model/stageModel";
+import { activeFlows, edgeKey, edgeView, flowLabels, nodeState, nodeSubtitle, nodeTitle, packetWindow } from "../model/stageModel";
 import { StageHandle, StageProps } from "./stageHandle";
 
 // Flat SVG diagram. Packets use native SVG animation (SMIL); node states are CSS classes.
@@ -48,7 +48,9 @@ const Pill = ({ x, y, text, className }: { x: number; y: number; text: string; c
   );
 };
 
-const NodeBox = ({ node, state, sub }: { node: StageNode; state: string; sub: string }) => (
+type NodeBoxProps = { node: StageNode; state: string; title: string; sub: string };
+
+const NodeBox = ({ node, state, title, sub }: NodeBoxProps) => (
   <g className={`st-node ${state} tone-${node.tone}`} transform={`translate(${node.x},${node.y})`}>
     <g className="st-node-inner">
       {(state === "focus" || state === "warn") && (
@@ -60,7 +62,7 @@ const NodeBox = ({ node, state, sub }: { node: StageNode; state: string; sub: st
         <Icon name={node.icon} size={22} strokeWidth={1.8} />
       </g>
       <text className="st-label" x={0} y={18} textAnchor="middle">
-        {node.label}
+        {title}
       </text>
       {sub && (
         <text className="st-sub" x={0} y={35} textAnchor="middle">
@@ -126,7 +128,13 @@ const StageSvg = forwardRef<StageHandle, StageProps>(({ lesson, step, stepIndex,
 
       <g className="st-nodes">
         {lesson.nodes.map((n) => (
-          <NodeBox key={n.id} node={n} state={nodeState(step, n.id)} sub={nodeSubtitle(lesson, step, n.id)} />
+          <NodeBox
+            key={n.id}
+            node={n}
+            state={nodeState(step, n.id)}
+            title={nodeTitle(lesson, step, n.id)}
+            sub={nodeSubtitle(lesson, step, n.id)}
+          />
         ))}
       </g>
 

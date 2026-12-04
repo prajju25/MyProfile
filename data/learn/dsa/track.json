@@ -1,0 +1,369 @@
+{
+  "id": "dsa",
+  "title": "DSA",
+  "intro": "The data structures and algorithms that real software runs on — from the hash map in every service to the merge inside git diff. Each lesson starts with a slow or broken system, then animates the algorithm that fixes it.",
+  "modules": [
+    {
+      "id": "foundations",
+      "title": "Foundations: Complexity & Core Structures",
+      "lessons": [
+        {
+          "id": "big-o",
+          "title": "Big-O & Complexity",
+          "summary": "Why 10× more data made the endpoint 100× slower — and how to see it coming.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
+        },
+        {
+          "id": "arrays",
+          "title": "Arrays & Dynamic Arrays",
+          "summary": "Contiguous memory, cache lines, and why appends are O(1) on average.",
+          "status": "soon"
+        },
+        {
+          "id": "hash-tables",
+          "title": "Hash Tables",
+          "summary": "Hashing, collisions, load factor and resizing — and the attack that exploits them.",
+          "status": "soon"
+        },
+        {
+          "id": "linked-lists",
+          "title": "Linked Lists",
+          "summary": "Pointers instead of positions: O(1) splices, slow scans, and the classic tricks.",
+          "status": "soon"
+        },
+        {
+          "id": "stacks-queues",
+          "title": "Stacks, Queues & Deques",
+          "summary": "Undo, the call stack, ring buffers and monotonic stacks.",
+          "status": "soon"
+        },
+        {
+          "id": "recursion",
+          "title": "Recursion & the Call Stack",
+          "summary": "Base cases, stack frames, stack overflows and turning recursion into loops.",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "search-sort",
+      "title": "Searching & Sorting",
+      "lessons": [
+        {
+          "id": "binary-search",
+          "title": "Binary Search",
+          "summary": "Halve the problem every step — from sorted arrays to git bisect.",
+          "status": "soon"
+        },
+        {
+          "id": "two-pointers",
+          "title": "Two Pointers & Sliding Window",
+          "summary": "Turn O(n²) scans into one pass over the data.",
+          "status": "soon"
+        },
+        {
+          "id": "simple-sorts",
+          "title": "Simple Sorts",
+          "summary": "Bubble, selection and insertion sort — and why insertion sort still ships.",
+          "status": "soon"
+        },
+        {
+          "id": "merge-sort",
+          "title": "Merge Sort",
+          "summary": "Divide, sort, merge — stable O(n log n) and sorting data bigger than RAM.",
+          "status": "soon"
+        },
+        {
+          "id": "quick-sort",
+          "title": "Quick Sort",
+          "summary": "Partitioning, pivot choice, the O(n²) trap and introsort.",
+          "status": "soon"
+        },
+        {
+          "id": "linear-sorts",
+          "title": "Counting & Radix Sort",
+          "summary": "Beating O(n log n) by not comparing at all.",
+          "status": "soon"
+        },
+        {
+          "id": "timsort",
+          "title": "Timsort: Your Language's Sort",
+          "summary": "What Array.sort, list.sort and Collections.sort really do.",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "trees",
+      "title": "Trees",
+      "lessons": [
+        {
+          "id": "tree-traversal",
+          "title": "Binary Trees & Traversals",
+          "summary": "Pre-, in-, post-order and level order — and when each one matters.",
+          "status": "soon"
+        },
+        {
+          "id": "bst",
+          "title": "Binary Search Trees",
+          "summary": "Ordered lookups, inserts and deletes — and how they degrade into a list.",
+          "status": "soon"
+        },
+        {
+          "id": "balanced-trees",
+          "title": "Balanced Trees: AVL & Red-Black",
+          "summary": "Rotations that keep every lookup O(log n) — inside TreeMap and std::map.",
+          "status": "soon"
+        },
+        {
+          "id": "heaps",
+          "title": "Heaps & Priority Queues",
+          "summary": "Top-k, schedulers and timers with an array-backed tree.",
+          "status": "soon"
+        },
+        {
+          "id": "tries",
+          "title": "Tries",
+          "summary": "Prefix trees for autocomplete, routers and IP lookups.",
+          "status": "soon"
+        },
+        {
+          "id": "b-trees",
+          "title": "B-Trees & B+ Trees",
+          "summary": "Wide, shallow trees built for disks — the index under every database.",
+          "status": "soon"
+        },
+        {
+          "id": "segment-trees",
+          "title": "Segment & Fenwick Trees",
+          "summary": "Range sums and range updates in O(log n).",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "graphs",
+      "title": "Graphs",
+      "lessons": [
+        {
+          "id": "graph-basics",
+          "title": "Graphs, BFS & DFS",
+          "summary": "Adjacency lists, breadth- and depth-first search, cycles and components.",
+          "status": "soon"
+        },
+        {
+          "id": "topo-sort",
+          "title": "Topological Sort",
+          "summary": "Ordering tasks with dependencies — builds, migrations, package installs.",
+          "status": "soon"
+        },
+        {
+          "id": "union-find",
+          "title": "Union-Find",
+          "summary": "Near-constant-time “are these connected?” with path compression.",
+          "status": "soon"
+        },
+        {
+          "id": "dijkstra",
+          "title": "Dijkstra's Shortest Path",
+          "summary": "Cheapest routes with a priority queue.",
+          "status": "soon"
+        },
+        {
+          "id": "a-star",
+          "title": "A* Search",
+          "summary": "Dijkstra with a sense of direction — heuristics for maps and games.",
+          "status": "soon"
+        },
+        {
+          "id": "bellman-ford",
+          "title": "Bellman-Ford & Negative Cycles",
+          "summary": "Negative weights, arbitrage detection and distance-vector routing.",
+          "status": "soon"
+        },
+        {
+          "id": "mst",
+          "title": "Minimum Spanning Trees",
+          "summary": "Kruskal and Prim — connecting everything for the least cost.",
+          "status": "soon"
+        },
+        {
+          "id": "max-flow",
+          "title": "Max Flow & Matching",
+          "summary": "Capacity, augmenting paths and assigning jobs to workers.",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "paradigms",
+      "title": "Algorithm Design Paradigms",
+      "lessons": [
+        {
+          "id": "backtracking",
+          "title": "Backtracking",
+          "summary": "Try, recurse, undo — permutations, N-Queens and constraint solvers.",
+          "status": "soon"
+        },
+        {
+          "id": "greedy",
+          "title": "Greedy Algorithms",
+          "summary": "Locally best choices that are provably optimal — and when they aren't.",
+          "status": "soon"
+        },
+        {
+          "id": "dp-basics",
+          "title": "Dynamic Programming: The Basics",
+          "summary": "Overlapping subproblems, memoisation and tabulation.",
+          "status": "soon"
+        },
+        {
+          "id": "knapsack",
+          "title": "DP: Knapsack & Resource Allocation",
+          "summary": "Choosing the best subset under a budget.",
+          "status": "soon"
+        },
+        {
+          "id": "edit-distance",
+          "title": "DP on Strings: LCS & Edit Distance",
+          "summary": "How diff tools, spell checkers and fuzzy search compare text.",
+          "status": "soon"
+        },
+        {
+          "id": "bit-manipulation",
+          "title": "Bit Manipulation",
+          "summary": "Flags, masks, bitsets and the tricks hiding in hash functions.",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "strings",
+      "title": "Strings & Text",
+      "lessons": [
+        {
+          "id": "string-matching",
+          "title": "String Matching: KMP & Rabin-Karp",
+          "summary": "Find a pattern without re-scanning the text.",
+          "status": "soon"
+        },
+        {
+          "id": "compression",
+          "title": "Compression: Huffman & LZ77",
+          "summary": "How gzip shrinks text — repeats and short codes.",
+          "status": "soon"
+        },
+        {
+          "id": "regex-automata",
+          "title": "Regex & Finite Automata",
+          "summary": "How regex engines work — and the backtracking blow-up behind ReDoS.",
+          "status": "soon"
+        }
+      ]
+    },
+    {
+      "id": "systems",
+      "title": "Algorithms Inside Real Systems",
+      "lessons": [
+        {
+          "id": "lru-cache",
+          "title": "LRU & LFU Caches",
+          "summary": "Hash map + linked list: O(1) eviction behind every cache.",
+          "status": "soon"
+        },
+        {
+          "id": "skip-lists",
+          "title": "Skip Lists",
+          "summary": "Probabilistic layers for ordered data — Redis sorted sets.",
+          "status": "soon"
+        },
+        {
+          "id": "lsm-trees",
+          "title": "LSM Trees",
+          "summary": "Write-optimised storage: memtables, SSTables and compaction.",
+          "status": "soon"
+        },
+        {
+          "id": "sketches",
+          "title": "HyperLogLog & Count-Min Sketch",
+          "summary": "Counting billions of uniques and heavy hitters in kilobytes.",
+          "status": "soon"
+        },
+        {
+          "id": "merkle-trees",
+          "title": "Merkle Trees",
+          "summary": "Hash trees that find differences fast — git, sync and anti-entropy.",
+          "status": "soon"
+        },
+        {
+          "id": "spatial-index",
+          "title": "Geohash & Quadtrees",
+          "summary": "Indexing space for “what's near me?” queries.",
+          "status": "soon"
+        },
+        {
+          "id": "randomized",
+          "title": "Reservoir Sampling & Shuffling",
+          "summary": "Fair random picks from streams too big to hold.",
+          "status": "soon"
+        }
+      ]
+    }
+  ],
+  "realWorld": {
+    "title": "Real-World Problems",
+    "intro": "Famous pieces of software, opened up to show the algorithm doing the work.",
+    "cases": [
+      {
+        "id": "git-diff",
+        "title": "How git diff Finds Changes",
+        "summary": "Myers' algorithm: the shortest edit script between two files.",
+        "status": "soon",
+        "lessonIds": [
+          "edit-distance"
+        ]
+      },
+      {
+        "id": "map-routing",
+        "title": "Routing Across a Continent",
+        "summary": "Why plain Dijkstra is too slow for maps — and the tricks that fix it.",
+        "status": "soon",
+        "lessonIds": [
+          "dijkstra",
+          "a-star"
+        ]
+      },
+      {
+        "id": "dependency-resolution",
+        "title": "Installing a Dependency Tree",
+        "summary": "How package managers and bundlers order modules and catch cycles.",
+        "status": "soon",
+        "lessonIds": [
+          "topo-sort"
+        ]
+      },
+      {
+        "id": "live-leaderboard",
+        "title": "A Live Leaderboard for Millions",
+        "summary": "Ranks, top-N and “players near me” from a sorted set.",
+        "status": "soon",
+        "lessonIds": [
+          "skip-lists",
+          "heaps"
+        ]
+      },
+      {
+        "id": "typeahead",
+        "title": "Search-As-You-Type",
+        "summary": "Top suggestions for every prefix in a few milliseconds.",
+        "status": "soon",
+        "lessonIds": [
+          "tries",
+          "heaps"
+        ]
+      }
+    ]
+  }
+}

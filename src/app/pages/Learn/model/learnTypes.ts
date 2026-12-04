@@ -33,6 +33,8 @@ export type LessonStep = {
   warn?: Array<string>;
   dim?: Array<string>;
   nodeSub?: Record<string, string>;
+  /** Per-step title override, e.g. the value an array cell holds right now. */
+  nodeLabel?: Record<string, string>;
   flows?: Array<Flow>;
   callouts?: Array<{ node: string; text: string; tone?: Tone }>;
   metrics?: Record<string, string>;
