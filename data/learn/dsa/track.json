@@ -51,7 +51,9 @@
           "id": "recursion",
           "title": "Recursion & the Call Stack",
           "summary": "Base cases, stack frames, stack overflows and turning recursion into loops.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         }
       ]
     },
