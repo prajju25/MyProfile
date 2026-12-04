@@ -1,0 +1,953 @@
+{
+  "id": "linked-lists",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Linked Lists",
+  "subtitle": "Every drag-and-drop in a 50,000-track playlist shifted tens of thousands of array slots. Linking tracks with pointers made each move a couple of pointer writes — at a price.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Nodes and next pointers: what a linked list really is",
+      "step": 2
+    },
+    {
+      "text": "O(1) insert and delete once you hold the node",
+      "step": 3
+    },
+    {
+      "text": "Doubly linked lists and sentinel nodes",
+      "step": 4
+    },
+    {
+      "text": "Reversing a list in place",
+      "step": 6
+    },
+    {
+      "text": "Fast and slow pointers: cycles and middles",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    },
+    {
+      "id": "moved",
+      "label": "Elements moved"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "head",
+      "label": "head",
+      "sub": "first node",
+      "icon": "pin",
+      "x": 110,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "new",
+      "label": "New node",
+      "sub": "\"Song X\"",
+      "icon": "plus",
+      "x": 500,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "tail",
+      "label": "tail",
+      "sub": "last node",
+      "icon": "pin",
+      "x": 890,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "n0",
+      "label": "Intro",
+      "icon": "grid",
+      "x": 110,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "n1",
+      "label": "Song A",
+      "icon": "grid",
+      "x": 305,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "n2",
+      "label": "Song B",
+      "icon": "grid",
+      "x": 500,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "n3",
+      "label": "Song C",
+      "icon": "grid",
+      "x": 695,
+      "y": 330,
+      "tone": "cyan"
+    },
+    {
+      "id": "n4",
+      "label": "Outro",
+      "icon": "grid",
+      "x": 890,
+      "y": 330,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "head",
+      "to": "n0"
+    },
+    {
+      "from": "tail",
+      "to": "n4"
+    },
+    {
+      "from": "n0",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4"
+    },
+    {
+      "from": "n1",
+      "to": "new",
+      "optional": true
+    },
+    {
+      "from": "new",
+      "to": "n2",
+      "optional": true
+    },
+    {
+      "from": "n4",
+      "to": "n1",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Reordering a 50,000-track playlist",
+      "body": [
+        "A playlist editor stores tracks in an array. Users drag tracks around constantly. Moving a track from position 10 to position 40,000 shifts **~40,000 elements**, and so does deleting one near the top.",
+        "Each drag is O(n), and with collaborative editing several arrive per second."
+      ],
+      "show": [
+        "head",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "warn": [
+        "n1",
+        "n2",
+        "n3"
+      ],
+      "nodeSub": {
+        "n0": "[0]",
+        "n1": "shift →",
+        "n2": "shift →",
+        "n3": "shift →",
+        "n4": "[49,999]"
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "kind": "miss",
+          "label": "shift"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "kind": "miss",
+          "label": "shift"
+        }
+      ],
+      "metrics": {
+        "op": "move track",
+        "cost": "O(n)",
+        "moved": "≈ 40,000"
+      },
+      "quiz": {
+        "question": "What structure makes “move this item to after that item” cheap?",
+        "options": [
+          {
+            "text": "Items that point to their neighbours, so a move is a few pointer changes",
+            "correct": true,
+            "why": "Yes — a linked list splices in O(1) once you have the nodes."
+          },
+          {
+            "text": "A bigger array with spare capacity",
+            "why": "Spare capacity helps appends, not inserts in the middle."
+          },
+          {
+            "text": "Sort the array after every move",
+            "why": "O(n log n) per move — worse."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Nodes and pointers",
+      "body": [
+        "A **linked list** is a chain of nodes; each holds a value and a **pointer to the next node**. The list itself only remembers `head` (and often `tail`).",
+        "There are no positions: to reach item 40,000 you follow 40,000 `next` pointers — **O(n) access by index**. In exchange, nodes can live anywhere in memory and nothing ever shifts."
+      ],
+      "show": [
+        "head",
+        "tail",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "head"
+      ],
+      "nodeSub": {
+        "n0": "next →",
+        "n1": "next →",
+        "n2": "next →",
+        "n3": "next →",
+        "n4": "next = null"
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "head",
+          "to": "n0",
+          "kind": "request",
+          "label": "start"
+        },
+        {
+          "from": "n0",
+          "to": "n1",
+          "kind": "request",
+          "label": "next"
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "kind": "request",
+          "label": "next"
+        }
+      ],
+      "metrics": {
+        "op": "get(i)",
+        "cost": "O(n)",
+        "moved": "0"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Insert = two pointer writes",
+      "body": [
+        "To insert *Song X* after *Song A*: `x.next = a.next`, then `a.next = x`. **Order matters** — swap those lines and you lose the rest of the list.",
+        "Delete is the mirror image: `prev.next = node.next`. Both are **O(1)** — *if* you already hold the node. Finding it is still O(n), which is why real systems pair lists with a hash map from id → node."
+      ],
+      "show": [
+        "head",
+        "new",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "new",
+        "n1"
+      ],
+      "nodeSub": {
+        "n1": "next = X",
+        "new": "next = Song B"
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "new",
+          "to": "n2",
+          "kind": "response",
+          "label": "1. x.next = b"
+        },
+        {
+          "from": "n1",
+          "to": "new",
+          "kind": "request",
+          "label": "2. a.next = x"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "new",
+          "text": "O(1), nothing shifts",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "op": "insertAfter",
+        "cost": "O(1)",
+        "moved": "0"
+      },
+      "code": {
+        "title": "A singly linked list",
+        "note": "insertAfter/removeAfter are O(1); get(i) walks the chain.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class Node {",
+              "  constructor(value, next = null) { this.value = value; this.next = next; }",
+              "}",
+              "",
+              "class LinkedList {",
+              "  head = null;",
+              "",
+              "  pushFront(value) { this.head = new Node(value, this.head); }   // O(1)",
+              "",
+              "  insertAfter(node, value) {                       // O(1)",
+              "    node.next = new Node(value, node.next);        // new node points at the old next first",
+              "  }",
+              "",
+              "  removeAfter(node) {                              // O(1)",
+              "    if (node.next) node.next = node.next.next;     // unlinked node becomes garbage",
+              "  }",
+              "",
+              "  get(i) {                                         // O(n): walk from the head",
+              "    let cur = this.head;",
+              "    while (cur && i-- > 0) cur = cur.next;",
+              "    return cur?.value;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "public class SinglyLinkedList<T> {",
+              "    static final class Node<T> {",
+              "        T value; Node<T> next;",
+              "        Node(T value, Node<T> next) { this.value = value; this.next = next; }",
+              "    }",
+              "",
+              "    Node<T> head;",
+              "",
+              "    public void pushFront(T value) { head = new Node<>(value, head); }      // O(1)",
+              "",
+              "    public void insertAfter(Node<T> node, T value) {                       // O(1)",
+              "        node.next = new Node<>(value, node.next);",
+              "    }",
+              "",
+              "    public void removeAfter(Node<T> node) {                                // O(1)",
+              "        if (node.next != null) node.next = node.next.next;",
+              "    }",
+              "",
+              "    public T get(int i) {                                                  // O(n)",
+              "        Node<T> cur = head;",
+              "        while (cur != null && i-- > 0) cur = cur.next;",
+              "        return cur == null ? null : cur.value;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class Node:",
+              "    __slots__ = (\"value\", \"next\")",
+              "    def __init__(self, value, next=None):",
+              "        self.value, self.next = value, next",
+              "",
+              "class LinkedList:",
+              "    def __init__(self):",
+              "        self.head = None",
+              "",
+              "    def push_front(self, value):               # O(1)",
+              "        self.head = Node(value, self.head)",
+              "",
+              "    def insert_after(self, node, value):       # O(1)",
+              "        node.next = Node(value, node.next)",
+              "",
+              "    def remove_after(self, node):              # O(1)",
+              "        if node.next:",
+              "            node.next = node.next.next",
+              "",
+              "    def get(self, i):                          # O(n)",
+              "        cur = self.head",
+              "        while cur and i > 0:",
+              "            cur, i = cur.next, i - 1",
+              "        return cur.value if cur else None"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "template <typename T>",
+              "struct Node {",
+              "    T value;",
+              "    std::unique_ptr<Node> next;           // owning pointer: freeing head frees the chain",
+              "};",
+              "",
+              "template <typename T>",
+              "void insertAfter(Node<T>* node, T value) {                 // O(1)",
+              "    auto fresh = std::make_unique<Node<T>>(Node<T>{std::move(value), std::move(node->next)});",
+              "    node->next = std::move(fresh);",
+              "}",
+              "",
+              "template <typename T>",
+              "void removeAfter(Node<T>* node) {                          // O(1)",
+              "    if (node->next) node->next = std::move(node->next->next);",
+              "}",
+              "// std::list<T> is doubly linked and gives splice() for O(1) moves between lists."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Doubly linked lists and sentinels",
+      "body": [
+        "A **doubly linked** node also points to `prev`. Now you can remove a node given *only that node*, and walk backwards. That's what a playlist (or an LRU cache) needs.",
+        "**Sentinel** (dummy) head and tail nodes remove the special cases: the list is never empty, so insert/remove never check for null head or tail."
+      ],
+      "show": [
+        "head",
+        "tail",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "head",
+        "tail"
+      ],
+      "nodeSub": {
+        "n0": "dummy head",
+        "n1": "⇄",
+        "n2": "⇄",
+        "n3": "⇄",
+        "n4": "dummy tail"
+      },
+      "nodeLabel": {
+        "n0": "sentinel",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "sentinel"
+      },
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n2",
+          "kind": "request",
+          "label": "next"
+        },
+        {
+          "from": "n3",
+          "to": "n2",
+          "kind": "response",
+          "label": "prev"
+        }
+      ],
+      "metrics": {
+        "op": "remove(node)",
+        "cost": "O(1)",
+        "moved": "0"
+      },
+      "keyIdea": "Sentinel nodes turn four edge cases (empty list, first, last, only node) into zero."
+    },
+    {
+      "kind": "problem",
+      "title": "When a list is the wrong choice",
+      "body": [
+        "Lists lose on everything arrays are good at: **indexing is O(n)**, each node carries 8–16 bytes of pointers, and nodes scattered across the heap make every `next` a likely **cache miss**.",
+        "In benchmarks, a `std::vector` or `ArrayList` often beats a linked list even for middle inserts up to thousands of elements, because shifting contiguous memory is so fast. Reach for a list when you hold node references and splice a lot."
+      ],
+      "show": [
+        "head",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "warn": [
+        "n3"
+      ],
+      "nodeSub": {
+        "n3": "cache miss",
+        "n2": "cache miss",
+        "n1": "cache miss"
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "head",
+          "to": "n0",
+          "kind": "request"
+        },
+        {
+          "from": "n0",
+          "to": "n1",
+          "kind": "miss",
+          "label": "next"
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "kind": "miss",
+          "label": "next"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "kind": "miss",
+          "label": "next"
+        }
+      ],
+      "metrics": {
+        "op": "get(40,000)",
+        "cost": "O(n) + misses",
+        "moved": "0"
+      },
+      "quiz": {
+        "question": "You need to play the track at position 25,000 when a user clicks it. Which structure fits best?",
+        "options": [
+          {
+            "text": "Array (or both: an array for order plus a map id → node for moves)",
+            "correct": true,
+            "why": "Right — random access is the array's strength; combine structures when you need both."
+          },
+          {
+            "text": "Linked list only",
+            "why": "Every click walks 25,000 nodes."
+          },
+          {
+            "text": "Hash set of tracks",
+            "why": "No ordering at all."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Reversing in place",
+      "body": [
+        "Walk the list once with three pointers — `prev`, `cur`, `next`: save `cur.next`, point `cur.next` back to `prev`, then step both forward. **O(n) time, O(1) memory.**",
+        "It's a classic because it tests whether you can change pointers without losing the rest of the list."
+      ],
+      "show": [
+        "head",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "n2"
+      ],
+      "nodeSub": {
+        "n0": "→ null",
+        "n1": "→ Intro",
+        "n2": "cur",
+        "n3": "next",
+        "n4": ""
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "n1",
+          "to": "n0",
+          "kind": "response",
+          "label": "reversed"
+        },
+        {
+          "from": "n2",
+          "to": "n1",
+          "kind": "response",
+          "label": "reversed"
+        }
+      ],
+      "metrics": {
+        "op": "reverse",
+        "cost": "O(n) / O(1) space",
+        "moved": "0"
+      },
+      "code": {
+        "title": "Reverse a linked list",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function reverse(head) {",
+              "  let prev = null;",
+              "  let cur = head;",
+              "  while (cur) {",
+              "    const next = cur.next;   // 1. remember the rest",
+              "    cur.next = prev;         // 2. flip this pointer",
+              "    prev = cur;              // 3. advance both",
+              "    cur = next;",
+              "  }",
+              "  return prev;               // new head",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static <T> Node<T> reverse(Node<T> head) {",
+              "    Node<T> prev = null, cur = head;",
+              "    while (cur != null) {",
+              "        Node<T> next = cur.next;   // remember the rest",
+              "        cur.next = prev;           // flip",
+              "        prev = cur;                // advance",
+              "        cur = next;",
+              "    }",
+              "    return prev;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def reverse(head):",
+              "    prev, cur = None, head",
+              "    while cur:",
+              "        cur.next, prev, cur = prev, cur, cur.next   # flip, then advance",
+              "    return prev"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "Node* reverse(Node* head) {",
+              "    Node* prev = nullptr;",
+              "    while (head) {",
+              "        Node* next = head->next;   // remember the rest",
+              "        head->next = prev;         // flip",
+              "        prev = head;               // advance",
+              "        head = next;",
+              "    }",
+              "    return prev;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Fast and slow pointers",
+      "body": [
+        "Move `slow` one step and `fast` two steps at a time. If the list has a **cycle**, fast eventually laps slow and they meet (**Floyd's algorithm**) — O(n) time, O(1) memory, no visited set.",
+        "If there's no cycle, fast hits the end when slow is at the **middle** — the standard way to split a list for merge sort.",
+        "Cycles are real bugs: a corrupted list (or a bad `next` assignment) makes every traversal spin forever."
+      ],
+      "show": [
+        "head",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "n1",
+        "n3"
+      ],
+      "warn": [
+        "n4"
+      ],
+      "nodeSub": {
+        "n1": "slow",
+        "n3": "fast",
+        "n4": "next = Song A ⟲"
+      },
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "n4",
+          "to": "n1",
+          "kind": "miss",
+          "label": "cycle!"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "kind": "request",
+          "label": "fast ×2"
+        }
+      ],
+      "metrics": {
+        "op": "hasCycle",
+        "cost": "O(n) / O(1) space",
+        "moved": "0"
+      },
+      "code": {
+        "title": "Floyd's cycle detection",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function hasCycle(head) {",
+              "  let slow = head, fast = head;",
+              "  while (fast && fast.next) {",
+              "    slow = slow.next;          // 1 step",
+              "    fast = fast.next.next;     // 2 steps",
+              "    if (slow === fast) return true;   // fast lapped slow",
+              "  }",
+              "  return false;                // fast fell off the end",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static boolean hasCycle(Node<?> head) {",
+              "    Node<?> slow = head, fast = head;",
+              "    while (fast != null && fast.next != null) {",
+              "        slow = slow.next;",
+              "        fast = fast.next.next;",
+              "        if (slow == fast) return true;",
+              "    }",
+              "    return false;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def has_cycle(head):",
+              "    slow = fast = head",
+              "    while fast and fast.next:",
+              "        slow, fast = slow.next, fast.next.next",
+              "        if slow is fast:",
+              "            return True",
+              "    return False"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where linked lists live in real software",
+      "body": [
+        "**LRU caches**: hash map + doubly linked list (Java's `LinkedHashMap`, Redis approximations). **OS kernels**: run queues and timers are intrusive lists. **Memory allocators**: free lists of blocks. **Undo/redo** and browser history: a list you walk both ways.",
+        "Functional languages (Lisp, Haskell, Clojure, Scala) use **immutable** singly linked lists: prepending shares the old tail, so many versions coexist cheaply."
+      ],
+      "show": [
+        "head",
+        "tail",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "n0",
+        "n4"
+      ],
+      "nodeSub": {
+        "n0": "just used",
+        "n1": "",
+        "n2": "",
+        "n3": "",
+        "n4": "evict next"
+      },
+      "nodeLabel": {
+        "n0": "MRU",
+        "n1": "key B",
+        "n2": "key C",
+        "n3": "key D",
+        "n4": "LRU"
+      },
+      "flows": [
+        {
+          "from": "head",
+          "to": "n0",
+          "kind": "hit",
+          "label": "recently used"
+        },
+        {
+          "from": "tail",
+          "to": "n4",
+          "kind": "miss",
+          "label": "evict"
+        }
+      ],
+      "metrics": {
+        "op": "cache touch",
+        "cost": "O(1)",
+        "moved": "0"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Nodes + pointers: **O(1) insert/delete at a known node**, **O(n) find/index**.",
+        "**Doubly linked + sentinels** for removals by node and fewer edge cases.",
+        "Watch the **cache cost**: arrays often win in practice.",
+        "Classic moves: **reverse** with three pointers, **fast/slow** for cycles and middles, **hash map + list** for O(1) LRU."
+      ],
+      "show": [
+        "head",
+        "tail",
+        "new",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "focus": [
+        "new"
+      ],
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "n1",
+          "to": "new",
+          "kind": "request"
+        },
+        {
+          "from": "new",
+          "to": "n2",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "op": "move track",
+        "cost": "O(1)",
+        "moved": "0"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Find where the cycle starts”",
+      "body": [
+        "Floyd tells you a cycle exists. How do you find the node where it begins, still with O(1) extra memory?"
+      ],
+      "show": [
+        "head",
+        "n0",
+        "n1",
+        "n2",
+        "n3",
+        "n4"
+      ],
+      "warn": [
+        "n1"
+      ],
+      "nodeLabel": {
+        "n0": "Intro",
+        "n1": "Song A",
+        "n2": "Song B",
+        "n3": "Song C",
+        "n4": "Outro"
+      },
+      "flows": [
+        {
+          "from": "n4",
+          "to": "n1",
+          "kind": "miss",
+          "label": "cycle"
+        }
+      ],
+      "metrics": {
+        "op": "cycle start",
+        "cost": "O(n) / O(1)",
+        "moved": "0"
+      },
+      "answer": [
+        "Run fast/slow until they meet inside the cycle.",
+        "Put one pointer back at `head`; leave the other at the meeting point. **Advance both one step at a time** — they meet exactly at the cycle's start.",
+        "**Why:** if the tail before the cycle has length μ and they met k steps into a cycle of length λ, then μ + k is a multiple of λ, so walking μ more steps from the meeting point lands on the start.",
+        "Alternatives: a visited `Set` of nodes (O(n) memory, simpler); mention it, then optimise."
+      ]
+    }
+  ]
+}

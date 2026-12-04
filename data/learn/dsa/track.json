@@ -35,7 +35,9 @@
           "id": "linked-lists",
           "title": "Linked Lists",
           "summary": "Pointers instead of positions: O(1) splices, slow scans, and the classic tricks.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         },
         {
           "id": "stacks-queues",
