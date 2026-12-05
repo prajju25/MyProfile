@@ -239,7 +239,9 @@
           "id": "mst",
           "title": "Minimum Spanning Trees",
           "summary": "Kruskal and Prim — connecting everything for the least cost.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "max-flow",
