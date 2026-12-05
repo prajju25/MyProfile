@@ -495,7 +495,7 @@
       "title": "Making the heuristic smarter",
       "body": [
         "The better h approximates the real remaining cost (while staying admissible), the fewer nodes A* expands. **ALT (landmarks)**: precompute exact distances to a few landmark nodes; the triangle inequality gives much tighter bounds than straight lines on road networks.",
-        "**Jump Point Search** skips symmetric paths on uniform grids. **Hierarchical pathfinding** plans over regions first, then within them. **IDA\\*** trades time for memory when the open list won't fit."
+        "**Jump Point Search** skips symmetric paths on uniform grids. **Hierarchical pathfinding** plans over regions first, then within them. **IDA*** trades time for memory when the open list won't fit."
       ],
       "show": [
         "west",
