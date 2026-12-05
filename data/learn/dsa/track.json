@@ -197,7 +197,9 @@
           "id": "topo-sort",
           "title": "Topological Sort",
           "summary": "Ordering tasks with dependencies — builds, migrations, package installs.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "union-find",

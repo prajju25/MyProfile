@@ -1,0 +1,754 @@
+{
+  "id": "topo-sort",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Topological Sort",
+  "subtitle": "The CI script ran build steps in a hand-written order. Adding a code-generation step broke it in ways nobody could see. Declare the dependencies, and a topological sort finds a valid order — and what can run in parallel.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Dependencies form a directed acyclic graph",
+      "step": 2
+    },
+    {
+      "text": "Kahn's algorithm: repeatedly take what has no pending dependencies",
+      "step": 3
+    },
+    {
+      "text": "Waves of ready tasks = what can run in parallel",
+      "step": 4
+    },
+    {
+      "text": "Detecting cycles and reporting them",
+      "step": 6
+    },
+    {
+      "text": "The DFS version and the critical path",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ready",
+      "label": "Ready queue"
+    },
+    {
+      "id": "done",
+      "label": "Completed"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "install",
+      "label": "install",
+      "sub": "npm ci",
+      "icon": "server",
+      "x": 110,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "codegen",
+      "label": "codegen",
+      "sub": "API types",
+      "icon": "flow",
+      "x": 330,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "lint",
+      "label": "lint",
+      "icon": "shield",
+      "x": 330,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "compile",
+      "label": "compile",
+      "sub": "tsc",
+      "icon": "bolt",
+      "x": 560,
+      "y": 270,
+      "tone": "violet"
+    },
+    {
+      "id": "test",
+      "label": "test",
+      "icon": "flask",
+      "x": 780,
+      "y": 120,
+      "tone": "green"
+    },
+    {
+      "id": "bundle",
+      "label": "bundle",
+      "sub": "webpack",
+      "icon": "split",
+      "x": 780,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "deploy",
+      "label": "deploy",
+      "icon": "cloud",
+      "x": 910,
+      "y": 270,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "install",
+      "to": "codegen"
+    },
+    {
+      "from": "install",
+      "to": "lint"
+    },
+    {
+      "from": "codegen",
+      "to": "compile"
+    },
+    {
+      "from": "install",
+      "to": "compile"
+    },
+    {
+      "from": "compile",
+      "to": "test"
+    },
+    {
+      "from": "compile",
+      "to": "bundle"
+    },
+    {
+      "from": "lint",
+      "to": "bundle"
+    },
+    {
+      "from": "test",
+      "to": "deploy"
+    },
+    {
+      "from": "bundle",
+      "to": "deploy"
+    },
+    {
+      "from": "compile",
+      "to": "codegen",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A hand-ordered build script",
+      "body": [
+        "CI runs `install, lint, compile, test, bundle, deploy` in a fixed list. Someone adds **codegen** (generates API types) at the end. `compile` now intermittently uses **stale generated types** — it ran before codegen.",
+        "And everything runs serially, though lint doesn't depend on compile at all."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "warn": [
+        "compile",
+        "codegen"
+      ],
+      "nodeSub": {
+        "codegen": "ran last ✗",
+        "compile": "used stale types"
+      },
+      "metrics": {
+        "ready": "—",
+        "done": "fixed list",
+        "cost": "serial, fragile"
+      },
+      "quiz": {
+        "question": "What's the robust way to order the steps?",
+        "options": [
+          {
+            "text": "Declare each step's dependencies and compute an order where every step follows its prerequisites",
+            "correct": true,
+            "why": "Yes — a topological sort of the dependency graph. It also shows what can run in parallel."
+          },
+          {
+            "text": "Run every step twice",
+            "why": "Slower, and still wrong for chains longer than two."
+          },
+          {
+            "text": "Sort the steps alphabetically",
+            "why": "Names say nothing about dependencies."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "A directed acyclic graph",
+      "body": [
+        "Draw an edge **A → B** for “B needs A”. The steps form a **DAG** — directed, with no cycles. A **topological order** lists vertices so that every edge points **forward**.",
+        "There can be many valid orders (lint can go anywhere after install and before bundle). There is **no** valid order if the graph has a cycle."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "focus": [
+        "compile"
+      ],
+      "nodeSub": {
+        "compile": "needs install, codegen",
+        "bundle": "needs compile, lint",
+        "deploy": "needs test, bundle"
+      },
+      "metrics": {
+        "ready": "—",
+        "done": "—",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Kahn's algorithm: start with no prerequisites",
+      "body": [
+        "Count each vertex's **in-degree** (number of unmet dependencies). Every vertex with in-degree **0** is **ready**. Only `install` qualifies.",
+        "Take a ready vertex, output it, and **decrement** the in-degree of everything it points to. Anything that drops to 0 becomes ready."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "focus": [
+        "install"
+      ],
+      "nodeSub": {
+        "install": "in-degree 0 → ready",
+        "codegen": "in 1",
+        "lint": "in 1",
+        "compile": "in 2",
+        "test": "in 1",
+        "bundle": "in 2",
+        "deploy": "in 2"
+      },
+      "flows": [
+        {
+          "from": "install",
+          "to": "codegen",
+          "kind": "request",
+          "label": "−1"
+        },
+        {
+          "from": "install",
+          "to": "lint",
+          "kind": "request",
+          "label": "−1"
+        },
+        {
+          "from": "install",
+          "to": "compile",
+          "kind": "request",
+          "label": "−1"
+        }
+      ],
+      "metrics": {
+        "ready": "install",
+        "done": "0",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Waves: what can run in parallel",
+      "body": [
+        "After install: **codegen** and **lint** both reach 0 → run them **in parallel**. After codegen: compile reaches 0. After compile: **test** and **bundle** (lint is done) → parallel again. Then deploy.",
+        "Processing the ready set level by level gives **waves**: install · {codegen, lint} · compile · {test, bundle} · deploy. This is exactly how Bazel, Gradle, Nx and Turborepo schedule tasks across cores and machines."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "focus": [
+        "test",
+        "bundle"
+      ],
+      "dim": [
+        "install",
+        "codegen",
+        "lint",
+        "compile"
+      ],
+      "nodeSub": {
+        "install": "wave 1",
+        "codegen": "wave 2",
+        "lint": "wave 2",
+        "compile": "wave 3",
+        "test": "wave 4",
+        "bundle": "wave 4",
+        "deploy": "wave 5"
+      },
+      "flows": [
+        {
+          "from": "compile",
+          "to": "test",
+          "kind": "request",
+          "label": "ready"
+        },
+        {
+          "from": "compile",
+          "to": "bundle",
+          "kind": "request",
+          "label": "ready"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "test",
+          "text": "parallel",
+          "tone": "green"
+        },
+        {
+          "node": "bundle",
+          "text": "parallel",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "ready": "test, bundle",
+        "done": "4",
+        "cost": "5 waves"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Kahn's algorithm in code",
+      "body": [
+        "Returns the order as waves, and detects cycles: if some vertices never reach in-degree 0, they're stuck in (or behind) a cycle."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "focus": [
+        "deploy"
+      ],
+      "nodeSub": {
+        "deploy": "wave 5"
+      },
+      "metrics": {
+        "ready": "—",
+        "done": "7",
+        "cost": "O(V + E)"
+      },
+      "code": {
+        "title": "Topological sort in waves",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// deps: { task: [prerequisites...] }",
+              "function buildWaves(deps) {",
+              "  const indegree = new Map();",
+              "  const dependents = new Map();                    // prerequisite → tasks waiting on it",
+              "  for (const [task, pres] of Object.entries(deps)) {",
+              "    indegree.set(task, (indegree.get(task) ?? 0) + pres.length);",
+              "    for (const p of pres) {",
+              "      if (!indegree.has(p)) indegree.set(p, 0);",
+              "      if (!dependents.has(p)) dependents.set(p, []);",
+              "      dependents.get(p).push(task);",
+              "    }",
+              "  }",
+              "",
+              "  const waves = [];",
+              "  let ready = [...indegree].filter(([, d]) => d === 0).map(([t]) => t);",
+              "  let done = 0;",
+              "  while (ready.length) {",
+              "    waves.push(ready);                             // these can run in parallel",
+              "    done += ready.length;",
+              "    const next = [];",
+              "    for (const t of ready) {",
+              "      for (const d of dependents.get(t) ?? []) {",
+              "        indegree.set(d, indegree.get(d) - 1);",
+              "        if (indegree.get(d) === 0) next.push(d);",
+              "      }",
+              "    }",
+              "    ready = next;",
+              "  }",
+              "  if (done < indegree.size) {",
+              "    const stuck = [...indegree].filter(([, d]) => d > 0).map(([t]) => t);",
+              "    throw new Error(`Dependency cycle among: ${stuck.join(\", \")}`);",
+              "  }",
+              "  return waves;",
+              "}",
+              "",
+              "buildWaves({",
+              "  codegen: [\"install\"], lint: [\"install\"], compile: [\"install\", \"codegen\"],",
+              "  test: [\"compile\"], bundle: [\"compile\", \"lint\"], deploy: [\"test\", \"bundle\"],",
+              "});",
+              "// [[\"install\"], [\"codegen\", \"lint\"], [\"compile\"], [\"test\", \"bundle\"], [\"deploy\"]]"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static List<List<String>> waves(Map<String, List<String>> deps) {",
+              "    Map<String, Integer> indeg = new HashMap<>();",
+              "    Map<String, List<String>> dependents = new HashMap<>();",
+              "    deps.forEach((task, pres) -> {",
+              "        indeg.merge(task, pres.size(), Integer::sum);",
+              "        for (String p : pres) {",
+              "            indeg.putIfAbsent(p, 0);",
+              "            dependents.computeIfAbsent(p, k -> new ArrayList<>()).add(task);",
+              "        }",
+              "    });",
+              "    List<List<String>> waves = new ArrayList<>();",
+              "    List<String> ready = indeg.entrySet().stream().filter(e -> e.getValue() == 0).map(Map.Entry::getKey).toList();",
+              "    int done = 0;",
+              "    while (!ready.isEmpty()) {",
+              "        waves.add(ready);",
+              "        done += ready.size();",
+              "        List<String> next = new ArrayList<>();",
+              "        for (String t : ready)",
+              "            for (String d : dependents.getOrDefault(t, List.of()))",
+              "                if (indeg.merge(d, -1, Integer::sum) == 0) next.add(d);",
+              "        ready = next;",
+              "    }",
+              "    if (done < indeg.size()) throw new IllegalStateException(\"dependency cycle\");",
+              "    return waves;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from graphlib import TopologicalSorter, CycleError   # standard library, Python 3.9+",
+              "",
+              "deps = {",
+              "    \"codegen\": {\"install\"}, \"lint\": {\"install\"}, \"compile\": {\"install\", \"codegen\"},",
+              "    \"test\": {\"compile\"}, \"bundle\": {\"compile\", \"lint\"}, \"deploy\": {\"test\", \"bundle\"},",
+              "}",
+              "ts = TopologicalSorter(deps)",
+              "try:",
+              "    ts.prepare()                       # raises CycleError with the cycle",
+              "    while ts.is_active():",
+              "        wave = ts.get_ready()          # everything runnable now -> run in parallel",
+              "        run_in_parallel(wave)",
+              "        ts.done(*wave)",
+              "except CycleError as e:",
+              "    print(\"cycle:\", e.args[1])"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A cycle sneaks in",
+      "body": [
+        "Someone makes **codegen** read compiled output, so codegen needs compile — but compile already needs codegen. Now neither can ever reach in-degree 0. Kahn's algorithm finishes with vertices left over: **a cycle**.",
+        "Good tools report the cycle itself (`codegen → compile → codegen`), not just “stuck”. Webpack warns about circular imports, Terraform refuses “Cycle: …”, and package managers print the loop."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "warn": [
+        "codegen",
+        "compile"
+      ],
+      "nodeSub": {
+        "codegen": "waits for compile",
+        "compile": "waits for codegen"
+      },
+      "flows": [
+        {
+          "from": "codegen",
+          "to": "compile",
+          "kind": "miss"
+        },
+        {
+          "from": "compile",
+          "to": "codegen",
+          "kind": "miss",
+          "label": "cycle!"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "compile",
+          "text": "never ready",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "ready": "empty",
+        "done": "2 of 7",
+        "cost": "cycle detected"
+      },
+      "quiz": {
+        "question": "Kahn's algorithm output 2 of 7 tasks and the ready queue is empty. What do you know?",
+        "options": [
+          {
+            "text": "The remaining tasks contain a cycle or depend on one",
+            "correct": true,
+            "why": "Right — every remaining vertex has a pending dependency that can never be satisfied."
+          },
+          {
+            "text": "The graph is disconnected",
+            "why": "Disconnected parts are fine: their roots also have in-degree 0."
+          },
+          {
+            "text": "Two tasks have the same name",
+            "why": "Name clashes are a different bug."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The DFS version and the critical path",
+      "body": [
+        "**DFS topological sort**: run DFS, and add each vertex to a list **after** all its descendants are finished (post-order). Reverse the list. A grey-vertex hit during DFS reports the exact cycle.",
+        "**Critical path**: give each task a duration and compute the **longest path** through the DAG (easy in topological order: `finish[v] = duration[v] + max(finish[pre])`). That's the minimum wall-clock time even with unlimited workers — and tells you which tasks are worth optimising."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "focus": [
+        "install",
+        "codegen",
+        "compile",
+        "test",
+        "deploy"
+      ],
+      "nodeSub": {
+        "install": "40 s",
+        "codegen": "15 s",
+        "lint": "20 s",
+        "compile": "90 s",
+        "test": "120 s",
+        "bundle": "60 s",
+        "deploy": "30 s"
+      },
+      "flows": [
+        {
+          "from": "install",
+          "to": "codegen",
+          "kind": "request"
+        },
+        {
+          "from": "codegen",
+          "to": "compile",
+          "kind": "request"
+        },
+        {
+          "from": "compile",
+          "to": "test",
+          "kind": "request"
+        },
+        {
+          "from": "test",
+          "to": "deploy",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "deploy",
+          "text": "critical path: 295 s",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "ready": "—",
+        "done": "—",
+        "cost": "longest path O(V + E)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Topological order is everywhere",
+      "body": [
+        "**Build systems**: make, Bazel, Gradle, Maven reactor, Nx, Turborepo. **Package managers**: install dependencies before dependents. **Bundlers**: evaluate modules in dependency order. **Infrastructure**: Terraform's resource graph (create the VPC before the subnet).",
+        "**Data**: Airflow/Dagster DAGs, dbt models, spreadsheet recalculation (cells that reference others), **database migrations** with dependencies, **course prerequisites**, Kubernetes init ordering, and `systemd` unit ordering."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "nodeSub": {
+        "install": "",
+        "codegen": "",
+        "lint": "",
+        "compile": "",
+        "test": "",
+        "bundle": "",
+        "deploy": ""
+      },
+      "nodeLabel": {
+        "install": "VPC",
+        "codegen": "subnet",
+        "lint": "IAM role",
+        "compile": "security group",
+        "test": "database",
+        "bundle": "app server",
+        "deploy": "load balancer"
+      },
+      "flows": [
+        {
+          "from": "install",
+          "to": "codegen",
+          "kind": "request"
+        },
+        {
+          "from": "codegen",
+          "to": "compile",
+          "kind": "request"
+        },
+        {
+          "from": "compile",
+          "to": "bundle",
+          "kind": "request"
+        },
+        {
+          "from": "bundle",
+          "to": "deploy",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "ready": "—",
+        "done": "—",
+        "cost": "terraform apply order"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Dependencies form a **DAG**; a **topological order** has every edge pointing forward.",
+        "**Kahn**: start from in-degree 0, decrement, repeat — **waves = parallelism**.",
+        "Leftover vertices ⇒ **cycle**; report it clearly.",
+        "**DFS post-order reversed** also works; **longest path** gives the critical path. All O(V + E)."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "nodeSub": {
+        "install": "wave 1",
+        "codegen": "wave 2",
+        "lint": "wave 2",
+        "compile": "wave 3",
+        "test": "wave 4",
+        "bundle": "wave 4",
+        "deploy": "wave 5"
+      },
+      "metrics": {
+        "ready": "—",
+        "done": "7",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Can all courses be finished?”",
+      "body": [
+        "n courses and prerequisite pairs [a, b] meaning b before a. Return an order to take them all, or report it's impossible."
+      ],
+      "show": [
+        "install",
+        "codegen",
+        "lint",
+        "compile",
+        "test",
+        "bundle",
+        "deploy"
+      ],
+      "nodeSub": {
+        "install": "",
+        "codegen": "",
+        "lint": "",
+        "compile": "",
+        "test": "",
+        "bundle": "",
+        "deploy": ""
+      },
+      "nodeLabel": {
+        "install": "Intro",
+        "codegen": "Data Str.",
+        "lint": "Discrete",
+        "compile": "Algorithms",
+        "test": "Systems",
+        "bundle": "Theory",
+        "deploy": "Capstone"
+      },
+      "metrics": {
+        "ready": "—",
+        "done": "—",
+        "cost": "O(V + E)"
+      },
+      "answer": [
+        "Build an adjacency list b → a and in-degrees. Kahn's algorithm: queue all courses with in-degree 0, pop, append to order, decrement neighbours.",
+        "If the order contains all n courses, return it; otherwise there's a cycle → impossible.",
+        "O(V + E) time and space. Follow-ups: minimum number of semesters = number of waves (with unlimited course load); with a max load per semester it becomes NP-hard in general.",
+        "DFS alternative with grey/black colouring gives the same answer and can print the offending cycle."
+      ]
+    }
+  ]
+}
