@@ -135,7 +135,9 @@
           "id": "bst",
           "title": "Binary Search Trees",
           "summary": "Ordered lookups, inserts and deletes — and how they degrade into a list.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "balanced-trees",
