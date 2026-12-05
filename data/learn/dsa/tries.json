@@ -216,7 +216,7 @@
       "kind": "concept",
       "title": "One character per edge",
       "body": [
-        "A **trie** (from re*trie*val) stores strings by their characters: the root is the empty prefix, each edge adds one character, and a node is marked ● if a word **ends** there.",
+        "A **trie** (from “retrieval”) stores strings by their characters: the root is the empty prefix, each edge adds one character, and a node is marked ● if a word **ends** there.",
         "Words sharing a prefix share the path: car, cat and cart all go through c → a. Lookup cost is **O(length of the word)** — independent of how many words are stored."
       ],
       "show": [
