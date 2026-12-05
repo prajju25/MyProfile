@@ -213,7 +213,10 @@
           "id": "dijkstra",
           "title": "Dijkstra's Shortest Path",
           "summary": "Cheapest routes with a priority queue.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Intermediate",
+          "caseId": "map-routing"
         },
         {
           "id": "a-star",

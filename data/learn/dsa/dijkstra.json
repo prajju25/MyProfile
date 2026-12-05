@@ -1,0 +1,812 @@
+{
+  "id": "dijkstra",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Dijkstra's Shortest Path",
+  "subtitle": "The delivery app routed drivers by the fewest turns, not the fewest minutes. Dijkstra's algorithm settles places in order of true travel time, using a priority queue to always expand the closest one next.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "caseId": "map-routing",
+  "learn": [
+    {
+      "text": "Why BFS fails when edges have weights",
+      "step": 1
+    },
+    {
+      "text": "Settle the closest unsettled node, relax its edges",
+      "step": 3
+    },
+    {
+      "text": "Priority queue implementation and path reconstruction",
+      "step": 6
+    },
+    {
+      "text": "Why negative weights break it",
+      "step": 7
+    },
+    {
+      "text": "Where Dijkstra runs: routers, maps, networks",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "settled",
+      "label": "Settled"
+    },
+    {
+      "id": "frontier",
+      "label": "Priority queue"
+    },
+    {
+      "id": "best",
+      "label": "Best to customer"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "s",
+      "label": "Warehouse",
+      "sub": "start",
+      "icon": "server",
+      "x": 110,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "a",
+      "label": "Ring Rd",
+      "icon": "pin",
+      "x": 320,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "b",
+      "label": "Market",
+      "icon": "pin",
+      "x": 320,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "c",
+      "label": "Flyover",
+      "icon": "pin",
+      "x": 560,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "d",
+      "label": "Old Town",
+      "icon": "pin",
+      "x": 560,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "e",
+      "label": "Station",
+      "icon": "pin",
+      "x": 780,
+      "y": 270,
+      "tone": "cyan"
+    },
+    {
+      "id": "t",
+      "label": "Customer",
+      "sub": "goal",
+      "icon": "home",
+      "x": 910,
+      "y": 110,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "s",
+      "to": "a"
+    },
+    {
+      "from": "s",
+      "to": "b"
+    },
+    {
+      "from": "b",
+      "to": "a"
+    },
+    {
+      "from": "a",
+      "to": "c"
+    },
+    {
+      "from": "b",
+      "to": "d"
+    },
+    {
+      "from": "c",
+      "to": "d"
+    },
+    {
+      "from": "c",
+      "to": "e"
+    },
+    {
+      "from": "d",
+      "to": "e"
+    },
+    {
+      "from": "e",
+      "to": "t"
+    },
+    {
+      "from": "c",
+      "to": "t"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Fewest turns isn't fastest",
+      "body": [
+        "The routing service runs **BFS**: it finds the route with the **fewest road segments** — Warehouse → Ring Rd → Flyover → Customer: 3 hops, but **18 minutes** (4 + 5 + 9).",
+        "A 5-hop route through the Market and the Station takes **13 minutes**. Each road segment has a different travel time; BFS ignores weights."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "warn": [
+        "c"
+      ],
+      "nodeSub": {
+        "s": "start",
+        "t": "goal"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "request",
+          "label": "4 min"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "5 min"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "miss",
+          "label": "9 min"
+        }
+      ],
+      "metrics": {
+        "settled": "—",
+        "frontier": "—",
+        "best": "18 min (BFS)"
+      },
+      "quiz": {
+        "question": "What must change to find the fastest route?",
+        "options": [
+          {
+            "text": "Always expand the place with the smallest known travel time, not the fewest hops",
+            "correct": true,
+            "why": "Yes — that's Dijkstra: a BFS whose queue is ordered by distance."
+          },
+          {
+            "text": "Run BFS from both ends",
+            "why": "Still counts hops, not minutes."
+          },
+          {
+            "text": "Try every possible route",
+            "why": "Exponentially many routes in a real road network."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Settle the closest, relax its roads",
+      "body": [
+        "Keep a best-known time `dist` for every place (start = 0, others = ∞) and a **priority queue** ordered by `dist`. Repeatedly pop the **closest unsettled** place and **settle** it: its distance is now final.",
+        "Then **relax** each outgoing road: if `dist[u] + w < dist[v]`, we found a faster way to v → update it and push v into the queue.",
+        "Start: settle the Warehouse (0). Relax: Ring Rd = 4, Market = 2."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "s"
+      ],
+      "nodeSub": {
+        "s": "0 ✓",
+        "a": "4",
+        "b": "2",
+        "c": "∞",
+        "d": "∞",
+        "e": "∞",
+        "t": "∞"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "request",
+          "label": "4"
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "request",
+          "label": "2"
+        }
+      ],
+      "metrics": {
+        "settled": "Warehouse",
+        "frontier": "Market 2, Ring Rd 4",
+        "best": "∞"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "A shorter way to somewhere already seen",
+      "body": [
+        "The closest unsettled place is the **Market (2)**. Settle it. Relax its roads: Ring Rd via Market = 2 + 1 = **3**, better than 4 → **update**. Old Town = 2 + 8 = 10.",
+        "This is why we settle in distance order: the Ring Rd estimate of 4 wasn't final until everything closer had been explored."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "b",
+        "a"
+      ],
+      "nodeSub": {
+        "s": "0 ✓",
+        "a": "4 → 3",
+        "b": "2 ✓",
+        "c": "∞",
+        "d": "10",
+        "e": "∞",
+        "t": "∞"
+      },
+      "flows": [
+        {
+          "from": "b",
+          "to": "a",
+          "kind": "hit",
+          "label": "2 + 1 = 3 < 4"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "request",
+          "label": "2 + 8"
+        }
+      ],
+      "metrics": {
+        "settled": "Warehouse, Market",
+        "frontier": "Ring Rd 3, Old Town 10",
+        "best": "∞"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Keep settling in order",
+      "body": [
+        "Settle **Ring Rd (3)**: Flyover = 8. Settle **Flyover (8)**: Old Town via Flyover = 10 (no better), Station = 11, Customer = 17.",
+        "Settle **Old Town (10)**: Station via Old Town = 11 (tie). Settle **Station (11)**: Customer = 11 + 2 = **13**, better than 17."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "e"
+      ],
+      "nodeSub": {
+        "s": "0 ✓",
+        "a": "3 ✓",
+        "b": "2 ✓",
+        "c": "8 ✓",
+        "d": "10 ✓",
+        "e": "11 ✓",
+        "t": "17 → 13"
+      },
+      "flows": [
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "3 + 5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "request",
+          "label": "8 + 3"
+        },
+        {
+          "from": "e",
+          "to": "t",
+          "kind": "hit",
+          "label": "11 + 2 = 13"
+        }
+      ],
+      "metrics": {
+        "settled": "6 places",
+        "frontier": "Customer 13",
+        "best": "13 min"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Customer settled: 13 minutes",
+      "body": [
+        "Popping the Customer settles it at **13**: Warehouse → Market → Ring Rd → Flyover → Station → Customer. Follow the `prev` pointers back to print the route.",
+        "If you only need one destination, **stop as soon as it's popped** — no need to settle the rest of the city."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "s",
+        "b",
+        "a",
+        "c",
+        "e",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "0",
+        "a": "3",
+        "b": "2",
+        "c": "8",
+        "d": "10",
+        "e": "11",
+        "t": "13 ✓"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "hit",
+          "label": "2"
+        },
+        {
+          "from": "b",
+          "to": "a",
+          "kind": "hit",
+          "label": "1"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "3"
+        },
+        {
+          "from": "e",
+          "to": "t",
+          "kind": "hit",
+          "label": "2"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "t",
+          "text": "13 min (was 18)",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "settled": "Customer",
+        "frontier": "—",
+        "best": "13 min"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "A binary heap with **lazy deletion**: instead of decreasing a key inside the heap, push a new entry and skip stale ones when they're popped. Simple and fast in practice."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "t"
+      ],
+      "nodeSub": {
+        "s": "0",
+        "a": "3",
+        "b": "2",
+        "c": "8",
+        "d": "10",
+        "e": "11",
+        "t": "13"
+      },
+      "metrics": {
+        "settled": "all",
+        "frontier": "heap",
+        "best": "O((V + E) log V)"
+      },
+      "code": {
+        "title": "Dijkstra with a binary heap",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// Uses the MinHeap from the Heaps lesson",
+              "function dijkstra(graph, source) {           // graph: Map<node, [node, weight][]>",
+              "  const dist = new Map([[source, 0]]);",
+              "  const heap = new MinHeap((x, y) => x[0] < y[0]);",
+              "  heap.push([0, source]);",
+              "  while (heap.size) {",
+              "    const [d, u] = heap.pop();",
+              "    if (d > dist.get(u)) continue;           // stale",
+              "    for (const [v, w] of graph.get(u) ?? []) {",
+              "      const nd = d + w;",
+              "      if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); heap.push([nd, v]); }",
+              "    }",
+              "  }",
+              "  return dist;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "record Edge(int to, int minutes) {}",
+              "",
+              "static int[] dijkstra(List<List<Edge>> graph, int source) {",
+              "    int[] dist = new int[graph.size()];",
+              "    Arrays.fill(dist, Integer.MAX_VALUE);",
+              "    dist[source] = 0;",
+              "    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(e -> e[1]));  // {node, dist}",
+              "    pq.add(new int[] {source, 0});",
+              "    while (!pq.isEmpty()) {",
+              "        int[] top = pq.poll();",
+              "        int u = top[0];",
+              "        if (top[1] > dist[u]) continue;             // stale entry",
+              "        for (Edge e : graph.get(u)) {",
+              "            int nd = dist[u] + e.minutes();",
+              "            if (nd < dist[e.to()]) {",
+              "                dist[e.to()] = nd;                  // relax",
+              "                pq.add(new int[] {e.to(), nd});",
+              "            }",
+              "        }",
+              "    }",
+              "    return dist;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "",
+              "def dijkstra(graph, source, target=None):",
+              "    \"\"\"graph: {u: [(v, weight), ...]} with weight >= 0\"\"\"",
+              "    dist = {source: 0}",
+              "    prev = {}",
+              "    heap = [(0, source)]",
+              "    settled = set()",
+              "    while heap:",
+              "        d, u = heapq.heappop(heap)",
+              "        if u in settled:",
+              "            continue                       # stale entry (lazy deletion)",
+              "        settled.add(u)",
+              "        if u == target:",
+              "            break                          # early exit: target's distance is final",
+              "        for v, w in graph.get(u, ()):",
+              "            nd = d + w",
+              "            if nd < dist.get(v, float(\"inf\")):",
+              "                dist[v] = nd               # relax",
+              "                prev[v] = u",
+              "                heapq.heappush(heap, (nd, v))",
+              "    return dist, prev",
+              "",
+              "def route(prev, target):",
+              "    path = [target]",
+              "    while path[-1] in prev:",
+              "        path.append(prev[path[-1]])",
+              "    return path[::-1]"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "using Edge = std::pair<int, int>;                         // {to, weight}",
+              "std::vector<long long> dijkstra(const std::vector<std::vector<Edge>>& g, int src) {",
+              "    std::vector<long long> dist(g.size(), LLONG_MAX);",
+              "    using Item = std::pair<long long, int>;               // {dist, node}",
+              "    std::priority_queue<Item, std::vector<Item>, std::greater<>> pq;   // min-heap",
+              "    dist[src] = 0;",
+              "    pq.push({0, src});",
+              "    while (!pq.empty()) {",
+              "        auto [d, u] = pq.top(); pq.pop();",
+              "        if (d > dist[u]) continue;                        // stale",
+              "        for (auto [v, w] : g[u]) {",
+              "            if (d + w < dist[v]) { dist[v] = d + w; pq.push({dist[v], v}); }",
+              "        }",
+              "    }",
+              "    return dist;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Negative weights break the promise",
+      "body": [
+        "Dijkstra's correctness rests on one fact: once a node is the closest unsettled one, **no later path can be shorter** — because every extra edge adds a non-negative cost.",
+        "Add a road with weight **−6** (say, a cashback that makes a route cheaper in a cost-based model) and a settled node can be undercut later. Dijkstra returns a **wrong answer** without any error."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "warn": [
+        "d",
+        "e"
+      ],
+      "nodeSub": {
+        "s": "0",
+        "a": "3",
+        "b": "2",
+        "c": "8",
+        "d": "10 settled",
+        "e": "11 settled",
+        "t": "13"
+      },
+      "flows": [
+        {
+          "from": "d",
+          "to": "e",
+          "kind": "miss",
+          "label": "−6 → should be 4!"
+        }
+      ],
+      "metrics": {
+        "settled": "too early",
+        "frontier": "—",
+        "best": "wrong"
+      },
+      "quiz": {
+        "question": "Edge costs can be negative (but there are no negative cycles). Which algorithm do you use?",
+        "options": [
+          {
+            "text": "Bellman-Ford (or SPFA), which relaxes all edges repeatedly",
+            "correct": true,
+            "why": "Yes — O(V·E), handles negative edges and detects negative cycles."
+          },
+          {
+            "text": "Dijkstra with a bigger heap",
+            "why": "The heap isn't the problem; the settle-once assumption is."
+          },
+          {
+            "text": "Add a constant to every edge to make them positive",
+            "why": "Paths with more edges get penalised more, so the shortest path changes."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Cost, and where it runs",
+      "body": [
+        "With a binary heap: **O((V + E) log V)**. Each edge may push once; each pop is O(log V). Fibonacci heaps give O(E + V log V) in theory; binary heaps win in practice.",
+        "**Routing protocols**: OSPF and IS-IS (link-state) run Dijkstra on every router to compute next hops. **Maps and logistics**: the foundation for road routing (plus speed-ups — see the case study). **Networks**: latency-aware service routing, **games**: pathfinding (usually A*), **finance**: cheapest conversion paths."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "runs SPF",
+        "a": "",
+        "b": "",
+        "c": "",
+        "d": "",
+        "e": "",
+        "t": ""
+      },
+      "nodeLabel": {
+        "s": "Router A",
+        "a": "Router B",
+        "b": "Router C",
+        "c": "Router D",
+        "d": "Router E",
+        "e": "Router F",
+        "t": "Router G"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "request",
+          "label": "cost 2"
+        },
+        {
+          "from": "b",
+          "to": "a",
+          "kind": "request",
+          "label": "cost 1"
+        }
+      ],
+      "metrics": {
+        "settled": "—",
+        "frontier": "—",
+        "best": "O((V+E) log V)"
+      },
+      "goodToKnow": "Bidirectional Dijkstra — searching from both ends and stopping when the frontiers meet — roughly halves the explored area on road networks."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Weights matter → **settle the closest unsettled node** with a min-priority queue.",
+        "**Relax** edges: `dist[u] + w < dist[v]` → update and push; skip stale heap entries.",
+        "**O((V + E) log V)**; stop early at the target; keep `prev` for the route.",
+        "**Non-negative weights only** — otherwise Bellman-Ford."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "focus": [
+        "t"
+      ],
+      "nodeSub": {
+        "s": "0",
+        "a": "3",
+        "b": "2",
+        "c": "8",
+        "d": "10",
+        "e": "11",
+        "t": "13 ✓"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "hit"
+        },
+        {
+          "from": "b",
+          "to": "a",
+          "kind": "hit"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit"
+        },
+        {
+          "from": "e",
+          "to": "t",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "settled": "all",
+        "frontier": "—",
+        "best": "13 min"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Cheapest flight with at most k stops”",
+      "body": [
+        "Flights have prices. Find the cheapest route from A to B using at most k stops."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "",
+        "a": "",
+        "b": "",
+        "c": "",
+        "d": "",
+        "e": "",
+        "t": ""
+      },
+      "nodeLabel": {
+        "s": "BLR",
+        "a": "DEL",
+        "b": "BOM",
+        "c": "DXB",
+        "d": "SIN",
+        "e": "FRA",
+        "t": "LHR"
+      },
+      "metrics": {
+        "settled": "—",
+        "frontier": "(city, stops)",
+        "best": "O(k · E)"
+      },
+      "answer": [
+        "Plain Dijkstra finds the cheapest route **ignoring** the stop limit — it may use 6 stops.",
+        "**Bellman-Ford limited to k+1 rounds**: each round relaxes all edges using the *previous* round's distances, so round i finds the cheapest routes with ≤ i edges. O(k · E).",
+        "**Or Dijkstra over states (city, stops used)**: push (cost, city, stops); skip expansions when stops > k. Correct because the state includes the constraint.",
+        "Mention: with prices ≥ 0 both work; state-space Dijkstra is usually faster when k is large."
+      ]
+    }
+  ]
+}
