@@ -394,8 +394,10 @@
         {
           "id": "randomized",
           "title": "Reservoir Sampling & Shuffling",
-          "summary": "Fair random picks from streams too big to hold.",
-          "status": "soon"
+          "summary": "Fisher-Yates, reservoir sampling, power-of-two-choices and jitter — randomness done right.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     }
