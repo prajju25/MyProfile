@@ -331,8 +331,10 @@
         {
           "id": "regex-automata",
           "title": "Regex & Finite Automata",
-          "summary": "How regex engines work — and the backtracking blow-up behind ReDoS.",
-          "status": "soon"
+          "summary": "Regexes as finite automata, why backtracking engines blow up, and how to stay linear.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         }
       ]
     },
