@@ -247,7 +247,9 @@
           "id": "max-flow",
           "title": "Max Flow & Matching",
           "summary": "Capacity, augmenting paths and assigning jobs to workers.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Advanced"
         }
       ]
     },
