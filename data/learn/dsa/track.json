@@ -444,11 +444,13 @@
         "id": "live-leaderboard",
         "title": "A Live Leaderboard for Millions",
         "summary": "Ranks, top-N and “players near me” from a sorted set.",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "skip-lists",
           "heaps"
-        ]
+        ],
+        "minutes": 13,
+        "level": "Advanced"
       },
       {
         "id": "typeahead",
