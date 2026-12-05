@@ -1,0 +1,754 @@
+{
+  "id": "lsm-trees",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "LSM Trees: Write-Optimised Storage",
+  "subtitle": "An event store on a B-tree database topped out because every insert updated pages scattered across disk. Log-structured merge trees — inside Cassandra, RocksDB and many others — buffer writes in memory, flush them as sorted files, and merge those files in the background.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why B-tree in-place updates struggle with heavy writes",
+      "step": 1
+    },
+    {
+      "text": "Write path: WAL + memtable, then flush to SSTables",
+      "step": 2
+    },
+    {
+      "text": "Read path: memtable, newest to oldest, Bloom filters",
+      "step": 4
+    },
+    {
+      "text": "Compaction: k-way merge, tombstones, leveled vs tiered",
+      "step": 6
+    },
+    {
+      "text": "Write, read and space amplification trade-offs",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "writes",
+      "label": "Writes"
+    },
+    {
+      "id": "reads",
+      "label": "Reads"
+    },
+    {
+      "id": "io",
+      "label": "Disk I/O"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "client",
+      "label": "Client",
+      "sub": "put / get",
+      "icon": "server",
+      "x": 110,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "mem",
+      "label": "Memtable",
+      "sub": "sorted · in RAM",
+      "icon": "grid",
+      "x": 480,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "bloom",
+      "label": "Bloom filters",
+      "sub": "per SSTable",
+      "icon": "shield",
+      "x": 850,
+      "y": 90,
+      "tone": "green"
+    },
+    {
+      "id": "wal",
+      "label": "Write-ahead log",
+      "sub": "append-only",
+      "icon": "book",
+      "x": 110,
+      "y": 290,
+      "tone": "amber"
+    },
+    {
+      "id": "l0a",
+      "label": "SSTable 3",
+      "sub": "L0 · newest",
+      "icon": "database",
+      "x": 400,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "l0b",
+      "label": "SSTable 2",
+      "sub": "L0",
+      "icon": "database",
+      "x": 580,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "l0c",
+      "label": "SSTable 1",
+      "sub": "L0 · oldest",
+      "icon": "database",
+      "x": 760,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "l1a",
+      "label": "L1: a – h",
+      "icon": "database",
+      "x": 400,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "l1b",
+      "label": "L1: i – q",
+      "icon": "database",
+      "x": 580,
+      "y": 430,
+      "tone": "pink"
+    },
+    {
+      "id": "l1c",
+      "label": "L1: r – z",
+      "icon": "database",
+      "x": 760,
+      "y": 430,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "client",
+      "to": "wal"
+    },
+    {
+      "from": "client",
+      "to": "mem"
+    },
+    {
+      "from": "client",
+      "to": "bloom",
+      "optional": true
+    },
+    {
+      "from": "client",
+      "to": "l1a",
+      "optional": true
+    },
+    {
+      "from": "client",
+      "to": "l1b",
+      "optional": true
+    },
+    {
+      "from": "client",
+      "to": "l1c",
+      "optional": true
+    },
+    {
+      "from": "mem",
+      "to": "l0a",
+      "optional": true
+    },
+    {
+      "from": "mem",
+      "to": "l0b",
+      "optional": true
+    },
+    {
+      "from": "mem",
+      "to": "l0c",
+      "optional": true
+    },
+    {
+      "from": "l0a",
+      "to": "l1a",
+      "optional": true
+    },
+    {
+      "from": "l0a",
+      "to": "l1b",
+      "optional": true
+    },
+    {
+      "from": "l0a",
+      "to": "l1c",
+      "optional": true
+    },
+    {
+      "from": "l0b",
+      "to": "l1a",
+      "optional": true
+    },
+    {
+      "from": "l0b",
+      "to": "l1b",
+      "optional": true
+    },
+    {
+      "from": "l0b",
+      "to": "l1c",
+      "optional": true
+    },
+    {
+      "from": "l0c",
+      "to": "l1a",
+      "optional": true
+    },
+    {
+      "from": "l0c",
+      "to": "l1b",
+      "optional": true
+    },
+    {
+      "from": "l0c",
+      "to": "l1c",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l0a",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l0b",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l0c",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l1a",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l1b",
+      "optional": true
+    },
+    {
+      "from": "bloom",
+      "to": "l1c",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Random writes are the bottleneck",
+      "body": [
+        "Devices send **50k events per second**. In a B-tree each insert finds its leaf page and **updates it in place** — pages scattered across the disk, each small write costing a whole page write (plus the WAL). The disk saturates long before the CPU.",
+        "Sequential writes are **10–100× cheaper** than random ones, on SSDs as well as HDDs."
+      ],
+      "show": [
+        "client",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "warn": [
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "nodeSub": {
+        "l1a": "page 18 → rewrite",
+        "l1b": "page 902 → rewrite",
+        "l1c": "page 4410 → rewrite"
+      },
+      "nodeLabel": {
+        "l1a": "B-tree page",
+        "l1b": "B-tree page",
+        "l1c": "B-tree page"
+      },
+      "flows": [
+        {
+          "from": "client",
+          "to": "l1b",
+          "kind": "request",
+          "label": "update in place"
+        },
+        {
+          "from": "client",
+          "to": "l1a",
+          "kind": "request"
+        },
+        {
+          "from": "client",
+          "to": "l1c",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "writes": "50k/s",
+        "reads": "—",
+        "io": "random, saturated"
+      },
+      "quiz": {
+        "question": "How can a database turn random writes into sequential ones?",
+        "options": [
+          {
+            "text": "Buffer writes in sorted memory, then write them out as one big sorted file",
+            "correct": true,
+            "why": "Yes — that's the core LSM idea: never update in place; write sorted batches sequentially."
+          },
+          {
+            "text": "Use bigger B-tree pages",
+            "why": "Fewer pages, but every small change still rewrites a page somewhere random."
+          },
+          {
+            "text": "Disable the write-ahead log",
+            "why": "Trades away durability and still leaves random page writes."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Write path: log it, then sort it in memory",
+      "body": [
+        "A `put(k, v)` is (1) **appended to the WAL** — a sequential write that makes it durable — and (2) inserted into the **memtable**, a sorted in-memory structure (usually a **skip list**). Then it's acknowledged.",
+        "No disk page is read or modified. Writes cost one sequential append plus an O(log n) in-memory insert."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem"
+      ],
+      "focus": [
+        "wal",
+        "mem"
+      ],
+      "nodeSub": {
+        "mem": "user:42 → {…}"
+      },
+      "flows": [
+        {
+          "from": "client",
+          "to": "wal",
+          "kind": "request",
+          "label": "append"
+        },
+        {
+          "from": "client",
+          "to": "mem",
+          "kind": "request",
+          "label": "insert (sorted)"
+        }
+      ],
+      "metrics": {
+        "writes": "50k/s ✓",
+        "reads": "—",
+        "io": "sequential append"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Flush: memtable → immutable SSTable",
+      "body": [
+        "When the memtable reaches its size limit (e.g. 64 MB), it's frozen and written out **sequentially** as an **SSTable** (sorted string table): sorted key-value blocks, a sparse **index**, and a **Bloom filter**. A fresh memtable takes new writes; the WAL segment can be dropped.",
+        "SSTables are **immutable** — never modified, only replaced. That makes caching, backup and replication simple."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "l0a",
+        "l0b",
+        "l0c"
+      ],
+      "focus": [
+        "l0a"
+      ],
+      "nodeSub": {
+        "mem": "fresh · empty"
+      },
+      "flows": [
+        {
+          "from": "mem",
+          "to": "l0a",
+          "kind": "response",
+          "label": "flush 64 MB, sorted"
+        }
+      ],
+      "metrics": {
+        "writes": "batched",
+        "reads": "—",
+        "io": "one sequential write"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Read path: newest first, skip with Bloom filters",
+      "body": [
+        "`get(k)`: check the memtable, then SSTables **from newest to oldest** — the first hit wins (it's the latest value). A **delete** writes a **tombstone**, which also wins and means “not found”.",
+        "To avoid reading every file, each SSTable's **Bloom filter** answers “definitely not here” in memory. Only files that *might* contain `k` are read, using their index to jump to one block."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "bloom",
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "focus": [
+        "l1b"
+      ],
+      "flows": [
+        {
+          "from": "client",
+          "to": "mem",
+          "kind": "miss",
+          "label": "not in memtable"
+        },
+        {
+          "from": "client",
+          "to": "bloom",
+          "kind": "request",
+          "label": "check filters"
+        },
+        {
+          "from": "bloom",
+          "to": "l0a",
+          "kind": "miss",
+          "label": "no"
+        },
+        {
+          "from": "bloom",
+          "to": "l0b",
+          "kind": "miss",
+          "label": "no"
+        },
+        {
+          "from": "bloom",
+          "to": "l1b",
+          "kind": "hit",
+          "label": "maybe → read 1 block"
+        }
+      ],
+      "metrics": {
+        "writes": "—",
+        "reads": "1 disk read",
+        "io": "filters in RAM"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Files pile up",
+      "body": [
+        "Every flush adds an SSTable. After a day there are thousands: reads must consult more filters and files, and **overwritten or deleted values still take space** in old files."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "bloom",
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "warn": [
+        "l0a",
+        "l0b",
+        "l0c"
+      ],
+      "nodeSub": {
+        "l0a": "user:42 v3",
+        "l0b": "user:42 v2",
+        "l0c": "user:42 v1 (stale)"
+      },
+      "metrics": {
+        "writes": "fast",
+        "reads": "slower each hour",
+        "io": "space ↑"
+      },
+      "quiz": {
+        "question": "What keeps reads fast and space bounded over time?",
+        "options": [
+          {
+            "text": "Background compaction: merge sorted SSTables into fewer, larger ones and drop stale versions",
+            "correct": true,
+            "why": "Yes — compaction is a k-way merge of sorted files."
+          },
+          {
+            "text": "Delete the oldest SSTables",
+            "why": "They may hold the only copy of many keys."
+          },
+          {
+            "text": "Make the memtable bigger",
+            "why": "Fewer files per hour, but they still accumulate forever."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Compaction is merge sort's merge step",
+      "body": [
+        "Because every SSTable is sorted, merging several of them is a streaming **k-way merge** with a min-heap: O(N log k), sequential reads and writes. For duplicate keys keep only the newest version; drop **tombstones** once no older file can contain the key.",
+        "**Leveled** compaction (RocksDB, LevelDB): each level is ~10× larger, files in a level don't overlap → reads touch ≈ 1 file per level. **Size-tiered** (Cassandra default): merge similar-sized files → less write work, more read and space overhead."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "focus": [
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "nodeSub": {
+        "l0a": "user:42 v3",
+        "l0b": "user:42 v2",
+        "l0c": "user:42 v1",
+        "l1b": "user:42 v3 only"
+      },
+      "flows": [
+        {
+          "from": "l0a",
+          "to": "l1b",
+          "kind": "request",
+          "label": "merge"
+        },
+        {
+          "from": "l0b",
+          "to": "l1b",
+          "kind": "request",
+          "label": "merge"
+        },
+        {
+          "from": "l0c",
+          "to": "l1b",
+          "kind": "request",
+          "label": "merge"
+        }
+      ],
+      "metrics": {
+        "writes": "background",
+        "reads": "≈ 1 file / level",
+        "io": "sequential"
+      },
+      "code": {
+        "title": "Compaction as a k-way merge",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "record Entry(String key, long seq, byte[] value) {}   // value == null → tombstone",
+              "",
+              "static List<Entry> compact(List<Iterator<Entry>> tables, boolean dropTombstones) {",
+              "    record Head(Entry e, Iterator<Entry> src) {}",
+              "    var pq = new PriorityQueue<Head>(Comparator",
+              "        .comparing((Head h) -> h.e().key())",
+              "        .thenComparing(h -> -h.e().seq()));          // newest first for equal keys",
+              "    for (var t : tables) if (t.hasNext()) pq.add(new Head(t.next(), t));",
+              "",
+              "    List<Entry> out = new ArrayList<>();",
+              "    String lastKey = null;",
+              "    while (!pq.isEmpty()) {",
+              "        Head h = pq.poll();",
+              "        if (h.src().hasNext()) pq.add(new Head(h.src().next(), h.src()));",
+              "        if (h.e().key().equals(lastKey)) continue;   // shadowed older version",
+              "        lastKey = h.e().key();",
+              "        if (h.e().value() == null && dropTombstones) continue;",
+              "        out.add(h.e());",
+              "    }",
+              "    return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "from typing import Iterator, Optional",
+              "",
+              "Entry = tuple[str, int, Optional[bytes]]     # (key, seqno, value); value None = tombstone",
+              "",
+              "def compact(tables: list[Iterator[Entry]], drop_tombstones: bool) -> Iterator[Entry]:",
+              "    \"\"\"Merge sorted SSTables; keep only the newest version of each key.\"\"\"",
+              "    # Order by key, then newest (highest seqno) first.",
+              "    merged = heapq.merge(*tables, key=lambda e: (e[0], -e[1]))",
+              "    last_key = None",
+              "    for key, seq, value in merged:",
+              "        if key == last_key:",
+              "            continue                             # older version: shadowed, drop it",
+              "        last_key = key",
+              "        if value is None and drop_tombstones:",
+              "            continue                             # delete fully applied at the bottom level",
+              "        yield key, seq, value",
+              "",
+              "# Each input is read sequentially; output is written sequentially in sorted order."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The trade-off: write, read and space amplification",
+      "body": [
+        "**Write amplification**: each byte is rewritten once per level during compaction (leveled: often 10–30×). **Read amplification**: files checked per lookup. **Space amplification**: stale versions not yet compacted. Tuning one worsens another.",
+        "LSM engines: **RocksDB** (MyRocks, Kafka Streams state, CockroachDB's Pebble, TiKV), **Cassandra/ScyllaDB**, **HBase/Bigtable**, LevelDB. B-trees (Postgres, InnoDB) still win for read-heavy workloads and range scans over in-place data."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "bloom",
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "nodeSub": {
+        "l0a": "",
+        "l0b": "",
+        "l0c": "",
+        "l1a": "",
+        "l1b": "",
+        "l1c": ""
+      },
+      "metrics": {
+        "writes": "LSM wins",
+        "reads": "B-tree wins",
+        "io": "pick per workload"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Writes: **WAL append + sorted memtable** → flush as an immutable, sorted **SSTable**. All sequential.",
+        "Reads: memtable, then SSTables newest → oldest; **Bloom filters** skip files; **tombstones** mark deletes.",
+        "**Compaction** = k-way merge of sorted files; leveled (read-friendly) vs size-tiered (write-friendly).",
+        "Balance write, read and space amplification; LSM for write-heavy, B-tree for read-heavy."
+      ],
+      "show": [
+        "client",
+        "wal",
+        "mem",
+        "bloom",
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1a",
+        "l1b",
+        "l1c"
+      ],
+      "flows": [
+        {
+          "from": "client",
+          "to": "wal",
+          "kind": "request"
+        },
+        {
+          "from": "client",
+          "to": "mem",
+          "kind": "request"
+        },
+        {
+          "from": "mem",
+          "to": "l0a",
+          "kind": "response",
+          "label": "flush"
+        },
+        {
+          "from": "l0a",
+          "to": "l1b",
+          "kind": "request",
+          "label": "compact"
+        }
+      ],
+      "metrics": {
+        "writes": "sequential",
+        "reads": "filters + index",
+        "io": "background merge"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Merge k sorted lists”",
+      "body": [
+        "Merge k sorted linked lists (total N nodes) into one sorted list. Then: where does this show up in real systems?"
+      ],
+      "show": [
+        "l0a",
+        "l0b",
+        "l0c",
+        "l1b"
+      ],
+      "nodeSub": {
+        "l0a": "1 → 4 → 9",
+        "l0b": "2 → 3 → 8",
+        "l0c": "5 → 6 → 7",
+        "l1b": "1 → 2 → … → 9"
+      },
+      "flows": [
+        {
+          "from": "l0a",
+          "to": "l1b",
+          "kind": "request"
+        },
+        {
+          "from": "l0b",
+          "to": "l1b",
+          "kind": "request"
+        },
+        {
+          "from": "l0c",
+          "to": "l1b",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "writes": "—",
+        "reads": "—",
+        "io": "O(N log k)"
+      },
+      "answer": [
+        "Push each list's head into a **min-heap**; pop the smallest, append it, push its successor. **O(N log k)** time, O(k) extra space.",
+        "Alternative: **divide and conquer** — merge pairs of lists, then pairs of results: also O(N log k), no heap.",
+        "Naively merging lists one by one is O(N·k) — say why it's worse.",
+        "Real systems: **LSM compaction**, external sort of data bigger than RAM, merging sorted shard results in a search engine or distributed `ORDER BY … LIMIT`."
+      ]
+    }
+  ]
+}

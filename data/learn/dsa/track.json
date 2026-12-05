@@ -362,8 +362,10 @@
         {
           "id": "lsm-trees",
           "title": "LSM Trees",
-          "summary": "Write-optimised storage: memtables, SSTables and compaction.",
-          "status": "soon"
+          "summary": "Memtables, SSTables, Bloom filters and compaction: how write-heavy databases work.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "sketches",
