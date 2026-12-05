@@ -1,0 +1,803 @@
+{
+  "id": "greedy",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "Greedy Algorithms",
+  "subtitle": "A conference booking tool gave the main hall to whichever talk asked first, and fit three talks into a day that could hold five. Picking the talk that ends earliest — a greedy rule — is provably optimal. Other greedy rules quietly aren't.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "What makes an algorithm greedy",
+      "step": 2
+    },
+    {
+      "text": "Interval scheduling: earliest finish first",
+      "step": 3
+    },
+    {
+      "text": "Where greedy fails: coin change",
+      "step": 5
+    },
+    {
+      "text": "Proving a greedy rule with an exchange argument",
+      "step": 6
+    },
+    {
+      "text": "Huffman coding and greedy in production",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "chosen",
+      "label": "Chosen"
+    },
+    {
+      "id": "rule",
+      "label": "Greedy rule"
+    },
+    {
+      "id": "result",
+      "label": "Result"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "hall",
+      "label": "Main hall",
+      "sub": "one talk at a time",
+      "icon": "home",
+      "x": 300,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "out",
+      "label": "Schedule",
+      "icon": "star",
+      "x": 700,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "icon": "book",
+      "x": 70,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "icon": "book",
+      "x": 210,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "icon": "book",
+      "x": 350,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "icon": "book",
+      "x": 490,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "icon": "book",
+      "x": 630,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "icon": "book",
+      "x": 770,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "icon": "book",
+      "x": 910,
+      "y": 340,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "hall",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "hall",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Three talks where five would fit",
+      "body": [
+        "Seven talk proposals for one hall. The tool books **first come, first served** — the 9–12 keynote request arrived first, blocking the whole morning. Result: **3 talks**.",
+        "Organisers want the **maximum number of talks** without overlaps."
+      ],
+      "show": [
+        "hall",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0"
+      ],
+      "nodeSub": {
+        "a0": "booked first",
+        "a1": "blocked",
+        "a2": "blocked",
+        "a3": "blocked",
+        "a4": "blocked",
+        "a5": "booked",
+        "a6": "booked"
+      },
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "flows": [
+        {
+          "from": "hall",
+          "to": "a0",
+          "kind": "miss",
+          "label": "3 hours"
+        }
+      ],
+      "metrics": {
+        "chosen": "3",
+        "rule": "first request",
+        "result": "not optimal"
+      },
+      "quiz": {
+        "question": "Which simple rule gives the maximum number of non-overlapping talks?",
+        "options": [
+          {
+            "text": "Repeatedly pick the talk that finishes earliest among those that fit",
+            "correct": true,
+            "why": "Yes — finishing early leaves the most room for everything after it."
+          },
+          {
+            "text": "Pick the shortest talks first",
+            "why": "Short talks can straddle two otherwise-compatible ones; it fails on some inputs."
+          },
+          {
+            "text": "Pick the talk that starts earliest",
+            "why": "That's what booked the 9–12 keynote."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Greedy: best now, never look back",
+      "body": [
+        "A **greedy algorithm** builds a solution step by step, each time taking the choice that looks best **right now**, and **never reconsiders** it. No backtracking, no table of subproblems — usually just a sort and a loop.",
+        "That makes greedy fast (often O(n log n)) and simple. The catch: it's only correct when the problem has the **greedy-choice property** — some optimal solution starts with the greedy choice."
+      ],
+      "show": [
+        "hall",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "metrics": {
+        "chosen": "—",
+        "rule": "locally best",
+        "result": "needs proof"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Earliest finish first",
+      "body": [
+        "Sort talks by **end time**. Take the first; then repeatedly take the next talk that **starts after** the last chosen one ends: 9–10, 10–11, 11–12, 12–13, 13–14 — **5 talks**, the maximum for this set (the 9–12 and 10:30–13 talks conflict with too much).",
+        "O(n log n) for the sort, O(n) for the scan."
+      ],
+      "show": [
+        "hall",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a2",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "dim": [
+        "a0",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "overlaps",
+        "a1": "✓ 1st",
+        "a2": "✓ 2nd",
+        "a3": "overlaps",
+        "a4": "✓ 3rd",
+        "a5": "✓ 4th",
+        "a6": "✓ 5th"
+      },
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "flows": [
+        {
+          "from": "a1",
+          "to": "out",
+          "kind": "hit"
+        },
+        {
+          "from": "a2",
+          "to": "out",
+          "kind": "hit"
+        },
+        {
+          "from": "a4",
+          "to": "out",
+          "kind": "hit"
+        },
+        {
+          "from": "a5",
+          "to": "out",
+          "kind": "hit"
+        },
+        {
+          "from": "a6",
+          "to": "out",
+          "kind": "hit"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "out",
+          "text": "5 talks",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "rule": "earliest end",
+        "result": "optimal"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code — plus “how many rooms?”",
+      "body": [
+        "The companion problem: **minimum number of rooms** to host *all* talks. Sort by start, keep a min-heap of end times of rooms in use; reuse a room if its earliest end ≤ the new start. The heap's peak size is the answer."
+      ],
+      "show": [
+        "hall",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a2",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "metrics": {
+        "chosen": "5",
+        "rule": "sort + scan",
+        "result": "O(n log n)"
+      },
+      "code": {
+        "title": "Interval scheduling and room count",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function maxTalks(talks) {                     // [{ start, end }]",
+              "  const chosen = [];",
+              "  let lastEnd = -Infinity;",
+              "  for (const t of [...talks].sort((a, b) => a.end - b.end)) {   // earliest finish first",
+              "    if (t.start >= lastEnd) { chosen.push(t); lastEnd = t.end; }",
+              "  }",
+              "  return chosen;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "record Talk(int start, int end) {}",
+              "",
+              "static List<Talk> maxTalks(List<Talk> talks) {",
+              "    List<Talk> sorted = new ArrayList<>(talks);",
+              "    sorted.sort(Comparator.comparingInt(Talk::end));       // earliest finish first",
+              "    List<Talk> chosen = new ArrayList<>();",
+              "    int lastEnd = Integer.MIN_VALUE;",
+              "    for (Talk t : sorted) {",
+              "        if (t.start() >= lastEnd) { chosen.add(t); lastEnd = t.end(); }",
+              "    }",
+              "    return chosen;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "",
+              "def max_talks(talks):",
+              "    \"\"\"talks: [(start, end)] -> largest set of non-overlapping talks.\"\"\"",
+              "    chosen, last_end = [], float(\"-inf\")",
+              "    for start, end in sorted(talks, key=lambda t: t[1]):   # earliest finish first",
+              "        if start >= last_end:",
+              "            chosen.append((start, end))",
+              "            last_end = end",
+              "    return chosen",
+              "",
+              "def rooms_needed(talks):",
+              "    ends = []                                              # min-heap of end times",
+              "    for start, end in sorted(talks):                       # by start time",
+              "        if ends and ends[0] <= start:",
+              "            heapq.heapreplace(ends, end)                   # reuse the room that frees first",
+              "        else:",
+              "            heapq.heappush(ends, end)                      # open a new room",
+              "    return len(ends)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "When greedy is wrong: coin change",
+      "body": [
+        "Make change with the fewest coins. With **{1, 5, 10, 25}**, “largest coin first” is optimal. With **{1, 3, 4}** and amount **6**, greedy takes 4 + 1 + 1 = **3 coins**; the best is 3 + 3 = **2 coins**.",
+        "Nothing in the code warns you. Greedy happily returns a valid but **suboptimal** answer. For arbitrary denominations, use dynamic programming."
+      ],
+      "show": [
+        "hall",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0"
+      ],
+      "nodeSub": {
+        "a0": "greedy",
+        "a1": "greedy",
+        "a2": "greedy",
+        "a3": "",
+        "a4": "optimal",
+        "a5": "optimal",
+        "a6": ""
+      },
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "1",
+        "a2": "1",
+        "a3": "·",
+        "a4": "3",
+        "a5": "3",
+        "a6": "·",
+        "hall": "amount 6"
+      },
+      "metrics": {
+        "chosen": "3 coins",
+        "rule": "largest coin first",
+        "result": "optimal is 2"
+      },
+      "quiz": {
+        "question": "How can you tell whether a greedy rule is safe for a problem?",
+        "options": [
+          {
+            "text": "Prove it — usually with an exchange argument — or test it against a brute-force/DP solver on many random inputs",
+            "correct": true,
+            "why": "Yes. Intuition is unreliable; proofs and randomized cross-checks are not."
+          },
+          {
+            "text": "If it works on the examples in the ticket",
+            "why": "Coin change {1,3,4} works for most amounts and fails for 6."
+          },
+          {
+            "text": "Greedy is always optimal for sorting-based problems",
+            "why": "Plenty of sort-then-scan heuristics are only approximations."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Why earliest-finish is provably optimal",
+      "body": [
+        "**Exchange argument**: take any optimal schedule. Its first talk ends no earlier than the greedy first talk (greedy picked the earliest end). **Swap** it for the greedy one — nothing breaks, since greedy's talk ends even earlier. Repeat for each position: the optimal schedule turns into the greedy one without losing a talk.",
+        "Same pattern proves Kruskal, Prim, Dijkstra and Huffman correct. If you can't find an exchange argument, be suspicious."
+      ],
+      "show": [
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "greedy pick",
+        "a2": "",
+        "a3": "",
+        "a4": "",
+        "a5": "",
+        "a6": ""
+      },
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "metrics": {
+        "chosen": "—",
+        "rule": "swap into optimal",
+        "result": "proof"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Huffman coding: greedy compression",
+      "body": [
+        "To compress text, give **frequent symbols short codes**. Huffman's greedy rule: repeatedly **merge the two least frequent** symbols (or subtrees) into one node, using a min-heap. Reading the tree's left/right edges gives a prefix-free code with the **minimum expected length**.",
+        "It's inside **DEFLATE** (gzip, zip, PNG), JPEG, MP3 — see the compression lesson."
+      ],
+      "show": [
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "code 0",
+        "a1": "10",
+        "a2": "110",
+        "a3": "1110",
+        "a4": "11110",
+        "a5": "merge first",
+        "a6": "merge first"
+      },
+      "nodeLabel": {
+        "a0": "e: 40%",
+        "a1": "t: 20%",
+        "a2": "a: 15%",
+        "a3": "o: 10%",
+        "a4": "n: 8%",
+        "a5": "z: 4%",
+        "a6": "q: 3%"
+      },
+      "flows": [
+        {
+          "from": "a5",
+          "to": "out",
+          "kind": "request",
+          "label": "merge 3% + 4%"
+        },
+        {
+          "from": "a6",
+          "to": "out",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "chosen": "2 rarest",
+        "rule": "merge smallest",
+        "result": "optimal prefix code"
+      },
+      "code": {
+        "title": "Build Huffman codes with a heap",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq, itertools",
+              "from collections import Counter",
+              "",
+              "def huffman_codes(text):",
+              "    tick = itertools.count()                       # tie-breaker so tuples always compare",
+              "    heap = [(freq, next(tick), sym) for sym, freq in Counter(text).items()]",
+              "    heapq.heapify(heap)",
+              "    if len(heap) == 1:",
+              "        return {heap[0][2]: \"0\"}",
+              "    while len(heap) > 1:",
+              "        f1, _, a = heapq.heappop(heap)             # two least frequent",
+              "        f2, _, b = heapq.heappop(heap)",
+              "        heapq.heappush(heap, (f1 + f2, next(tick), (a, b)))   # merged subtree",
+              "    codes = {}",
+              "    def walk(node, prefix):",
+              "        if isinstance(node, tuple):",
+              "            walk(node[0], prefix + \"0\")",
+              "            walk(node[1], prefix + \"1\")",
+              "        else:",
+              "            codes[node] = prefix",
+              "    walk(heap[0][2], \"\")",
+              "    return codes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Greedy in production systems",
+      "body": [
+        "**Scheduling**: shortest-job-first minimises average waiting time; earliest-deadline-first is optimal for meeting deadlines on one CPU. **Load balancing**: send work to the least-loaded server; *largest job first* onto the least-loaded machine is within 4/3 of optimal.",
+        "**Graphs**: Dijkstra, Prim, Kruskal. **Caching**: evicting the item used farthest in the future is optimal (Belady) — LRU approximates it online. **Set cover / ad selection**: greedy gives a provable ln n approximation when exact is NP-hard."
+      ],
+      "show": [
+        "hall",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1"
+      ],
+      "nodeLabel": {
+        "a0": "srv-1: 40%",
+        "a1": "srv-2: 15%",
+        "a2": "srv-3: 70%",
+        "a3": "srv-4: 55%",
+        "a4": "srv-5: 20%",
+        "a5": "srv-6: 90%",
+        "a6": "srv-7: 35%"
+      },
+      "flows": [
+        {
+          "from": "hall",
+          "to": "a1",
+          "kind": "hit",
+          "label": "least loaded"
+        }
+      ],
+      "metrics": {
+        "chosen": "srv-2",
+        "rule": "least loaded",
+        "result": "good approximation"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Greedy = take the **locally best** choice, never undo it. Fast and simple.",
+        "Correct only with the **greedy-choice property** — prove it with an **exchange argument**.",
+        "Classics: **earliest finish** (intervals), **Huffman**, Dijkstra/Prim/Kruskal, EDF scheduling.",
+        "When greedy is wrong (coin change {1,3,4}), use **DP**; when exact is too hard, greedy is often a good approximation."
+      ],
+      "show": [
+        "hall",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a2",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "9–12",
+        "a1": "9–10",
+        "a2": "10–11",
+        "a3": "10:30–13",
+        "a4": "11–12",
+        "a5": "12–13",
+        "a6": "13–14"
+      },
+      "metrics": {
+        "chosen": "5",
+        "rule": "earliest end",
+        "result": "optimal"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Minimum platforms at a station”",
+      "body": [
+        "Given arrival and departure times of all trains, find the minimum number of platforms so no train waits."
+      ],
+      "show": [
+        "hall",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "9:00 arr",
+        "a1": "9:10 arr",
+        "a2": "9:40 dep",
+        "a3": "9:50 arr",
+        "a4": "11:00 dep",
+        "a5": "11:20 dep",
+        "a6": "11:30 arr"
+      },
+      "metrics": {
+        "chosen": "—",
+        "rule": "sweep line",
+        "result": "max overlap"
+      },
+      "answer": [
+        "It's the **maximum number of trains present at once**.",
+        "Sort arrivals and departures separately; sweep with two pointers: arrival → count++, departure → count−−; track the maximum. Process a departure before an arrival at the same minute if the platform can be reused.",
+        "O(n log n). Equivalent to the min-heap “rooms needed” solution.",
+        "Follow-ups: platforms with different lengths (assignment problem), live updates (sweep over a balanced tree of events)."
+      ]
+    }
+  ]
+}

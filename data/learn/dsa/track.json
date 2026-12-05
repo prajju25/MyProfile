@@ -269,7 +269,9 @@
           "id": "greedy",
           "title": "Greedy Algorithms",
           "summary": "Locally best choices that are provably optimal — and when they aren't.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "dp-basics",
