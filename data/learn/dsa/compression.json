@@ -1,0 +1,807 @@
+{
+  "id": "compression",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Strings & Text",
+  "title": "Compression: Huffman & LZ77 (DEFLATE)",
+  "subtitle": "API responses and logs were eating bandwidth and disk. gzip cut them by 80% — by combining two algorithms: LZ77 replaces repeats with back-references, and Huffman gives frequent symbols shorter codes.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why fixed-width encoding wastes bits",
+      "step": 1
+    },
+    {
+      "text": "Huffman: build the tree with a min-heap",
+      "step": 3
+    },
+    {
+      "text": "Prefix-free codes and decoding",
+      "step": 4
+    },
+    {
+      "text": "LZ77: back-references to repeated text",
+      "step": 5
+    },
+    {
+      "text": "DEFLATE, zstd, brotli and when to use which",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "bits",
+      "label": "Size"
+    },
+    {
+      "id": "ratio",
+      "label": "Ratio"
+    },
+    {
+      "id": "step",
+      "label": "Stage"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "raw",
+      "label": "Raw bytes",
+      "sub": "ABRACADABRA",
+      "icon": "book",
+      "x": 90,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "lz",
+      "label": "LZ77",
+      "sub": "find repeats",
+      "icon": "split",
+      "x": 90,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "out",
+      "label": "Bitstream",
+      "icon": "database",
+      "x": 90,
+      "y": 450,
+      "tone": "green"
+    },
+    {
+      "id": "root",
+      "label": "11",
+      "icon": "grid",
+      "x": 520,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "A",
+      "label": "A : 5",
+      "icon": "grid",
+      "x": 290,
+      "y": 210,
+      "tone": "violet"
+    },
+    {
+      "id": "n6",
+      "label": "6",
+      "icon": "grid",
+      "x": 720,
+      "y": 210,
+      "tone": "violet"
+    },
+    {
+      "id": "n4",
+      "label": "4",
+      "icon": "grid",
+      "x": 570,
+      "y": 330,
+      "tone": "violet"
+    },
+    {
+      "id": "n2",
+      "label": "2",
+      "icon": "grid",
+      "x": 850,
+      "y": 330,
+      "tone": "violet"
+    },
+    {
+      "id": "B",
+      "label": "B : 2",
+      "icon": "grid",
+      "x": 430,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "R",
+      "label": "R : 2",
+      "icon": "grid",
+      "x": 570,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "C",
+      "label": "C : 1",
+      "icon": "grid",
+      "x": 710,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "D",
+      "label": "D : 1",
+      "icon": "grid",
+      "x": 850,
+      "y": 450,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "raw",
+      "to": "lz"
+    },
+    {
+      "from": "lz",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "lz",
+      "to": "root",
+      "optional": true
+    },
+    {
+      "from": "root",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "root",
+      "to": "A"
+    },
+    {
+      "from": "root",
+      "to": "n6"
+    },
+    {
+      "from": "n6",
+      "to": "n4"
+    },
+    {
+      "from": "n6",
+      "to": "n2"
+    },
+    {
+      "from": "n4",
+      "to": "B"
+    },
+    {
+      "from": "n4",
+      "to": "R"
+    },
+    {
+      "from": "n2",
+      "to": "C"
+    },
+    {
+      "from": "n2",
+      "to": "D"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "8 bits for every character",
+      "body": [
+        "`ABRACADABRA` is 11 characters → **88 bits** in ASCII. But it only uses 5 distinct letters, and `A` appears 5 times while `C` and `D` appear once.",
+        "A fixed 3-bit code would need 33 bits. Can we do better by giving **common symbols short codes**?"
+      ],
+      "show": [
+        "raw",
+        "A",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "focus": [
+        "A"
+      ],
+      "nodeSub": {
+        "A": "5 times",
+        "B": "2",
+        "R": "2",
+        "C": "1",
+        "D": "1"
+      },
+      "metrics": {
+        "bits": "88 bits",
+        "ratio": "1.0×",
+        "step": "raw"
+      },
+      "quiz": {
+        "question": "Codes A=0, B=01, C=1 — what's wrong with them?",
+        "options": [
+          {
+            "text": "`01` could be A then C, or B — one code is a prefix of another",
+            "correct": true,
+            "why": "Right. Codes must be **prefix-free** so the decoder never has to guess."
+          },
+          {
+            "text": "Nothing, they're shorter",
+            "why": "Short but ambiguous: the bitstream can't be decoded uniquely."
+          },
+          {
+            "text": "Codes must all be the same length",
+            "why": "Variable-length codes are the whole point — they just mustn't be prefixes of each other."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Prefix-free codes are paths in a binary tree",
+      "body": [
+        "Put symbols only at the **leaves** of a binary tree: left = `0`, right = `1`. A symbol's code is its root-to-leaf path. Since no leaf is on another leaf's path, no code is a prefix of another.",
+        "Goal: minimise `Σ frequency × depth`. Frequent symbols should sit **near the root**."
+      ],
+      "show": [
+        "root",
+        "A",
+        "n6",
+        "n4",
+        "n2",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "focus": [
+        "A"
+      ],
+      "nodeSub": {
+        "A": "code 0",
+        "B": "100",
+        "R": "101",
+        "C": "110",
+        "D": "111"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "A",
+          "kind": "hit",
+          "label": "0"
+        }
+      ],
+      "metrics": {
+        "bits": "—",
+        "ratio": "—",
+        "step": "tree"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Huffman: merge the two rarest, repeat",
+      "body": [
+        "Put every symbol in a **min-heap** by frequency. Pop the two smallest, join them under a new node whose weight is their sum, push it back. Repeat until one tree remains.",
+        "`C1 + D1 → 2`, `B2 + R2 → 4` (ties can go either way — every choice is optimal), `2 + 4 → 6`, `A5 + 6 → 11`. Greedy, and **provably optimal** among symbol-by-symbol prefix codes. O(k log k) for k symbols."
+      ],
+      "show": [
+        "root",
+        "A",
+        "n6",
+        "n4",
+        "n2",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "focus": [
+        "n2",
+        "n4"
+      ],
+      "nodeSub": {
+        "n2": "C + D",
+        "n4": "B + R",
+        "n6": "2 + 4",
+        "root": "A + 6"
+      },
+      "flows": [
+        {
+          "from": "n2",
+          "to": "C",
+          "kind": "hit"
+        },
+        {
+          "from": "n2",
+          "to": "D",
+          "kind": "hit"
+        },
+        {
+          "from": "n4",
+          "to": "B",
+          "kind": "hit"
+        },
+        {
+          "from": "n4",
+          "to": "R",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "bits": "—",
+        "ratio": "—",
+        "step": "build"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Encode: 23 bits instead of 88",
+      "body": [
+        "A=`0`, B=`100`, R=`101`, C=`110`, D=`111`. Total = 5·1 + 2·3 + 2·3 + 1·3 + 1·3 = **23 bits** (≈ 3.8× smaller than ASCII). The decoder walks the tree bit by bit and restarts at the root after each leaf.",
+        "Real formats send the code **lengths** (not the tree) in a header; the decoder rebuilds a *canonical* code from them."
+      ],
+      "show": [
+        "raw",
+        "out",
+        "root",
+        "A",
+        "n6",
+        "n4",
+        "n2",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "focus": [
+        "out"
+      ],
+      "nodeSub": {
+        "A": "0",
+        "B": "100",
+        "R": "101",
+        "C": "110",
+        "D": "111",
+        "out": "23 bits"
+      },
+      "nodeLabel": {
+        "out": "0 100 101 0 110 …"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "out",
+          "kind": "response",
+          "label": "23 bits"
+        }
+      ],
+      "metrics": {
+        "bits": "23 bits",
+        "ratio": "3.8×",
+        "step": "Huffman"
+      },
+      "code": {
+        "title": "Huffman coding",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "record Node(int freq, Character sym, Node left, Node right) {",
+              "    boolean isLeaf() { return sym != null; }",
+              "}",
+              "",
+              "static Map<Character, String> huffmanCodes(String text) {",
+              "    Map<Character, Integer> freq = new HashMap<>();",
+              "    for (char c : text.toCharArray()) freq.merge(c, 1, Integer::sum);",
+              "",
+              "    PriorityQueue<Node> pq = new PriorityQueue<>(Comparator.comparingInt(Node::freq));",
+              "    freq.forEach((c, f) -> pq.add(new Node(f, c, null, null)));",
+              "    while (pq.size() > 1) {",
+              "        Node a = pq.poll(), b = pq.poll();            // two rarest",
+              "        pq.add(new Node(a.freq() + b.freq(), null, a, b));",
+              "    }",
+              "    Map<Character, String> codes = new HashMap<>();",
+              "    assign(pq.poll(), \"\", codes);",
+              "    return codes;",
+              "}",
+              "",
+              "static void assign(Node n, String path, Map<Character, String> codes) {",
+              "    if (n.isLeaf()) { codes.put(n.sym(), path.isEmpty() ? \"0\" : path); return; }",
+              "    assign(n.left(), path + \"0\", codes);",
+              "    assign(n.right(), path + \"1\", codes);",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "from collections import Counter",
+              "from itertools import count",
+              "",
+              "def huffman_codes(text: str) -> dict[str, str]:",
+              "    freq = Counter(text)",
+              "    if len(freq) == 1:                      # edge case: one distinct symbol",
+              "        return {next(iter(freq)): \"0\"}",
+              "    tie = count()                           # tie-breaker so tuples never compare trees",
+              "    heap = [(f, next(tie), sym) for sym, f in freq.items()]",
+              "    heapq.heapify(heap)",
+              "    while len(heap) > 1:",
+              "        f1, _, left = heapq.heappop(heap)   # two rarest",
+              "        f2, _, right = heapq.heappop(heap)",
+              "        heapq.heappush(heap, (f1 + f2, next(tie), (left, right)))",
+              "    codes: dict[str, str] = {}",
+              "    def walk(node, path: str) -> None:",
+              "        if isinstance(node, str):",
+              "            codes[node] = path",
+              "        else:",
+              "            walk(node[0], path + \"0\")",
+              "            walk(node[1], path + \"1\")",
+              "    walk(heap[0][2], \"\")",
+              "    return codes",
+              "",
+              "codes = huffman_codes(\"ABRACADABRA\")       # {'A': '0', 'C': '100', 'D': '101', 'B': '110', 'R': '111'} — same lengths, ties differ",
+              "bits = \"\".join(codes[c] for c in \"ABRACADABRA\")"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Huffman can't see repetition",
+      "body": [
+        "Huffman only looks at symbol **frequencies**. JSON like `{\"id\":1,\"name\":…},{\"id\":2,\"name\":…}` repeats whole **phrases**, and HTML repeats tags. Coding each byte separately misses that."
+      ],
+      "show": [
+        "raw",
+        "lz"
+      ],
+      "warn": [
+        "raw"
+      ],
+      "nodeSub": {
+        "raw": "repeated phrases"
+      },
+      "nodeLabel": {
+        "raw": "{\"id\":1,\"name\" … {\"id\":2,\"name\""
+      },
+      "metrics": {
+        "bits": "—",
+        "ratio": "—",
+        "step": "raw"
+      },
+      "quiz": {
+        "question": "What's the cheapest way to encode a phrase that appeared 40 bytes earlier?",
+        "options": [
+          {
+            "text": "A pointer: “copy 12 bytes from 40 bytes back”",
+            "correct": true,
+            "why": "Yes — that's an LZ77 back-reference (distance, length)."
+          },
+          {
+            "text": "Huffman-code each byte again",
+            "why": "Still pays for every byte."
+          },
+          {
+            "text": "A global dictionary agreed in advance",
+            "why": "Useful (zstd and brotli support dictionaries), but LZ77 discovers repeats on the fly."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "LZ77: back-references into a sliding window",
+      "body": [
+        "Scan the input keeping the last **32 KB** (DEFLATE) as a window. At each position, find the longest earlier match (via a hash table of 3-byte prefixes). Emit either a **literal** byte or a **(distance, length)** pair.",
+        "`ABRACADABRA` → `A B R A C A D` then **⟨7, 4⟩** (*copy 4 from 7 back* = `ABRA`). Overlapping copies even encode runs: `aaaaaaaa` = `a` + ⟨1, 7⟩."
+      ],
+      "show": [
+        "raw",
+        "lz"
+      ],
+      "focus": [
+        "lz"
+      ],
+      "nodeSub": {
+        "lz": "7 literals + 1 match"
+      },
+      "nodeLabel": {
+        "lz": "ABRACAD ⟨7,4⟩"
+      },
+      "flows": [
+        {
+          "from": "raw",
+          "to": "lz",
+          "kind": "request",
+          "label": "scan + hash lookup"
+        }
+      ],
+      "metrics": {
+        "bits": "8 tokens",
+        "ratio": "—",
+        "step": "LZ77"
+      },
+      "code": {
+        "title": "LZ77 (greedy, simplified)",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "def lz77(data: bytes, window: int = 32 * 1024, min_len: int = 3):",
+              "    \"\"\"Yield literals (int) and (distance, length) pairs.",
+              "    Real encoders find candidates with a hash table of 3-byte prefixes, not a scan.\"\"\"",
+              "    i, n = 0, len(data)",
+              "    while i < n:",
+              "        best_len = best_dist = 0",
+              "        for j in range(max(0, i - window), i):            # O(window) for clarity",
+              "            k = 0",
+              "            while i + k < n and data[j + k] == data[i + k] and k < 258:",
+              "                k += 1                                    # may overlap position i: allowed",
+              "            if k > best_len:",
+              "                best_len, best_dist = k, i - j",
+              "        if best_len >= min_len:",
+              "            yield (best_dist, best_len)",
+              "            i += best_len",
+              "        else:",
+              "            yield data[i]",
+              "            i += 1",
+              "",
+              "list(lz77(b\"ABRACADABRA\"))   # [65, 66, 82, 65, 67, 65, 68, (7, 4)]"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "DEFLATE = LZ77, then Huffman",
+      "body": [
+        "**DEFLATE** (gzip, zip, PNG, HTTP `Content-Encoding: gzip`) runs LZ77 first, then Huffman-codes the resulting literals, lengths and distances. Repeats become pointers; common pointers and bytes become short codes.",
+        "Typical text, JSON and logs shrink **70–90%**. Already-compressed data (JPEG, MP4, zip) won't shrink — don't spend CPU on it."
+      ],
+      "show": [
+        "raw",
+        "lz",
+        "out",
+        "root",
+        "A",
+        "n6",
+        "n4",
+        "n2",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "focus": [
+        "lz",
+        "root",
+        "out"
+      ],
+      "nodeLabel": {
+        "lz": "ABRACAD ⟨7,4⟩",
+        "out": "gzip stream"
+      },
+      "flows": [
+        {
+          "from": "raw",
+          "to": "lz",
+          "kind": "request"
+        },
+        {
+          "from": "lz",
+          "to": "root",
+          "kind": "request",
+          "label": "tokens"
+        },
+        {
+          "from": "root",
+          "to": "out",
+          "kind": "response",
+          "label": "codes"
+        }
+      ],
+      "metrics": {
+        "bits": "≈ 80% smaller",
+        "ratio": "≈ 5× on JSON",
+        "step": "DEFLATE"
+      },
+      "code": {
+        "title": "Using it (don't write your own)",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// java.util.zip ships DEFLATE/gzip; zstd and LZ4 need a library (zstd-jni, lz4-java).",
+              "byte[] compress(byte[] data) throws IOException {",
+              "    var bytes = new ByteArrayOutputStream();",
+              "    try (var gz = new GZIPOutputStream(bytes)) {",
+              "        gz.write(data);",
+              "    }",
+              "    return bytes.toByteArray();",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import gzip, zlib",
+              "raw = json.dumps(rows).encode()",
+              "gz = gzip.compress(raw, compresslevel=6)",
+              "assert gzip.decompress(gz) == raw",
+              "# zstandard: pip install zstandard — faster than gzip at a similar or better ratio",
+              "# import zstandard; zstandard.ZstdCompressor(level=3).compress(raw)"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "import { gzipSync, gunzipSync, brotliCompressSync, constants } from \"node:zlib\";",
+              "",
+              "const json = Buffer.from(JSON.stringify(rows));",
+              "const gz = gzipSync(json, { level: 6 });                     // DEFLATE",
+              "const br = brotliCompressSync(json, {",
+              "  params: { [constants.BROTLI_PARAM_QUALITY]: 5 },           // 11 = max, slow",
+              "});",
+              "console.log(json.length, gz.length, br.length);",
+              "const back = JSON.parse(gunzipSync(gz).toString());"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing a codec: ratio vs speed",
+      "body": [
+        "**gzip/DEFLATE**: universal, decent. **brotli**: better ratio for web assets (pre-compress static files at max level). **zstd**: gzip-like ratio at several times the speed, tunable levels, dictionaries for small messages — Kafka, databases, file systems. **LZ4/Snappy**: very fast, lower ratio — hot paths, RocksDB blocks, RPC.",
+        "Column stores add **dictionary + run-length + delta** encoding before a general codec. And never compress secrets together with attacker-controlled input over TLS (**CRIME/BREACH**)."
+      ],
+      "show": [
+        "raw",
+        "lz",
+        "out"
+      ],
+      "focus": [
+        "out"
+      ],
+      "nodeSub": {
+        "raw": "JSON / logs",
+        "lz": "match finder",
+        "out": "zstd · brotli · lz4"
+      },
+      "flows": [
+        {
+          "from": "raw",
+          "to": "lz",
+          "kind": "request"
+        },
+        {
+          "from": "lz",
+          "to": "out",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "bits": "—",
+        "ratio": "lz4 < gzip ≈ zstd < brotli",
+        "step": "choose"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Huffman**: min-heap merges → optimal prefix-free codes; frequent symbols get short codes.",
+        "**LZ77**: replace repeats with (distance, length) back-references in a sliding window.",
+        "**DEFLATE** = LZ77 + Huffman (gzip, zip, PNG, HTTP). zstd, brotli and LZ4 trade ratio against speed.",
+        "Don't recompress compressed data; beware compression + secrets (BREACH)."
+      ],
+      "show": [
+        "raw",
+        "lz",
+        "out",
+        "root",
+        "A",
+        "n6",
+        "n4",
+        "n2",
+        "B",
+        "R",
+        "C",
+        "D"
+      ],
+      "nodeSub": {
+        "A": "0",
+        "B": "100",
+        "R": "101",
+        "C": "110",
+        "D": "111"
+      },
+      "nodeLabel": {
+        "lz": "ABRACAD ⟨7,4⟩",
+        "out": "gzip stream"
+      },
+      "flows": [
+        {
+          "from": "raw",
+          "to": "lz",
+          "kind": "request"
+        },
+        {
+          "from": "lz",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "out",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "bits": "88 → 23",
+        "ratio": "3.8×",
+        "step": "DEFLATE"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Compress a string with run lengths”",
+      "body": [
+        "`aabcccccaaa` → `a2b1c5a3`. Return the original if the result isn't shorter. Then: when does run-length encoding help in real systems?"
+      ],
+      "show": [
+        "raw",
+        "lz",
+        "out"
+      ],
+      "nodeSub": {
+        "raw": "11 chars",
+        "lz": "",
+        "out": "8 chars"
+      },
+      "nodeLabel": {
+        "raw": "aabcccccaaa",
+        "lz": "count runs",
+        "out": "a2b1c5a3"
+      },
+      "flows": [
+        {
+          "from": "raw",
+          "to": "lz",
+          "kind": "request"
+        },
+        {
+          "from": "lz",
+          "to": "out",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "bits": "11 → 8",
+        "ratio": "1.4×",
+        "step": "RLE"
+      },
+      "answer": [
+        "One pass: track the current char and its count; when it changes, append `char + count` to a **StringBuilder / list** (not repeated string concatenation, which is O(n²)).",
+        "Compare lengths at the end; O(n) time, O(n) output.",
+        "Edge cases: empty string, digits in the input (ambiguous output — use a length-prefixed or escaped format), counts ≥ 10.",
+        "In practice RLE shines on **sorted columns** (columnar databases), bitmaps, and simple images; LZ77's overlapping copy generalises it."
+      ]
+    }
+  ]
+}

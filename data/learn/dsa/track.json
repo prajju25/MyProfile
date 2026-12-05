@@ -323,8 +323,10 @@
         {
           "id": "compression",
           "title": "Compression: Huffman & LZ77",
-          "summary": "How gzip shrinks text — repeats and short codes.",
-          "status": "soon"
+          "summary": "How gzip, zip and PNG shrink data: Huffman codes plus LZ77 back-references.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "regex-automata",
