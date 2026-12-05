@@ -143,7 +143,9 @@
           "id": "balanced-trees",
           "title": "Balanced Trees: AVL & Red-Black",
           "summary": "Rotations that keep every lookup O(log n) — inside TreeMap and std::map.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "heaps",

@@ -1,0 +1,746 @@
+{
+  "id": "balanced-trees",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "Balanced Trees: AVL & Red-Black",
+  "subtitle": "Order ids arrive in increasing order, and a plain search tree turns into a 2-million-node linked list. Self-balancing trees fix the shape with small local rotations, so every operation stays O(log n).",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "The balance invariant and why it bounds height",
+      "step": 2
+    },
+    {
+      "text": "Rotations: re-hanging three nodes in O(1)",
+      "step": 3
+    },
+    {
+      "text": "AVL's four rebalancing cases",
+      "step": 4
+    },
+    {
+      "text": "Red-black trees: looser balance, fewer rotations",
+      "step": 6
+    },
+    {
+      "text": "Where balanced trees run in real systems",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "height",
+      "label": "Height"
+    },
+    {
+      "id": "rotations",
+      "label": "Rotations"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ins",
+      "label": "Inserts",
+      "icon": "plus",
+      "x": 130,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "rule",
+      "label": "Invariant",
+      "icon": "shield",
+      "x": 870,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 500,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 150,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 400,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 600,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "grid",
+      "x": 850,
+      "y": 400,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    },
+    {
+      "from": "ins",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "rule",
+      "to": "t1",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Ids that arrive in order",
+      "body": [
+        "An in-memory index keyed by order id (auto-increment) uses a hand-written BST. Each new id is the largest so far, so the tree grows as a single right-leaning chain: **height = n**.",
+        "At 2 million orders a lookup walks up to 2 million nodes, and the recursive delete overflows the stack."
+      ],
+      "show": [
+        "ins",
+        "t1",
+        "t3",
+        "t7"
+      ],
+      "warn": [
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": "height grows with n"
+      },
+      "nodeLabel": {
+        "t1": "10",
+        "t2": "·",
+        "t3": "20",
+        "t4": "·",
+        "t5": "·",
+        "t6": "·",
+        "t7": "30",
+        "ins": "10, 20, 30, …"
+      },
+      "flows": [
+        {
+          "from": "ins",
+          "to": "t1",
+          "kind": "request"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request"
+        },
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "height": "n",
+        "rotations": "0",
+        "cost": "O(n)"
+      },
+      "quiz": {
+        "question": "What has to be true for every operation to stay O(log n)?",
+        "options": [
+          {
+            "text": "The tree's height must stay O(log n) after every insert and delete",
+            "correct": true,
+            "why": "Yes — all BST operations cost O(height), so we must actively bound the height."
+          },
+          {
+            "text": "Keys must be inserted in random order",
+            "why": "You rarely control insert order."
+          },
+          {
+            "text": "Each node must store a hash of its key",
+            "why": "Hashing doesn't change the shape."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "An invariant that bounds height",
+      "body": [
+        "**AVL trees** (1962) store each node's height and require: at **every** node, the heights of the left and right subtrees **differ by at most 1** (balance factor −1, 0 or +1).",
+        "That rule forces the tree to be bushy: an AVL tree of height h holds at least Fibonacci-many nodes, so **h ≤ 1.44 log₂ n**. A million keys → at most ~28 levels."
+      ],
+      "show": [
+        "rule",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "rule"
+      ],
+      "nodeSub": {
+        "t1": "bf 0",
+        "t2": "bf 0",
+        "t3": "bf 0",
+        "t4": "h 1",
+        "t5": "h 1",
+        "t6": "h 1",
+        "t7": "h 1"
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80",
+        "rule": "|h(L) − h(R)| ≤ 1"
+      },
+      "flows": [
+        {
+          "from": "rule",
+          "to": "t1",
+          "kind": "request",
+          "label": "check every node"
+        }
+      ],
+      "metrics": {
+        "height": "≤ 1.44 log₂ n",
+        "rotations": "—",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "A rotation re-hangs three nodes",
+      "body": [
+        "Insert 10, 20, 30: node 10 now has balance +2 (right-heavy). A **left rotation** at 10 lifts 20 to the top, with 10 as its left child and 30 as its right.",
+        "It changes **two or three pointers**, is **O(1)**, and keeps the BST order (10 < 20 < 30). Each subtree that hung below moves with its parent intact."
+      ],
+      "show": [
+        "ins",
+        "t1",
+        "t2",
+        "t3"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "new root",
+        "t2": "was root",
+        "t3": "unchanged"
+      },
+      "nodeLabel": {
+        "t1": "20",
+        "t2": "10",
+        "t3": "30",
+        "ins": "rotate left at 10"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "10 drops left"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "t1",
+          "text": "height 3 → 2",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "height": "2",
+        "rotations": "1",
+        "cost": "O(1) per rotation"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Four imbalance cases",
+      "body": [
+        "After an insert, walk back up updating heights. At the **first** node with balance ±2:",
+        "**Left-Left** → right rotation. **Right-Right** → left rotation. **Left-Right** (heavy child leans the other way) → rotate the child left, then the node right. **Right-Left** → mirror.",
+        "An insert needs **at most one** (single or double) rotation. A delete may cascade rotations up the path — still O(log n)."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2",
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "Left-Right case",
+        "t3": "",
+        "t4": "",
+        "t5": "heavy here",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "t5",
+          "kind": "request",
+          "label": "rotate child, then parent"
+        }
+      ],
+      "metrics": {
+        "height": "log n",
+        "rotations": "≤ 2 per insert",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "AVL insert",
+      "body": [
+        "Recursive insert, then fix heights and rotate on the way back up. About 40 lines — the kind of code you write once in an interview and then use `TreeMap` for real."
+      ],
+      "show": [
+        "ins",
+        "rule",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "height": "log n",
+        "rotations": "≤ 2",
+        "cost": "O(log n)"
+      },
+      "code": {
+        "title": "AVL tree insertion",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "const h = (n) => (n ? n.height : 0);",
+              "const update = (n) => { n.height = 1 + Math.max(h(n.left), h(n.right)); return n; };",
+              "const balance = (n) => h(n.left) - h(n.right);",
+              "",
+              "function rotateRight(y) {          //      y          x",
+              "  const x = y.left;                //     / \\        / \\",
+              "  y.left = x.right;                //    x   C  →   A   y",
+              "  x.right = y;                     //   / \\            / \\",
+              "  update(y);                       //  A   B          B   C",
+              "  return update(x);",
+              "}",
+              "",
+              "function rotateLeft(x) {",
+              "  const y = x.right;",
+              "  x.right = y.left;",
+              "  y.left = x;",
+              "  update(x);",
+              "  return update(y);",
+              "}",
+              "",
+              "function insert(node, key) {",
+              "  if (!node) return { key, left: null, right: null, height: 1 };",
+              "  if (key < node.key) node.left = insert(node.left, key);",
+              "  else if (key > node.key) node.right = insert(node.right, key);",
+              "  else return node;                                     // no duplicates",
+              "",
+              "  update(node);",
+              "  const b = balance(node);",
+              "  if (b > 1 && key < node.left.key) return rotateRight(node);              // Left-Left",
+              "  if (b < -1 && key > node.right.key) return rotateLeft(node);             // Right-Right",
+              "  if (b > 1) { node.left = rotateLeft(node.left); return rotateRight(node); }    // Left-Right",
+              "  if (b < -1) { node.right = rotateRight(node.right); return rotateLeft(node); } // Right-Left",
+              "  return node;",
+              "}",
+              "",
+              "let root = null;",
+              "for (let id = 1; id <= 2_000_000; id++) root = insert(root, id);   // height ≈ 21, not 2,000,000"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Production Java: TreeMap / TreeSet are red-black trees.",
+              "NavigableMap<Long, Order> orders = new TreeMap<>();",
+              "for (long id = 1; id <= 2_000_000; id++) orders.put(id, load(id));   // stays O(log n)",
+              "",
+              "orders.headMap(1_000L, false);       // ids < 1000, in order",
+              "orders.lastKey();                    // newest id, O(log n)",
+              "",
+              "// Concurrent and ordered: ConcurrentSkipListMap (a skip list, not a tree)"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class Node:",
+              "    __slots__ = (\"key\", \"left\", \"right\", \"height\")",
+              "    def __init__(self, key):",
+              "        self.key, self.left, self.right, self.height = key, None, None, 1",
+              "",
+              "def h(n): return n.height if n else 0",
+              "def update(n): n.height = 1 + max(h(n.left), h(n.right)); return n",
+              "",
+              "def rotate_right(y):",
+              "    x = y.left",
+              "    y.left, x.right = x.right, y",
+              "    update(y); return update(x)",
+              "",
+              "def rotate_left(x):",
+              "    y = x.right",
+              "    x.right, y.left = y.left, x",
+              "    update(x); return update(y)",
+              "",
+              "def insert(node, key):",
+              "    if node is None:",
+              "        return Node(key)",
+              "    if key < node.key:",
+              "        node.left = insert(node.left, key)",
+              "    elif key > node.key:",
+              "        node.right = insert(node.right, key)",
+              "    else:",
+              "        return node",
+              "    update(node)",
+              "    b = h(node.left) - h(node.right)",
+              "    if b > 1:",
+              "        if key > node.left.key:                  # Left-Right",
+              "            node.left = rotate_left(node.left)",
+              "        return rotate_right(node)",
+              "    if b < -1:",
+              "        if key < node.right.key:                 # Right-Left",
+              "            node.right = rotate_right(node.right)",
+              "        return rotate_left(node)",
+              "    return node"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Red-black trees: balanced enough",
+      "body": [
+        "Each node is **red or black**. Rules: the root is black; a red node has no red child; **every path from a node down to its empty leaves has the same number of black nodes**.",
+        "That guarantees the longest path is at most **twice** the shortest: **height ≤ 2 log₂(n+1)** — a bit taller than AVL, but inserts need **≤ 2 rotations** and deletes **≤ 3**; the rest is recolouring.",
+        "Fewer structural changes on writes is why most standard libraries chose red-black: `TreeMap`, C++ `std::map`/`std::set`, .NET `SortedDictionary`."
+      ],
+      "show": [
+        "rule",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2",
+        "t3"
+      ],
+      "nodeSub": {
+        "t1": "black",
+        "t2": "red",
+        "t3": "red",
+        "t4": "black",
+        "t5": "black",
+        "t6": "black",
+        "t7": "black"
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80",
+        "rule": "same black-height"
+      },
+      "metrics": {
+        "height": "≤ 2 log₂(n+1)",
+        "rotations": "≤ 2 insert / ≤ 3 delete",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Which balanced structure when",
+      "body": [
+        "**AVL** — stricter balance, shorter paths: good for **read-heavy** in-memory indexes. **Red-black** — fewer rotations: good **general purpose** with lots of writes. **B-trees** — many keys per node: the choice for **disk and SSD** (next lessons).",
+        "**Skip lists** — probabilistic, simpler to make **concurrent** (`ConcurrentSkipListMap`, Redis sorted sets). **Treaps / splay trees** — randomised or self-adjusting; splay trees keep recently used keys near the root."
+      ],
+      "show": [
+        "rule",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "ordered map",
+        "t2": "AVL",
+        "t3": "Red-black",
+        "t4": "reads",
+        "t5": "writes",
+        "t6": "B-tree: disk",
+        "t7": "Skip list: threads",
+        "rule": "pick by workload"
+      },
+      "metrics": {
+        "height": "O(log n)",
+        "rotations": "—",
+        "cost": "all O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Red-black trees in the wild",
+      "body": [
+        "**Linux CFS scheduler** (2007–2023) kept runnable tasks in a red-black tree keyed by virtual runtime: the leftmost node is the next task to run. **Linux** also uses them for memory areas (`vm_area_struct`, before the maple tree) and epoll.",
+        "**Java 8 HashMap**: a bucket with more than 8 colliding entries turns into a red-black tree, capping worst-case lookups at O(log n). **nginx** timers and **many databases' in-memory structures** use them too."
+      ],
+      "show": [
+        "ins",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t4"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "leftmost → runs next",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "vr 50",
+        "t2": "vr 30",
+        "t3": "vr 70",
+        "t4": "vr 20",
+        "t5": "vr 40",
+        "t6": "vr 60",
+        "t7": "vr 80",
+        "ins": "runnable tasks"
+      },
+      "flows": [
+        {
+          "from": "ins",
+          "to": "t1",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "height": "log n",
+        "rotations": "—",
+        "cost": "O(log n) pick"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Every BST operation is **O(height)** — balance keeps height **O(log n)** regardless of insert order.",
+        "**Rotations** are O(1), order-preserving pointer swaps.",
+        "**AVL**: |balance| ≤ 1, ≤ 1.44 log n tall. **Red-black**: colour rules, ≤ 2 log n tall, fewer rotations.",
+        "Use the library: **TreeMap, std::map, SortedDict** — for disk, B-trees; for concurrency, skip lists."
+      ],
+      "show": [
+        "ins",
+        "rule",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "height": "≈ 21 for 2 M",
+        "rotations": "≤ 2",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “What rank is this player?”",
+      "body": [
+        "A leaderboard needs insert/update score, and “what's my rank?” in O(log n). How do you extend a balanced tree?"
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "size 7",
+        "t2": "size 3",
+        "t3": "size 3",
+        "t4": "size 1",
+        "t5": "size 1",
+        "t6": "size 1",
+        "t7": "size 1"
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "height": "log n",
+        "rotations": "keep sizes",
+        "cost": "O(log n) rank"
+      },
+      "answer": [
+        "**Augment** each node with the **size of its subtree**; update sizes on insert, delete and in every rotation (O(1) each).",
+        "**rank(x)**: walk down; each time you go right, add `size(left) + 1`. **select(k)** (k-th best): compare k with `size(left)` and descend. Both O(log n). This is an **order-statistic tree**.",
+        "In practice: Redis sorted sets (skip list with span counts) give `ZRANK` in O(log n); in Java, an indexable skip list or a Fenwick tree over score buckets.",
+        "Mention ties: rank by (score desc, timestamp asc) to make keys unique."
+      ]
+    }
+  ]
+}
