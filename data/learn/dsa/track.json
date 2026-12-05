@@ -421,11 +421,13 @@
         "id": "map-routing",
         "title": "Routing Across a Continent",
         "summary": "Why plain Dijkstra is too slow for maps — and the tricks that fix it.",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "dijkstra",
           "a-star"
-        ]
+        ],
+        "minutes": 14,
+        "level": "Advanced"
       },
       {
         "id": "dependency-resolution",

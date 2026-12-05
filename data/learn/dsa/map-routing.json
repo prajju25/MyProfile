@@ -1,0 +1,745 @@
+{
+  "id": "map-routing",
+  "kind": "case",
+  "track": "dsa",
+  "module": "Real-World Problems",
+  "title": "Routing Across a Continent",
+  "subtitle": "A route from one end of a country to the other comes back in milliseconds, on a road graph with tens of millions of junctions. Plain Dijkstra would take seconds. Bidirectional search, landmark-guided A*, and contraction hierarchies are how open-source engines like OSRM and GraphHopper get there.",
+  "minutes": 14,
+  "level": "Advanced",
+  "lessonIds": [
+    "dijkstra",
+    "a-star"
+  ],
+  "learn": [
+    {
+      "text": "Why Dijkstra explores far too much",
+      "step": 2
+    },
+    {
+      "text": "Bidirectional search halves the work",
+      "step": 3
+    },
+    {
+      "text": "Landmarks (ALT): A* with a precomputed heuristic",
+      "step": 4
+    },
+    {
+      "text": "Contraction hierarchies: shortcuts and upward search",
+      "step": 6
+    },
+    {
+      "text": "Live traffic: customizable, partition-based routing",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "settled",
+      "label": "Nodes settled"
+    },
+    {
+      "id": "time",
+      "label": "Query time"
+    },
+    {
+      "id": "prep",
+      "label": "Preprocessing"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "req",
+      "label": "Route request",
+      "sub": "Mumbai → Delhi",
+      "icon": "user",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "graph",
+      "label": "Road graph",
+      "sub": "≈ 50 M junctions",
+      "icon": "database",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "prep",
+      "label": "Preprocessing",
+      "sub": "landmarks · shortcuts",
+      "icon": "bolt",
+      "x": 380,
+      "y": 440,
+      "tone": "amber"
+    },
+    {
+      "id": "query",
+      "label": "Query",
+      "icon": "flow",
+      "x": 380,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "fwd",
+      "label": "Forward search",
+      "sub": "from origin",
+      "icon": "split",
+      "x": 650,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "bwd",
+      "label": "Backward search",
+      "sub": "from destination",
+      "icon": "split",
+      "x": 650,
+      "y": 440,
+      "tone": "violet"
+    },
+    {
+      "id": "meet",
+      "label": "Meeting point",
+      "sub": "best path",
+      "icon": "pin",
+      "x": 900,
+      "y": 280,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "req",
+      "to": "query"
+    },
+    {
+      "from": "graph",
+      "to": "query",
+      "optional": true
+    },
+    {
+      "from": "graph",
+      "to": "prep"
+    },
+    {
+      "from": "prep",
+      "to": "query"
+    },
+    {
+      "from": "query",
+      "to": "fwd"
+    },
+    {
+      "from": "query",
+      "to": "bwd"
+    },
+    {
+      "from": "fwd",
+      "to": "meet"
+    },
+    {
+      "from": "bwd",
+      "to": "meet"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "A map service answers *fastest route from A to B* for a continental road network: tens of millions of junctions, edges weighted by travel time, one-way streets and turn restrictions. Thousands of queries per second, each expected in **milliseconds**.",
+        "The Dijkstra and A* lessons give exact answers; this case shows how real engines make them fast. Figures are illustrative orders of magnitude."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "prep",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "graph",
+          "to": "prep",
+          "kind": "request",
+          "label": "offline"
+        },
+        {
+          "from": "prep",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "bwd",
+          "kind": "request"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "response"
+        },
+        {
+          "from": "bwd",
+          "to": "meet",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "settled": "—",
+        "time": "target < 10 ms",
+        "prep": "allowed"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Dijkstra explores a whole disc",
+      "body": [
+        "Dijkstra settles nodes in order of distance, so before reaching a destination 1,400 km away it settles **everything closer** — a disc covering much of the country: millions of nodes, **seconds** per query.",
+        "Most of that work is in directions nobody would drive."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "query",
+        "fwd"
+      ],
+      "warn": [
+        "fwd"
+      ],
+      "nodeSub": {
+        "fwd": "radius 1,400 km"
+      },
+      "flows": [
+        {
+          "from": "req",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "graph",
+          "to": "query",
+          "kind": "request",
+          "label": "whole graph"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request",
+          "label": "settle by distance"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 10 M",
+        "time": "≈ 3 s",
+        "prep": "none"
+      },
+      "quiz": {
+        "question": "Cheapest change that roughly halves the explored area?",
+        "options": [
+          {
+            "text": "Search from both ends at once and stop when the two searches meet",
+            "correct": true,
+            "why": "Yes — two discs of radius r/2 have half the area of one disc of radius r."
+          },
+          {
+            "text": "Use a faster priority queue",
+            "why": "Constant factors only; the explored region stays the same."
+          },
+          {
+            "text": "Skip residential roads everywhere",
+            "why": "You need them at the start and end of almost every trip."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Bidirectional Dijkstra",
+      "body": [
+        "Run Dijkstra forward from the origin and **backward** (on reversed edges) from the destination, alternating. Track the best `dist_f(v) + dist_b(v)` over nodes both searches reached. Stop when the two queue minimums sum to at least that best value.",
+        "≈ **2× fewer** nodes. And it's the skeleton every faster technique builds on."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "focus": [
+        "meet"
+      ],
+      "nodeSub": {
+        "fwd": "radius ≈ 700 km",
+        "bwd": "radius ≈ 700 km",
+        "meet": "near Udaipur"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "bwd",
+          "kind": "request"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "hit"
+        },
+        {
+          "from": "bwd",
+          "to": "meet",
+          "kind": "hit",
+          "label": "stop: minF + minB ≥ best"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 5 M",
+        "time": "≈ 1.5 s",
+        "prep": "none"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A* with landmarks (ALT)",
+      "body": [
+        "A* needs a lower bound on the remaining distance. Straight-line distance ÷ max speed is weak on roads. **ALT**: precompute exact distances from ~16 well-spread **landmarks** to every node. By the triangle inequality, `|d(L, t) − d(L, v)|` is a valid lower bound for each landmark; take the max.",
+        "The search now hugs the corridor towards the target: **10–30× fewer** nodes, at the cost of storing 16 distances per node."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "prep",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "focus": [
+        "prep",
+        "fwd"
+      ],
+      "nodeSub": {
+        "prep": "distances to every node",
+        "fwd": "narrow corridor"
+      },
+      "nodeLabel": {
+        "prep": "16 landmarks"
+      },
+      "flows": [
+        {
+          "from": "graph",
+          "to": "prep",
+          "kind": "request",
+          "label": "offline"
+        },
+        {
+          "from": "prep",
+          "to": "query",
+          "kind": "request",
+          "label": "lower bounds"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 300 k",
+        "time": "≈ 100 ms",
+        "prep": "minutes"
+      },
+      "code": {
+        "title": "Landmark heuristic",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "# Offline: run Dijkstra from each landmark (and on the reversed graph for \"to\" distances).",
+              "# dist_from[L][v] = d(L, v), dist_to[L][v] = d(v, L)",
+              "",
+              "def alt_heuristic(v: int, target: int, landmarks, dist_from, dist_to) -> float:",
+              "    \"\"\"Admissible lower bound on d(v, target) via the triangle inequality.\"\"\"",
+              "    best = 0.0",
+              "    for L in landmarks:",
+              "        best = max(best,",
+              "                   dist_from[L][target] - dist_from[L][v],   # d(L,t) <= d(L,v) + d(v,t)",
+              "                   dist_to[L][v] - dist_to[L][target])       # d(v,L) <= d(v,t) + d(t,L)",
+              "    return best",
+              "",
+              "# Plug it into A*: priority = g(v) + alt_heuristic(v, target, ...)",
+              "# Never overestimates, so the route stays optimal."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Still too slow for continental traffic",
+      "body": [
+        "100 ms × thousands of queries per second is a lot of servers, and fleet tools ask for **distance matrices** (every depot × every customer) — millions of shortest paths. We want **sub-millisecond** queries."
+      ],
+      "show": [
+        "req",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "warn": [
+        "query"
+      ],
+      "nodeSub": {
+        "req": "+ 1,000 × 1,000 matrix"
+      },
+      "flows": [
+        {
+          "from": "req",
+          "to": "query",
+          "kind": "request",
+          "label": "1 M routes"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 300 k each",
+        "time": "too slow",
+        "prep": "minutes"
+      },
+      "quiz": {
+        "question": "What do real long trips have in common that a precomputation could exploit?",
+        "options": [
+          {
+            "text": "They leave local roads quickly, use a few important highways, then go local again",
+            "correct": true,
+            "why": "Yes — a road network has a natural hierarchy. Contraction hierarchies precompute it."
+          },
+          {
+            "text": "They all pass through the same city",
+            "why": "Not true in general."
+          },
+          {
+            "text": "They're always straight lines",
+            "why": "Roads aren't."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Contraction hierarchies",
+      "body": [
+        "**Preprocess**: order nodes by importance (cul-de-sacs first, motorway junctions last). Contract them one by one: remove the node and, where a shortest path went *through* it, add a **shortcut edge** between its neighbours with the combined weight.",
+        "**Query**: bidirectional Dijkstra that only follows edges **to more important nodes**. Both searches climb to the highway level and meet near the top. Only **hundreds to a few thousand nodes** are settled — **under a millisecond**. Shortcuts are unpacked recursively to draw the route."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "prep",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "focus": [
+        "prep",
+        "meet"
+      ],
+      "nodeSub": {
+        "fwd": "upward only",
+        "bwd": "upward only",
+        "meet": "highest-ranked node"
+      },
+      "nodeLabel": {
+        "prep": "node order + shortcuts"
+      },
+      "flows": [
+        {
+          "from": "graph",
+          "to": "prep",
+          "kind": "request",
+          "label": "contract (offline)"
+        },
+        {
+          "from": "prep",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request",
+          "label": "climb"
+        },
+        {
+          "from": "query",
+          "to": "bwd",
+          "kind": "request",
+          "label": "climb"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "hit"
+        },
+        {
+          "from": "bwd",
+          "to": "meet",
+          "kind": "hit",
+          "label": "best sum"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 1,000",
+        "time": "< 1 ms",
+        "prep": "minutes–hours"
+      },
+      "code": {
+        "title": "CH query (upward bidirectional search)",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "",
+              "def ch_query(up_fwd, up_bwd, s: int, t: int) -> float:",
+              "    \"\"\"up_fwd[v] / up_bwd[v]: edges (incl. shortcuts) to higher-ranked nodes,",
+              "    on the forward and reversed graph. Returns the shortest distance s -> t.\"\"\"",
+              "    dist = [{s: 0.0}, {t: 0.0}]",
+              "    heaps = [[(0.0, s)], [(0.0, t)]]",
+              "    graphs = [up_fwd, up_bwd]",
+              "    best = float(\"inf\")",
+              "    while heaps[0] or heaps[1]:",
+              "        for side in (0, 1):",
+              "            if not heaps[side]:",
+              "                continue",
+              "            d, v = heapq.heappop(heaps[side])",
+              "            if d > dist[side].get(v, float(\"inf\")) or d >= best:",
+              "                continue                               # stale entry, or can't improve",
+              "            other = dist[1 - side].get(v)",
+              "            if other is not None:",
+              "                best = min(best, d + other)            # both searches reached v",
+              "            for w, cost in graphs[side][v]:",
+              "                nd = d + cost",
+              "                if nd < dist[side].get(w, float(\"inf\")):",
+              "                    dist[side][w] = nd",
+              "                    heapq.heappush(heaps[side], (nd, w))",
+              "    return best"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Traffic changes every minute",
+      "body": [
+        "A crash on the expressway changes edge weights now. Rebuilding contraction hierarchies takes far longer than a minute, and the shortcut weights baked in are stale."
+      ],
+      "show": [
+        "graph",
+        "prep",
+        "query"
+      ],
+      "warn": [
+        "prep"
+      ],
+      "nodeSub": {
+        "graph": "live speeds",
+        "prep": "rebuild: too slow"
+      },
+      "flows": [
+        {
+          "from": "graph",
+          "to": "prep",
+          "kind": "miss",
+          "label": "weights changed"
+        }
+      ],
+      "metrics": {
+        "settled": "—",
+        "time": "stale routes",
+        "prep": "hours to redo"
+      },
+      "quiz": {
+        "question": "How can preprocessing tolerate changing weights?",
+        "options": [
+          {
+            "text": "Split it: an expensive, weight-independent partition of the map, plus a fast per-cell recomputation when weights change",
+            "correct": true,
+            "why": "Yes — that's customizable route planning / multi-level Dijkstra (MLD)."
+          },
+          {
+            "text": "Ignore traffic",
+            "why": "ETAs and routes would be wrong at rush hour."
+          },
+          {
+            "text": "Run plain Dijkstra during rush hour",
+            "why": "Seconds per query exactly when load peaks."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Partition once, customise often",
+      "body": [
+        "**Multi-level partitioning** (CRP / MLD) splits the map into cells, cells into bigger cells, using few boundary nodes. Topology work is done once. When weights change, **customization** recomputes boundary-to-boundary distances inside each affected cell — seconds, parallel per cell.",
+        "Queries search fully only in the origin and destination cells and jump across the rest via cell overlays: a few milliseconds. Real engines layer on **turn costs**, time-dependent speeds, and ML-based ETA correction."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "prep",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "focus": [
+        "prep"
+      ],
+      "nodeSub": {
+        "graph": "live speeds",
+        "prep": "re-customise in seconds"
+      },
+      "nodeLabel": {
+        "prep": "cells + overlays"
+      },
+      "flows": [
+        {
+          "from": "graph",
+          "to": "prep",
+          "kind": "request",
+          "label": "new weights"
+        },
+        {
+          "from": "prep",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "bwd",
+          "kind": "request"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "hit"
+        },
+        {
+          "from": "bwd",
+          "to": "meet",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "settled": "≈ 10 k",
+        "time": "few ms",
+        "prep": "seconds per update"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design ETA for a food-delivery app”",
+      "body": [
+        "Show customers an accurate delivery time and assign the best rider. Thousands of orders per minute in each city."
+      ],
+      "show": [
+        "req",
+        "graph",
+        "prep",
+        "query",
+        "fwd",
+        "bwd",
+        "meet"
+      ],
+      "nodeLabel": {
+        "req": "Order",
+        "graph": "City road graph",
+        "prep": "CH / MLD + traffic",
+        "query": "Routing service",
+        "fwd": "rider → restaurant",
+        "bwd": "restaurant → customer",
+        "meet": "ETA = route + prep + handoff"
+      },
+      "flows": [
+        {
+          "from": "req",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "prep",
+          "to": "query",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "fwd",
+          "kind": "request"
+        },
+        {
+          "from": "query",
+          "to": "bwd",
+          "kind": "request"
+        },
+        {
+          "from": "fwd",
+          "to": "meet",
+          "kind": "response"
+        },
+        {
+          "from": "bwd",
+          "to": "meet",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "settled": "—",
+        "time": "ms per route",
+        "prep": "per city"
+      },
+      "answer": [
+        "Routing engine per city region with **contraction hierarchies or MLD** over a road graph with live speeds; expose route, matrix (many-to-many) and ETA APIs.",
+        "ETA = **rider → restaurant** + max(food prep time, travel) + **restaurant → customer** + handoff time. Prep and handoff come from models trained on history; routing gives the travel parts.",
+        "Assignment: compute a **distance matrix** for nearby riders × open orders, then solve a matching (greedy with batching, or Hungarian/min-cost flow) every few seconds.",
+        "Trade-offs: cache popular matrices, degrade to straight-line × factor if routing is down, recalibrate ETAs as riders move."
+      ]
+    }
+  ]
+}
