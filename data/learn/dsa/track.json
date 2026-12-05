@@ -353,8 +353,11 @@
         {
           "id": "skip-lists",
           "title": "Skip Lists",
-          "summary": "Probabilistic layers for ordered data — Redis sorted sets.",
-          "status": "soon"
+          "summary": "Probabilistic balanced search behind Redis sorted sets and concurrent maps.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Advanced",
+          "caseId": "live-leaderboard"
         },
         {
           "id": "lsm-trees",
