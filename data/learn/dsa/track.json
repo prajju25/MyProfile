@@ -151,7 +151,9 @@
           "id": "heaps",
           "title": "Heaps & Priority Queues",
           "summary": "Top-k, schedulers and timers with an array-backed tree.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "tries",

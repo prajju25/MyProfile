@@ -1,0 +1,777 @@
+{
+  "id": "heaps",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "Heaps & Priority Queues",
+  "subtitle": "A job scheduler re-sorted 200,000 pending jobs every time it picked the next one. A heap gives you the most urgent item in O(1) and keeps itself in shape in O(log n).",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "The heap property and the array layout",
+      "step": 2
+    },
+    {
+      "text": "Insert by sifting up",
+      "step": 3
+    },
+    {
+      "text": "Extract-min by sifting down",
+      "step": 4
+    },
+    {
+      "text": "Building a heap in O(n), and heap sort",
+      "step": 6
+    },
+    {
+      "text": "Top-k, running medians and timers",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "size",
+      "label": "Items"
+    },
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "jobs",
+      "label": "Producer",
+      "sub": "new jobs",
+      "icon": "server",
+      "x": 130,
+      "y": 100,
+      "tone": "cyan"
+    },
+    {
+      "id": "out",
+      "label": "Worker",
+      "sub": "takes next",
+      "icon": "bolt",
+      "x": 870,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 500,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "amber"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "amber"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 150,
+      "y": 400,
+      "tone": "amber"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 400,
+      "y": 400,
+      "tone": "amber"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 600,
+      "y": 400,
+      "tone": "amber"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "grid",
+      "x": 850,
+      "y": 400,
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    },
+    {
+      "from": "jobs",
+      "to": "t7",
+      "optional": true
+    },
+    {
+      "from": "jobs",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "t1",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Re-sorting 200,000 jobs to pick one",
+      "body": [
+        "A background-job scheduler keeps pending jobs in a list and **sorts it by priority** before each pick: O(n log n) to take one job. With 200,000 pending jobs and hundreds of picks a second, the scheduler itself becomes the bottleneck.",
+        "A sorted list doesn't help either: inserting a new job is O(n)."
+      ],
+      "show": [
+        "jobs",
+        "out"
+      ],
+      "warn": [
+        "out"
+      ],
+      "nodeSub": {
+        "out": "sort, take first, repeat"
+      },
+      "nodeLabel": {
+        "jobs": "200k pending"
+      },
+      "metrics": {
+        "size": "200,000",
+        "op": "pick next",
+        "cost": "O(n log n)"
+      },
+      "quiz": {
+        "question": "What do you actually need from this structure?",
+        "options": [
+          {
+            "text": "Fast insert and fast “remove the most urgent” — not full order",
+            "correct": true,
+            "why": "Exactly — a priority queue. A heap does both in O(log n) and peeks in O(1)."
+          },
+          {
+            "text": "Fast lookup of any job by id",
+            "why": "That's a hash map — useful alongside, but not the core need."
+          },
+          {
+            "text": "The whole list in sorted order at all times",
+            "why": "That's more than you need, and it's what makes inserts expensive."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Heap property, array layout",
+      "body": [
+        "A **min-heap** is a binary tree where **every parent ≤ its children**. Siblings aren't ordered — the only promise is that the **root is the minimum**.",
+        "It's always a **complete** tree (filled level by level, left to right), so it fits in a plain array with no pointers: node `i` has children `2i+1` and `2i+2`, parent `(i−1)/2`. Height is always ⌊log₂ n⌋."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "[0] min",
+        "t2": "[1]",
+        "t3": "[2]",
+        "t4": "[3]",
+        "t5": "[4]",
+        "t6": "[5]",
+        "t7": "[6]"
+      },
+      "nodeLabel": {
+        "t1": "2",
+        "t2": "5",
+        "t3": "3",
+        "t4": "9",
+        "t5": "7",
+        "t6": "8",
+        "t7": "4"
+      },
+      "metrics": {
+        "size": "7",
+        "op": "peek",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Insert: add at the end, sift up",
+      "body": [
+        "Append the new item to the **end of the array** (the next free leaf), then **sift up**: while it's smaller than its parent, swap them.",
+        "Insert priority **1**: it lands at [6], beats its parent 3, then beats the root 2. At most **log₂ n** swaps."
+      ],
+      "show": [
+        "jobs",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t7",
+        "t3",
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "[0] ← 1 ends here",
+        "t2": "[1]",
+        "t3": "[2] 2 moved down",
+        "t4": "[3]",
+        "t5": "[4]",
+        "t6": "[5]",
+        "t7": "[6] 3 moved down"
+      },
+      "nodeLabel": {
+        "t1": "1",
+        "t2": "5",
+        "t3": "2",
+        "t4": "9",
+        "t5": "7",
+        "t6": "8",
+        "t7": "3"
+      },
+      "flows": [
+        {
+          "from": "jobs",
+          "to": "t7",
+          "kind": "request",
+          "label": "append 1"
+        },
+        {
+          "from": "t7",
+          "to": "t3",
+          "kind": "request",
+          "label": "swap"
+        },
+        {
+          "from": "t3",
+          "to": "t1",
+          "kind": "request",
+          "label": "swap"
+        }
+      ],
+      "metrics": {
+        "size": "7",
+        "op": "insert",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Extract-min: move last to root, sift down",
+      "body": [
+        "Take the root (the minimum). Move the **last element** into the root's place, then **sift down**: swap it with its **smaller child** while it's larger than that child.",
+        "Again at most log₂ n swaps. 200,000 jobs → ~18 swaps per pick instead of a full sort."
+      ],
+      "show": [
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1",
+        "t3"
+      ],
+      "nodeSub": {
+        "t1": "[0] 2 sifted up",
+        "t2": "[1]",
+        "t3": "[2] 3 sank here",
+        "t4": "[3]",
+        "t5": "[4]",
+        "t6": "[5]",
+        "t7": "[6] removed"
+      },
+      "nodeLabel": {
+        "t1": "2",
+        "t2": "5",
+        "t3": "3",
+        "t4": "9",
+        "t5": "7",
+        "t6": "8",
+        "t7": "·"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "out",
+          "kind": "response",
+          "label": "take 1"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request",
+          "label": "sift down"
+        }
+      ],
+      "metrics": {
+        "size": "6",
+        "op": "extract-min",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code — and the library versions",
+      "body": [
+        "Implementing a heap takes 30 lines; every language also ships one. Note the defaults: Python's `heapq` and Java's `PriorityQueue` are **min**-heaps; C++'s `priority_queue` is a **max**-heap."
+      ],
+      "show": [
+        "jobs",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeLabel": {
+        "t1": "2",
+        "t2": "5",
+        "t3": "3",
+        "t4": "9",
+        "t5": "7",
+        "t6": "8",
+        "t7": "4"
+      },
+      "metrics": {
+        "size": "n",
+        "op": "push / pop",
+        "cost": "O(log n)"
+      },
+      "code": {
+        "title": "A binary min-heap",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class MinHeap {",
+              "  #a = [];",
+              "  constructor(less = (x, y) => x < y) { this.less = less; }",
+              "  get size() { return this.#a.length; }",
+              "  peek() { return this.#a[0]; }",
+              "",
+              "  push(x) {",
+              "    const a = this.#a;",
+              "    a.push(x);",
+              "    let i = a.length - 1;",
+              "    while (i > 0) {                                  // sift up",
+              "      const p = (i - 1) >> 1;",
+              "      if (!this.less(a[i], a[p])) break;",
+              "      [a[i], a[p]] = [a[p], a[i]];",
+              "      i = p;",
+              "    }",
+              "  }",
+              "",
+              "  pop() {",
+              "    const a = this.#a;",
+              "    const top = a[0];",
+              "    const last = a.pop();",
+              "    if (a.length) {",
+              "      a[0] = last;",
+              "      let i = 0;",
+              "      for (;;) {                                     // sift down",
+              "        const l = 2 * i + 1, r = l + 1;",
+              "        let m = i;",
+              "        if (l < a.length && this.less(a[l], a[m])) m = l;",
+              "        if (r < a.length && this.less(a[r], a[m])) m = r;",
+              "        if (m === i) break;",
+              "        [a[i], a[m]] = [a[m], a[i]];",
+              "        i = m;",
+              "      }",
+              "    }",
+              "    return top;",
+              "  }",
+              "}",
+              "",
+              "const jobs = new MinHeap((x, y) => x.priority < y.priority);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "record Job(int priority, long seq, Runnable task) {}",
+              "",
+              "PriorityQueue<Job> jobs = new PriorityQueue<>(",
+              "    Comparator.comparingInt(Job::priority).thenComparingLong(Job::seq));   // min-heap",
+              "",
+              "jobs.offer(new Job(1, seq++, task));    // O(log n)",
+              "Job next = jobs.poll();                 // O(log n), null if empty",
+              "Job peek = jobs.peek();                 // O(1)",
+              "",
+              "// Threads waiting for work: PriorityBlockingQueue; delayed jobs: DelayQueue (also a heap)"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq, itertools",
+              "",
+              "jobs = []                               # heapq works on a plain list (min-heap)",
+              "counter = itertools.count()             # tie-breaker: FIFO among equal priorities",
+              "",
+              "def submit(priority, job):",
+              "    heapq.heappush(jobs, (priority, next(counter), job))",
+              "",
+              "def next_job():",
+              "    priority, _, job = heapq.heappop(jobs)",
+              "    return job",
+              "",
+              "# Max-heap? push (-priority, ...) instead."
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "struct Job { int priority; uint64_t seq; std::function<void()> task; };",
+              "struct Later {   // priority_queue is a MAX-heap: \"less\" means \"comes out later\"",
+              "    bool operator()(const Job& a, const Job& b) const {",
+              "        return a.priority != b.priority ? a.priority > b.priority : a.seq > b.seq;",
+              "    }",
+              "};",
+              "std::priority_queue<Job, std::vector<Job>, Later> jobs;",
+              "jobs.push({1, seq++, task});",
+              "Job next = jobs.top(); jobs.pop();"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "// container/heap: implement heap.Interface on a slice",
+              "type JobQueue []Job",
+              "",
+              "func (q JobQueue) Len() int            { return len(q) }",
+              "func (q JobQueue) Less(i, j int) bool  { return q[i].Priority < q[j].Priority }",
+              "func (q JobQueue) Swap(i, j int)       { q[i], q[j] = q[j], q[i] }",
+              "func (q *JobQueue) Push(x any)         { *q = append(*q, x.(Job)) }",
+              "func (q *JobQueue) Pop() any {",
+              "    old := *q",
+              "    n := len(old)",
+              "    job := old[n-1]",
+              "    *q = old[:n-1]",
+              "    return job",
+              "}",
+              "",
+              "// heap.Init(&q); heap.Push(&q, job); next := heap.Pop(&q).(Job)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Heapify in O(n) — and heap sort",
+      "body": [
+        "Building a heap from n items by pushing each is O(n log n). **Bottom-up heapify** is faster: sift down every non-leaf from the last one back to the root. Most nodes are near the bottom and sink only a little: total **O(n)**.",
+        "**Heap sort**: heapify (as a max-heap), then repeatedly swap the root to the end and sift down. **O(n log n) worst case, in place** — which is why introsort falls back to it — but not stable and cache-unfriendly, so usually slower than quicksort."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2",
+        "t3"
+      ],
+      "nodeSub": {
+        "t1": "sift last",
+        "t2": "sift 2nd",
+        "t3": "sift 1st",
+        "t4": "leaf",
+        "t5": "leaf",
+        "t6": "leaf",
+        "t7": "leaf"
+      },
+      "nodeLabel": {
+        "t1": "9",
+        "t2": "7",
+        "t3": "8",
+        "t4": "2",
+        "t5": "5",
+        "t6": "3",
+        "t7": "4"
+      },
+      "flows": [
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "request",
+          "label": "sift down"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "request",
+          "label": "sift down"
+        }
+      ],
+      "metrics": {
+        "size": "7",
+        "op": "heapify",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Top-k and the running median",
+      "body": [
+        "**Top 100 of 50 M** (most-viewed products): keep a **min-heap of size 100**. For each item, if it beats the heap's minimum, replace the root. O(n log k) time, O(k) memory, works on a stream.",
+        "**Running median** of latencies: a **max-heap** for the lower half and a **min-heap** for the upper half, kept within one element in size. The median is at the tops: O(log n) per sample, O(1) to read."
+      ],
+      "show": [
+        "jobs",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "smallest of top 7",
+        "t2": "",
+        "t3": "",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "812",
+        "t2": "900",
+        "t3": "1024",
+        "t4": "950",
+        "t5": "990",
+        "t6": "1100",
+        "t7": "1300",
+        "jobs": "50 M views"
+      },
+      "flows": [
+        {
+          "from": "jobs",
+          "to": "t1",
+          "kind": "request",
+          "label": "850 > 812 → replace root"
+        },
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "sift"
+        }
+      ],
+      "metrics": {
+        "size": "k = 7",
+        "op": "top-k",
+        "cost": "O(n log k)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Timers, schedulers and graph search",
+      "body": [
+        "**Timers**: Node.js/libuv, Go's runtime (a 4-ary heap per P), Java's `ScheduledThreadPoolExecutor` and `DelayQueue` keep timers in heaps keyed by deadline — the root is the next one to fire.",
+        "**Algorithms**: Dijkstra and A* pull the closest frontier node; k-way merge pulls the smallest head; Huffman coding merges the two rarest symbols; event-driven simulations pop the next event.",
+        "Limits: a heap can't search or delete an arbitrary item quickly. For “cancel timer #42” or “update priority”, add a **map from id → index** (an indexed heap), or mark entries cancelled and skip them lazily."
+      ],
+      "show": [
+        "jobs",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "fires next",
+        "t2": "",
+        "t3": "",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "10:00:01",
+        "t2": "10:00:05",
+        "t3": "10:00:02",
+        "t4": "10:00:09",
+        "t5": "10:00:07",
+        "t6": "10:00:08",
+        "t7": "10:00:04"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "out",
+          "kind": "response",
+          "label": "fire"
+        }
+      ],
+      "metrics": {
+        "size": "timers",
+        "op": "next deadline",
+        "cost": "O(1) peek"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Parent ≤ children**; root = min. Complete tree in an **array**: children at 2i+1, 2i+2.",
+        "**push** = append + sift up; **pop** = move last to root + sift down — both **O(log n)**; **peek O(1)**; **heapify O(n)**.",
+        "Use for **schedulers, timers, top-k, medians, Dijkstra, k-way merge**.",
+        "Not for search or arbitrary delete — add an index map or lazy deletion."
+      ],
+      "show": [
+        "jobs",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "2",
+        "t2": "5",
+        "t3": "3",
+        "t4": "9",
+        "t5": "7",
+        "t6": "8",
+        "t7": "4"
+      },
+      "metrics": {
+        "size": "200,000",
+        "op": "pick next",
+        "cost": "≈ 18 swaps"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Median of a data stream”",
+      "body": [
+        "Design `addNum(x)` and `findMedian()` for a stream of response times."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2",
+        "t3"
+      ],
+      "nodeLabel": {
+        "t1": "median",
+        "t2": "lower max",
+        "t3": "upper min",
+        "t4": "·",
+        "t5": "·",
+        "t6": "·",
+        "t7": "·"
+      },
+      "metrics": {
+        "size": "n",
+        "op": "add / median",
+        "cost": "O(log n) / O(1)"
+      },
+      "answer": [
+        "Two heaps: **max-heap `low`** (smaller half) and **min-heap `high`** (larger half). Invariant: every value in low ≤ every value in high, and `len(low) − len(high)` ∈ {0, 1}.",
+        "`addNum`: push to low, then move low's max to high; if high is now bigger, move high's min back. O(log n).",
+        "`findMedian`: low's top if odd count, else the average of both tops. O(1).",
+        "Follow-ups: a **sliding-window** median needs deletions (indexed heaps or two balanced trees); for p99 over huge streams, use approximate sketches (t-digest, HDR histograms)."
+      ]
+    }
+  ]
+}
