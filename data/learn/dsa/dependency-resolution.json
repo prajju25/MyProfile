@@ -1,0 +1,741 @@
+{
+  "id": "dependency-resolution",
+  "kind": "case",
+  "track": "dsa",
+  "module": "Real-World Problems",
+  "title": "Installing a Dependency Tree",
+  "subtitle": "`npm install`, `pip install`, `cargo build` and `go build` all turn a few declared dependencies into hundreds of exact versions, then install or build them in a safe order. Behind them: constraint solving, graph search, topological sort and cycle detection.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "topo-sort"
+  ],
+  "learn": [
+    {
+      "text": "Version resolution is constraint solving",
+      "step": 2
+    },
+    {
+      "text": "Three strategies: nesting, minimal version selection, backtracking",
+      "step": 3
+    },
+    {
+      "text": "Topological order for install and build",
+      "step": 4
+    },
+    {
+      "text": "Finding cycles with strongly connected components",
+      "step": 6
+    },
+    {
+      "text": "Lockfiles and content hashes",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "packages",
+      "label": "Packages"
+    },
+    {
+      "id": "conflicts",
+      "label": "Conflicts"
+    },
+    {
+      "id": "order",
+      "label": "Order"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "solver",
+      "label": "Resolver",
+      "sub": "choose versions",
+      "icon": "flow",
+      "x": 130,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "app",
+      "label": "my-app",
+      "icon": "laptop",
+      "x": 500,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "lock",
+      "label": "Lockfile",
+      "sub": "exact versions + hashes",
+      "icon": "shield",
+      "x": 870,
+      "y": 90,
+      "tone": "green"
+    },
+    {
+      "id": "p1",
+      "label": "http-kit",
+      "sub": "^2.1",
+      "icon": "server",
+      "x": 260,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "p2",
+      "label": "bundler",
+      "sub": "^5.0",
+      "icon": "bolt",
+      "x": 740,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "p3",
+      "label": "logger",
+      "sub": "^1.4",
+      "icon": "book",
+      "x": 140,
+      "y": 410,
+      "tone": "violet"
+    },
+    {
+      "id": "p4",
+      "label": "utils@4",
+      "icon": "grid",
+      "x": 380,
+      "y": 410,
+      "tone": "violet"
+    },
+    {
+      "id": "p5",
+      "label": "utils@3",
+      "icon": "grid",
+      "x": 620,
+      "y": 410,
+      "tone": "violet"
+    },
+    {
+      "id": "p6",
+      "label": "parser",
+      "sub": "^8.2",
+      "icon": "split",
+      "x": 860,
+      "y": 410,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "solver",
+      "to": "app"
+    },
+    {
+      "from": "app",
+      "to": "lock",
+      "optional": true
+    },
+    {
+      "from": "solver",
+      "to": "lock",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "p1"
+    },
+    {
+      "from": "app",
+      "to": "p2"
+    },
+    {
+      "from": "p1",
+      "to": "p3"
+    },
+    {
+      "from": "p1",
+      "to": "p4"
+    },
+    {
+      "from": "p2",
+      "to": "p5"
+    },
+    {
+      "from": "p2",
+      "to": "p6"
+    },
+    {
+      "from": "p6",
+      "to": "p4",
+      "optional": true
+    },
+    {
+      "from": "p3",
+      "to": "p1",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "An app declares a handful of dependencies with **version ranges** (`^2.1`, `>=1.4,<2`). Each of those declares its own. The package manager must (1) pick **one concrete version** per package (or per place it's needed) that satisfies every range, (2) install or build them **dependencies first**, and (3) detect **cycles** and conflicts with a useful error.",
+        "Package names here are illustrative."
+      ],
+      "show": [
+        "solver",
+        "app",
+        "lock",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "flows": [
+        {
+          "from": "solver",
+          "to": "app",
+          "kind": "request",
+          "label": "read manifest"
+        },
+        {
+          "from": "app",
+          "to": "p1",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "p2",
+          "kind": "request"
+        },
+        {
+          "from": "p1",
+          "to": "p4",
+          "kind": "request"
+        },
+        {
+          "from": "p2",
+          "to": "p5",
+          "kind": "request"
+        },
+        {
+          "from": "app",
+          "to": "lock",
+          "kind": "response",
+          "label": "write"
+        }
+      ],
+      "metrics": {
+        "packages": "7 → hundreds",
+        "conflicts": "?",
+        "order": "?"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Two ranges that can't both be met",
+      "body": [
+        "`http-kit` needs `utils ^4`. `bundler` needs `utils ^3`. If only **one** copy of `utils` may exist, no choice satisfies both. With many packages, ranges and versions, picking a compatible set is a **constraint-satisfaction** problem — NP-complete in general (it can encode 3-SAT)."
+      ],
+      "show": [
+        "solver",
+        "app",
+        "p1",
+        "p2",
+        "p4",
+        "p5"
+      ],
+      "warn": [
+        "p4",
+        "p5"
+      ],
+      "nodeSub": {
+        "p4": "needed by http-kit",
+        "p5": "needed by bundler"
+      },
+      "nodeLabel": {
+        "p4": "utils ^4",
+        "p5": "utils ^3"
+      },
+      "flows": [
+        {
+          "from": "p1",
+          "to": "p4",
+          "kind": "request",
+          "label": "^4"
+        },
+        {
+          "from": "p2",
+          "to": "p5",
+          "kind": "request",
+          "label": "^3"
+        }
+      ],
+      "metrics": {
+        "packages": "—",
+        "conflicts": "1",
+        "order": "—"
+      },
+      "quiz": {
+        "question": "Which of these is a real strategy package managers use for such conflicts?",
+        "options": [
+          {
+            "text": "Allow two copies (nest one under the package that needs it), or search for other versions of the parents that agree",
+            "correct": true,
+            "why": "Yes — npm-style nesting avoids the conflict; Cargo, pip and uv backtrack to find a compatible set."
+          },
+          {
+            "text": "Always pick the newest version and hope",
+            "why": "Breaks the package that needed ^3."
+          },
+          {
+            "text": "Fail on any shared dependency",
+            "why": "Almost every project shares dependencies."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Three ways to resolve versions",
+      "body": [
+        "**Nesting** (npm, pnpm, Yarn): each package can get its own copy in its own `node_modules`; duplicates are hoisted when ranges agree. Never unsolvable, but bigger installs and two copies of a singleton (two Reacts) can break at runtime.",
+        "**Minimal version selection** (Go modules): requirements are *minimums*; choose the **max of the minimums** for each module — a simple graph traversal, deterministic, no solver. **Backtracking solvers** (Cargo, pip, Poetry, uv, Dart's **PubGrub**): try the newest version, propagate constraints, and on conflict backtrack — PubGrub learns *why* a conflict happened and explains it in the error."
+      ],
+      "show": [
+        "solver",
+        "app",
+        "p1",
+        "p2",
+        "p4",
+        "p5"
+      ],
+      "focus": [
+        "solver",
+        "p4",
+        "p5"
+      ],
+      "nodeSub": {
+        "p4": "hoisted",
+        "p5": "nested under bundler"
+      },
+      "nodeLabel": {
+        "p4": "utils 4.17.21",
+        "p5": "utils 3.10.1"
+      },
+      "flows": [
+        {
+          "from": "solver",
+          "to": "app",
+          "kind": "request",
+          "label": "resolve"
+        },
+        {
+          "from": "p1",
+          "to": "p4",
+          "kind": "hit"
+        },
+        {
+          "from": "p2",
+          "to": "p5",
+          "kind": "hit",
+          "label": "separate copy"
+        }
+      ],
+      "metrics": {
+        "packages": "7",
+        "conflicts": "0",
+        "order": "—"
+      },
+      "code": {
+        "title": "Minimal version selection (Go-style)",
+        "snippets": [
+          {
+            "lang": "go",
+            "lines": [
+              "type Module struct{ Path, Version string }",
+              "",
+              "// requires(m) returns m's direct requirements (each a minimum version).",
+              "// MVS: walk the graph from the root; for each module path keep the highest",
+              "// minimum anyone asked for. Linear in the graph size — no backtracking.",
+              "func Select(root Module, requires func(Module) []Module) map[string]string {",
+              "    chosen := map[string]string{root.Path: root.Version}",
+              "    seen := map[Module]bool{}",
+              "    var visit func(m Module)",
+              "    visit = func(m Module) {",
+              "        if seen[m] {",
+              "            return",
+              "        }",
+              "        seen[m] = true",
+              "        for _, r := range requires(m) {",
+              "            if semver.Compare(r.Version, chosen[r.Path]) > 0 {",
+              "                chosen[r.Path] = r.Version // max of the minimums",
+              "            }",
+              "            visit(r)",
+              "        }",
+              "    }",
+              "    visit(root)",
+              "    return chosen",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Install and build in topological order",
+      "body": [
+        "With versions fixed, the dependency graph is (ideally) a **DAG**. Kahn's algorithm gives an order where every package comes after its dependencies — needed for native builds, post-install scripts, and compiling a monorepo. Each Kahn **wave** can run in parallel.",
+        "Wave 1: `logger`, `utils@4`, `utils@3` → wave 2: `parser`, `http-kit` → wave 3: `bundler` → wave 4: `my-app`."
+      ],
+      "show": [
+        "app",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "focus": [
+        "p3",
+        "p4",
+        "p5"
+      ],
+      "nodeSub": {
+        "p3": "wave 1",
+        "p4": "wave 1",
+        "p5": "wave 1",
+        "p6": "wave 2",
+        "p1": "wave 2",
+        "p2": "wave 3",
+        "app": "wave 4"
+      },
+      "flows": [
+        {
+          "from": "p1",
+          "to": "p3",
+          "kind": "response",
+          "label": "built"
+        },
+        {
+          "from": "p1",
+          "to": "p4",
+          "kind": "response",
+          "label": "built"
+        },
+        {
+          "from": "p2",
+          "to": "p5",
+          "kind": "response",
+          "label": "built"
+        },
+        {
+          "from": "p6",
+          "to": "p4",
+          "kind": "response",
+          "label": "built"
+        },
+        {
+          "from": "p2",
+          "to": "p6",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "p1",
+          "kind": "response"
+        },
+        {
+          "from": "app",
+          "to": "p2",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "packages": "7",
+        "conflicts": "0",
+        "order": "4 waves"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "A cycle sneaks in",
+      "body": [
+        "A new version of `logger` imports `http-kit` to send logs over HTTP — while `http-kit` imports `logger`. Kahn's algorithm stops with nodes left over, and in JavaScript bundles a circular import shows up as `Cannot access 'Logger' before initialization` at runtime.",
+        "Saying “there's a cycle” isn't enough: the error should name **all** the modules involved."
+      ],
+      "show": [
+        "app",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "warn": [
+        "p1",
+        "p3"
+      ],
+      "nodeSub": {
+        "p3": "imports http-kit",
+        "p1": "imports logger"
+      },
+      "flows": [
+        {
+          "from": "p1",
+          "to": "p3",
+          "kind": "request"
+        },
+        {
+          "from": "p3",
+          "to": "p1",
+          "kind": "miss",
+          "label": "cycle"
+        }
+      ],
+      "metrics": {
+        "packages": "7",
+        "conflicts": "cycle",
+        "order": "impossible"
+      },
+      "quiz": {
+        "question": "Which algorithm groups every module that's part of some cycle, in one pass?",
+        "options": [
+          {
+            "text": "Tarjan's (or Kosaraju's) strongly connected components",
+            "correct": true,
+            "why": "Yes — each SCC with more than one node (or a self-loop) is a cycle group to report."
+          },
+          {
+            "text": "Breadth-first search from the root",
+            "why": "BFS finds reachability, not cycles."
+          },
+          {
+            "text": "Dijkstra",
+            "why": "Shortest paths don't reveal cycles in a useful way here."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Report cycles with Tarjan's SCC",
+      "body": [
+        "One DFS assigns each node an index and a **low-link** (smallest index reachable via the DFS stack). When a node's low-link equals its own index, everything above it on the stack is one **strongly connected component**. O(V + E).",
+        "Then: fail the build (or warn) listing each SCC; suggest breaking it by moving shared code into a new module or using a lazy/dynamic import. Condensing SCCs into single nodes always leaves a DAG you can order."
+      ],
+      "show": [
+        "app",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "focus": [
+        "p1",
+        "p3"
+      ],
+      "nodeSub": {
+        "p1": "SCC #1",
+        "p3": "SCC #1"
+      },
+      "flows": [
+        {
+          "from": "p1",
+          "to": "p3",
+          "kind": "request"
+        },
+        {
+          "from": "p3",
+          "to": "p1",
+          "kind": "miss",
+          "label": "{http-kit, logger}"
+        }
+      ],
+      "metrics": {
+        "packages": "7",
+        "conflicts": "1 SCC",
+        "order": "after fix"
+      },
+      "code": {
+        "title": "Tarjan's strongly connected components",
+        "snippets": [
+          {
+            "lang": "ts",
+            "lines": [
+              "/** Returns groups of nodes that form cycles (SCCs of size > 1, or self-loops). */",
+              "export function findCycles(graph: Map<string, string[]>): string[][] {",
+              "  let counter = 0;",
+              "  const index = new Map<string, number>();",
+              "  const low = new Map<string, number>();",
+              "  const onStack = new Set<string>();",
+              "  const stack: string[] = [];",
+              "  const cycles: string[][] = [];",
+              "",
+              "  const visit = (v: string): void => {",
+              "    index.set(v, counter);",
+              "    low.set(v, counter++);",
+              "    stack.push(v);",
+              "    onStack.add(v);",
+              "    for (const w of graph.get(v) ?? []) {",
+              "      if (!index.has(w)) {",
+              "        visit(w);",
+              "        low.set(v, Math.min(low.get(v)!, low.get(w)!));",
+              "      } else if (onStack.has(w)) {",
+              "        low.set(v, Math.min(low.get(v)!, index.get(w)!));",
+              "      }",
+              "    }",
+              "    if (low.get(v) === index.get(v)) {           // v is the root of an SCC",
+              "      const scc: string[] = [];",
+              "      let w: string;",
+              "      do {",
+              "        w = stack.pop()!;",
+              "        onStack.delete(w);",
+              "        scc.push(w);",
+              "      } while (w !== v);",
+              "      if (scc.length > 1 || graph.get(v)?.includes(v)) cycles.push(scc);",
+              "    }",
+              "  };",
+              "",
+              "  for (const v of graph.keys()) if (!index.has(v)) visit(v);",
+              "  return cycles;   // recursion depth = longest path; use an explicit stack for huge graphs",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Lockfiles: solve once, reproduce forever",
+      "body": [
+        "Resolution depends on what's published *today*. A **lockfile** (`package-lock.json`, `Cargo.lock`, `poetry.lock`, `go.sum`) records the exact version and a **content hash** of every package, so CI and teammates install byte-identical trees — and a tampered download fails the integrity check.",
+        "Build systems (Bazel, Nx, Turborepo, Gradle) go further: hash each target's inputs + its dependencies' hashes (a Merkle DAG) and **skip** anything whose hash is unchanged."
+      ],
+      "show": [
+        "solver",
+        "app",
+        "lock",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "focus": [
+        "lock"
+      ],
+      "nodeSub": {
+        "lock": "sha512-… per package"
+      },
+      "flows": [
+        {
+          "from": "solver",
+          "to": "lock",
+          "kind": "response",
+          "label": "pin versions"
+        },
+        {
+          "from": "app",
+          "to": "lock",
+          "kind": "request",
+          "label": "install exactly"
+        }
+      ],
+      "metrics": {
+        "packages": "pinned",
+        "conflicts": "0",
+        "order": "cached"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Only rebuild what a change affects”",
+      "body": [
+        "A monorepo has 300 packages. A PR edits `utils`. Which packages must be rebuilt and tested, and in what order?"
+      ],
+      "show": [
+        "app",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6"
+      ],
+      "focus": [
+        "p4",
+        "p1",
+        "p6",
+        "p2",
+        "app"
+      ],
+      "dim": [
+        "p3",
+        "p5"
+      ],
+      "nodeSub": {
+        "p4": "changed",
+        "p1": "affected",
+        "p6": "affected",
+        "p2": "affected",
+        "app": "affected",
+        "p3": "skip",
+        "p5": "skip"
+      },
+      "nodeLabel": {
+        "p4": "utils (changed)"
+      },
+      "flows": [
+        {
+          "from": "p1",
+          "to": "p4",
+          "kind": "miss",
+          "label": "depends"
+        },
+        {
+          "from": "p6",
+          "to": "p4",
+          "kind": "miss",
+          "label": "depends"
+        },
+        {
+          "from": "p2",
+          "to": "p6",
+          "kind": "miss"
+        },
+        {
+          "from": "app",
+          "to": "p1",
+          "kind": "miss"
+        },
+        {
+          "from": "app",
+          "to": "p2",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "packages": "5 of 7",
+        "conflicts": "—",
+        "order": "waves"
+      },
+      "answer": [
+        "Build the dependency graph, then **reverse** it. BFS/DFS from the changed packages on the reversed graph = the **affected set** (everything that transitively depends on them).",
+        "Topologically sort the affected subgraph (Kahn waves) and run each wave in parallel.",
+        "Cache by **content hash**: target hash = hash(own sources + config + dependency hashes). Unchanged hash → reuse the previous artifact or test result, even across machines (remote cache).",
+        "Mention cycles (detect with SCC and fail fast) and that test-only edges can be cut to shrink the affected set."
+      ]
+    }
+  ]
+}

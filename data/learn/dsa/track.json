@@ -433,10 +433,12 @@
         "id": "dependency-resolution",
         "title": "Installing a Dependency Tree",
         "summary": "How package managers and bundlers order modules and catch cycles.",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "topo-sort"
-        ]
+        ],
+        "minutes": 13,
+        "level": "Advanced"
       },
       {
         "id": "live-leaderboard",
