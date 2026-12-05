@@ -222,7 +222,10 @@
           "id": "a-star",
           "title": "A* Search",
           "summary": "Dijkstra with a sense of direction — heuristics for maps and games.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Advanced",
+          "caseId": "map-routing"
         },
         {
           "id": "bellman-ford",
