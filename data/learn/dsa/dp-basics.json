@@ -1,0 +1,869 @@
+{
+  "id": "dp-basics",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "Dynamic Programming: The Basics",
+  "subtitle": "Greedy change-making failed for coins {1, 3, 4}, and trying every combination recursively took minutes for ₹500. Dynamic programming solves each sub-amount once, stores it, and builds the answer from smaller answers.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Spot overlapping subproblems and optimal substructure",
+      "step": 2
+    },
+    {
+      "text": "Top-down: recursion + memo",
+      "step": 3
+    },
+    {
+      "text": "Bottom-up: fill a table in dependency order",
+      "step": 4
+    },
+    {
+      "text": "The five-step DP recipe",
+      "step": 6
+    },
+    {
+      "text": "Saving memory with rolling arrays",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "state",
+      "label": "State"
+    },
+    {
+      "id": "solved",
+      "label": "Subproblems solved"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "coins",
+      "label": "Coins",
+      "sub": "{1, 3, 4}",
+      "icon": "star",
+      "x": 300,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "memo",
+      "label": "Memo / table",
+      "icon": "database",
+      "x": 700,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "d0",
+      "label": "·",
+      "sub": "amount 0",
+      "icon": "grid",
+      "x": 70,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d1",
+      "label": "·",
+      "sub": "amount 1",
+      "icon": "grid",
+      "x": 210,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d2",
+      "label": "·",
+      "sub": "amount 2",
+      "icon": "grid",
+      "x": 350,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d3",
+      "label": "·",
+      "sub": "amount 3",
+      "icon": "grid",
+      "x": 490,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d4",
+      "label": "·",
+      "sub": "amount 4",
+      "icon": "grid",
+      "x": 630,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d5",
+      "label": "·",
+      "sub": "amount 5",
+      "icon": "grid",
+      "x": 770,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "d6",
+      "label": "·",
+      "sub": "amount 6",
+      "icon": "grid",
+      "x": 910,
+      "y": 360,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "memo",
+      "to": "d0",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d1",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d2",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d3",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d4",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d5",
+      "optional": true
+    },
+    {
+      "from": "memo",
+      "to": "d6",
+      "optional": true
+    },
+    {
+      "from": "coins",
+      "to": "memo",
+      "optional": true
+    },
+    {
+      "from": "d0",
+      "to": "d1",
+      "optional": true
+    },
+    {
+      "from": "d1",
+      "to": "d2",
+      "optional": true
+    },
+    {
+      "from": "d2",
+      "to": "d3",
+      "optional": true
+    },
+    {
+      "from": "d0",
+      "to": "d3",
+      "optional": true
+    },
+    {
+      "from": "d3",
+      "to": "d4",
+      "optional": true
+    },
+    {
+      "from": "d1",
+      "to": "d4",
+      "optional": true
+    },
+    {
+      "from": "d0",
+      "to": "d4",
+      "optional": true
+    },
+    {
+      "from": "d4",
+      "to": "d5",
+      "optional": true
+    },
+    {
+      "from": "d2",
+      "to": "d5",
+      "optional": true
+    },
+    {
+      "from": "d1",
+      "to": "d5",
+      "optional": true
+    },
+    {
+      "from": "d5",
+      "to": "d6",
+      "optional": true
+    },
+    {
+      "from": "d3",
+      "to": "d6",
+      "optional": true
+    },
+    {
+      "from": "d2",
+      "to": "d6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Exponential change-making",
+      "body": [
+        "A wallet feature pays an amount with the **fewest coupons**, denominations {1, 3, 4}. Greedy is wrong (6 → 4+1+1 instead of 3+3). So someone wrote recursion: `minCoins(n) = 1 + min(minCoins(n−1), minCoins(n−3), minCoins(n−4))`.",
+        "It's correct — and takes **minutes** for 500, because `minCoins(490)` is recomputed thousands of times via different paths."
+      ],
+      "show": [
+        "coins",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "warn": [
+        "d2",
+        "d1"
+      ],
+      "nodeSub": {
+        "d0": "amount 0",
+        "d1": "computed ×5",
+        "d2": "computed ×4",
+        "d3": "amount 3",
+        "d4": "amount 4",
+        "d5": "amount 5",
+        "d6": "amount 6"
+      },
+      "nodeLabel": {
+        "d0": "?",
+        "d1": "?",
+        "d2": "?",
+        "d3": "?",
+        "d4": "?",
+        "d5": "?",
+        "d6": "?"
+      },
+      "flows": [
+        {
+          "from": "d5",
+          "to": "d6",
+          "kind": "miss"
+        },
+        {
+          "from": "d3",
+          "to": "d6",
+          "kind": "miss"
+        },
+        {
+          "from": "d2",
+          "to": "d6",
+          "kind": "miss"
+        },
+        {
+          "from": "d1",
+          "to": "d5",
+          "kind": "miss"
+        },
+        {
+          "from": "d2",
+          "to": "d5",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "state": "amount",
+        "solved": "exponential calls",
+        "cost": "≈ 3ⁿ"
+      },
+      "quiz": {
+        "question": "What's the simplest fix that keeps the same recursion?",
+        "options": [
+          {
+            "text": "Cache each minCoins(n) result the first time it's computed",
+            "correct": true,
+            "why": "Yes — memoisation. Only n + 1 distinct subproblems exist, so the work drops to O(n · coins)."
+          },
+          {
+            "text": "Switch to greedy",
+            "why": "Greedy is fast but gives wrong answers for these coins."
+          },
+          {
+            "text": "Increase the recursion limit",
+            "why": "It doesn't reduce repeated work."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Two properties that mean “use DP”",
+      "body": [
+        "**Optimal substructure**: the best answer for 6 is built from the best answers for smaller amounts (6 − 1, 6 − 3, 6 − 4) plus one coin.",
+        "**Overlapping subproblems**: those smaller problems repeat across branches. Only **7 distinct subproblems** exist for amount 6 (0…6), yet naive recursion solves them dozens of times.",
+        "Both present → **dynamic programming**: solve each subproblem **once**, store it, reuse it."
+      ],
+      "show": [
+        "coins",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "d6"
+      ],
+      "nodeLabel": {
+        "d0": "?",
+        "d1": "?",
+        "d2": "?",
+        "d3": "?",
+        "d4": "?",
+        "d5": "?",
+        "d6": "?"
+      },
+      "flows": [
+        {
+          "from": "d5",
+          "to": "d6",
+          "kind": "request",
+          "label": "+1 coin (1)"
+        },
+        {
+          "from": "d3",
+          "to": "d6",
+          "kind": "request",
+          "label": "+1 coin (3)"
+        },
+        {
+          "from": "d2",
+          "to": "d6",
+          "kind": "request",
+          "label": "+1 coin (4)"
+        }
+      ],
+      "metrics": {
+        "state": "amount 0…6",
+        "solved": "7 distinct",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Top-down: memoise the recursion",
+      "body": [
+        "Keep the recursive definition; add a **memo** (hash map or array). Before computing `minCoins(n)`, check the memo; after computing, store it.",
+        "Each amount is solved once, each solution tries 3 coins: **O(n · k)** time, O(n) memory. Easy to write, computes only the subproblems actually needed — but it's still recursion (watch stack depth for large n)."
+      ],
+      "show": [
+        "coins",
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "memo"
+      ],
+      "nodeSub": {
+        "memo": "n → answer"
+      },
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "?",
+        "d6": "?"
+      },
+      "flows": [
+        {
+          "from": "memo",
+          "to": "d3",
+          "kind": "hit",
+          "label": "cached"
+        },
+        {
+          "from": "memo",
+          "to": "d4",
+          "kind": "hit",
+          "label": "cached"
+        }
+      ],
+      "metrics": {
+        "state": "amount",
+        "solved": "5 of 7",
+        "cost": "O(n · k)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Bottom-up: fill the table",
+      "body": [
+        "**Tabulation** removes recursion entirely: create `dp[0..n]`, set `dp[0] = 0`, and fill amounts **in increasing order** so every dependency is ready. `dp[5] = 1 + min(dp[4], dp[2], dp[1]) = 2`. `dp[6] = 1 + min(dp[5], dp[3], dp[2]) = **2**` (3 + 3).",
+        "A plain loop: no stack limits, cache-friendly, easy to optimise."
+      ],
+      "show": [
+        "coins",
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "d6"
+      ],
+      "nodeSub": {
+        "d0": "0 coins",
+        "d1": "1",
+        "d2": "1+1",
+        "d3": "3",
+        "d4": "4",
+        "d5": "4+1",
+        "d6": "3+3"
+      },
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2"
+      },
+      "flows": [
+        {
+          "from": "d5",
+          "to": "d6",
+          "kind": "request",
+          "label": "dp[5]+1 = 3"
+        },
+        {
+          "from": "d3",
+          "to": "d6",
+          "kind": "hit",
+          "label": "dp[3]+1 = 2"
+        },
+        {
+          "from": "d2",
+          "to": "d6",
+          "kind": "request",
+          "label": "dp[2]+1 = 3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "d6",
+          "text": "2 coins",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "state": "dp[i]",
+        "solved": "7 of 7",
+        "cost": "O(n · k)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Both styles, plus reconstructing **which** coins were used by remembering the best choice per amount."
+      ],
+      "show": [
+        "coins",
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2"
+      },
+      "metrics": {
+        "state": "dp[i]",
+        "solved": "n + 1",
+        "cost": "O(n · k)"
+      },
+      "code": {
+        "title": "Fewest coins: memoised and tabulated",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function minCoins(coins, amount) {",
+              "  const dp = new Array(amount + 1).fill(Infinity);",
+              "  dp[0] = 0;",
+              "  for (let i = 1; i <= amount; i++) {",
+              "    for (const c of coins) {",
+              "      if (c <= i && dp[i - c] + 1 < dp[i]) dp[i] = dp[i - c] + 1;",
+              "    }",
+              "  }",
+              "  return dp[amount] === Infinity ? -1 : dp[amount];",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int minCoins(int[] coins, int amount) {",
+              "    int[] dp = new int[amount + 1];",
+              "    Arrays.fill(dp, Integer.MAX_VALUE);",
+              "    dp[0] = 0;",
+              "    for (int i = 1; i <= amount; i++)",
+              "        for (int c : coins)",
+              "            if (c <= i && dp[i - c] != Integer.MAX_VALUE)",
+              "                dp[i] = Math.min(dp[i], dp[i - c] + 1);",
+              "    return dp[amount] == Integer.MAX_VALUE ? -1 : dp[amount];",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from functools import cache",
+              "",
+              "def min_coins_top_down(coins, amount):",
+              "    @cache",
+              "    def best(n):",
+              "        if n == 0:",
+              "            return 0",
+              "        options = [best(n - c) for c in coins if c <= n]",
+              "        return 1 + min(options, default=float(\"inf\"))",
+              "    result = best(amount)",
+              "    return -1 if result == float(\"inf\") else result",
+              "",
+              "def min_coins(coins, amount):",
+              "    INF = float(\"inf\")",
+              "    dp = [0] + [INF] * amount            # dp[i] = fewest coins for amount i",
+              "    pick = [0] * (amount + 1)            # last coin used, to rebuild the answer",
+              "    for i in range(1, amount + 1):       # dependency order: smaller amounts first",
+              "        for c in coins:",
+              "            if c <= i and dp[i - c] + 1 < dp[i]:",
+              "                dp[i], pick[i] = dp[i - c] + 1, c",
+              "    if dp[amount] == INF:",
+              "        return None",
+              "    used, i = [], amount",
+              "    while i:",
+              "        used.append(pick[i]); i -= pick[i]",
+              "    return used                          # min_coins([1, 3, 4], 6) -> [3, 3]"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "int minCoins(const std::vector<int>& coins, int amount) {",
+              "    const int INF = INT_MAX / 2;",
+              "    std::vector<int> dp(amount + 1, INF);",
+              "    dp[0] = 0;",
+              "    for (int i = 1; i <= amount; ++i)",
+              "        for (int c : coins)",
+              "            if (c <= i) dp[i] = std::min(dp[i], dp[i - c] + 1);",
+              "    return dp[amount] >= INF ? -1 : dp[amount];",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The five-step recipe",
+      "body": [
+        "1. **State**: what does `dp[i]` (or `dp[i][j]`) mean, in words? 2. **Recurrence**: how is it built from smaller states? 3. **Base cases**. 4. **Order**: fill so dependencies come first. 5. **Answer**: which cell (or max over cells) is the result — and keep choice pointers if you need the actual solution.",
+        "Most of the difficulty is step 1. If the state doesn't capture everything the future depends on, the recurrence will be wrong."
+      ],
+      "show": [
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "memo"
+      ],
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2",
+        "memo": "state · rule · base · order · answer"
+      },
+      "metrics": {
+        "state": "define first",
+        "solved": "—",
+        "cost": "states × transitions"
+      },
+      "keyIdea": "DP cost = number of states × work per state. Here: (n + 1) amounts × 3 coins."
+    },
+    {
+      "kind": "concept",
+      "title": "Saving memory",
+      "body": [
+        "If `dp[i]` only depends on the last few entries, keep only those. Fibonacci needs two variables, not an array: **O(1) memory**. Coin change depends on `dp[i − 4]` at most, so a ring of 5 entries suffices.",
+        "For 2-D tables (next lessons) where row i depends only on row i − 1, keep **two rows** — O(n) memory instead of O(n · m). That's what makes diffing large files feasible."
+      ],
+      "show": [
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "dim": [
+        "d0",
+        "d1"
+      ],
+      "nodeSub": {
+        "d0": "dropped",
+        "d1": "dropped",
+        "d2": "kept",
+        "d3": "kept",
+        "d4": "kept",
+        "d5": "kept",
+        "d6": "current"
+      },
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2"
+      },
+      "metrics": {
+        "state": "last 5 only",
+        "solved": "—",
+        "cost": "O(1) memory"
+      },
+      "code": {
+        "title": "Fibonacci in O(1) memory",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function fib(n) {",
+              "  let prev = 0, cur = 1;                 // dp[i-1], dp[i]",
+              "  for (let i = 0; i < n; i++) [prev, cur] = [cur, prev + cur];",
+              "  return prev;                           // fib(n), no array, no recursion",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def fib(n):",
+              "    prev, cur = 0, 1",
+              "    for _ in range(n):",
+              "        prev, cur = cur, prev + cur",
+              "    return prev"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Is it really a DP problem?",
+      "body": [
+        "Signals: “**minimum/maximum** …”, “**how many ways** …”, “**can we** reach …”, decisions made in sequence, and a brute force that revisits the same situations. Typical shapes: sequences (1-D), two strings or grid (2-D), items × capacity (knapsack), intervals (`dp[i][j]` over a range), trees (DP over children), bitmasks (small sets).",
+        "Not DP: subproblems don't repeat (plain divide and conquer, like merge sort) or the state would be astronomically large (then: heuristics, approximation, or solvers)."
+      ],
+      "show": [
+        "coins",
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2"
+      },
+      "metrics": {
+        "state": "—",
+        "solved": "—",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "Which problem is the best fit for dynamic programming?",
+        "options": [
+          {
+            "text": "Number of ways to tile a 2 × n floor with 2 × 1 tiles",
+            "correct": true,
+            "why": "Yes — ways(n) = ways(n−1) + ways(n−2): overlapping subproblems with a tiny state."
+          },
+          {
+            "text": "Sorting a list of orders",
+            "why": "Divide-and-conquer sorts don't revisit the same subproblems."
+          },
+          {
+            "text": "Finding an item by id in a hash map",
+            "why": "Single O(1) lookup; nothing to combine."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "DP = **optimal substructure + overlapping subproblems** → solve each subproblem once.",
+        "**Top-down** (memo) is the fastest to write; **bottom-up** (table) avoids recursion and enables memory tricks.",
+        "Recipe: **state → recurrence → base → order → answer**. Cost = states × transitions.",
+        "Keep only what the recurrence needs: rolling arrays."
+      ],
+      "show": [
+        "coins",
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "focus": [
+        "d6"
+      ],
+      "nodeLabel": {
+        "d0": "0",
+        "d1": "1",
+        "d2": "2",
+        "d3": "1",
+        "d4": "1",
+        "d5": "2",
+        "d6": "2"
+      },
+      "metrics": {
+        "state": "dp[i]",
+        "solved": "n + 1",
+        "cost": "O(n · k)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Pick non-adjacent ad slots”",
+      "body": [
+        "A video has n ad slots with values; you can't use two adjacent slots. Maximise total value. (Classic “house robber”.)"
+      ],
+      "show": [
+        "memo",
+        "d0",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5",
+        "d6"
+      ],
+      "nodeSub": {
+        "d0": "take",
+        "d1": "",
+        "d2": "",
+        "d3": "take",
+        "d4": "",
+        "d5": "take",
+        "d6": ""
+      },
+      "nodeLabel": {
+        "d0": "5",
+        "d1": "1",
+        "d2": "3",
+        "d3": "9",
+        "d4": "2",
+        "d5": "6",
+        "d6": "4"
+      },
+      "metrics": {
+        "state": "best[i]",
+        "solved": "n",
+        "cost": "O(n)"
+      },
+      "answer": [
+        "**State**: `best[i]` = max value using slots 0..i. **Recurrence**: `best[i] = max(best[i−1], best[i−2] + value[i])` — skip slot i, or take it and skip i−1.",
+        "**Base**: best[0] = v0, best[1] = max(v0, v1). **Answer**: best[n−1].",
+        "O(n) time, O(1) memory with two variables. For [5, 1, 3, 9, 2, 6, 4]: 5 + 9 + 6 = 20.",
+        "Variant: slots in a **circle** → run twice (exclude first, or exclude last) and take the max."
+      ]
+    }
+  ]
+}

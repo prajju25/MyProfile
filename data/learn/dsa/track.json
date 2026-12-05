@@ -277,7 +277,9 @@
           "id": "dp-basics",
           "title": "Dynamic Programming: The Basics",
           "summary": "Overlapping subproblems, memoisation and tabulation.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "knapsack",
