@@ -127,7 +127,9 @@
           "id": "tree-traversal",
           "title": "Binary Trees & Traversals",
           "summary": "Pre-, in-, post-order and level order — and when each one matters.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Beginner"
         },
         {
           "id": "bst",
