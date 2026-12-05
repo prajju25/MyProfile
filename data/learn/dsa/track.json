@@ -345,8 +345,10 @@
         {
           "id": "lru-cache",
           "title": "LRU & LFU Caches",
-          "summary": "Hash map + linked list: O(1) eviction behind every cache.",
-          "status": "soon"
+          "summary": "O(1) get/put with eviction: the hash-map-plus-list design, and LFU, CLOCK and TinyLFU.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "skip-lists",

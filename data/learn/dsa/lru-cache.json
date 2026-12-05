@@ -1,0 +1,814 @@
+{
+  "id": "lru-cache",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "LRU Cache: Hash Map + Linked List",
+  "subtitle": "An in-process product cache kept growing until the service ran out of memory. A bounded cache that evicts the least-recently-used entry — with O(1) get and put — is a hash map and a doubly linked list working together.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why a cache needs a bound and an eviction policy",
+      "step": 1
+    },
+    {
+      "text": "Map for lookup + doubly linked list for recency",
+      "step": 2
+    },
+    {
+      "text": "get and put in O(1)",
+      "step": 3
+    },
+    {
+      "text": "Approximations in practice: CLOCK, sampled LRU, sharding",
+      "step": 5
+    },
+    {
+      "text": "Scan resistance: LFU, 2Q, ARC, W-TinyLFU",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "size",
+      "label": "Size"
+    },
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "client",
+      "label": "Service",
+      "sub": "get / put",
+      "icon": "server",
+      "x": 150,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "map",
+      "label": "Hash map",
+      "sub": "key → list node",
+      "icon": "database",
+      "x": 500,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "db",
+      "label": "Database",
+      "sub": "slow · 20 ms",
+      "icon": "database",
+      "x": 850,
+      "y": 90,
+      "tone": "pink"
+    },
+    {
+      "id": "l0",
+      "label": "·",
+      "icon": "grid",
+      "x": 110,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "l1",
+      "label": "·",
+      "icon": "grid",
+      "x": 300,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "l2",
+      "label": "·",
+      "icon": "grid",
+      "x": 490,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "l3",
+      "label": "·",
+      "icon": "grid",
+      "x": 680,
+      "y": 300,
+      "tone": "violet"
+    },
+    {
+      "id": "l4",
+      "label": "·",
+      "icon": "grid",
+      "x": 870,
+      "y": 300,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "client",
+      "to": "map"
+    },
+    {
+      "from": "map",
+      "to": "db",
+      "optional": true
+    },
+    {
+      "from": "map",
+      "to": "l0",
+      "optional": true
+    },
+    {
+      "from": "map",
+      "to": "l1",
+      "optional": true
+    },
+    {
+      "from": "map",
+      "to": "l2",
+      "optional": true
+    },
+    {
+      "from": "map",
+      "to": "l3",
+      "optional": true
+    },
+    {
+      "from": "map",
+      "to": "l4",
+      "optional": true
+    },
+    {
+      "from": "l0",
+      "to": "l1"
+    },
+    {
+      "from": "l1",
+      "to": "l2"
+    },
+    {
+      "from": "l2",
+      "to": "l3"
+    },
+    {
+      "from": "l3",
+      "to": "l4"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A cache that never forgets",
+      "body": [
+        "Product lookups were cached in a plain `Map` to avoid 20 ms database calls. Every product ever viewed stayed in memory; after a few days the service hit its memory limit and restarted — throwing away the whole cache.",
+        "We need a **capacity**, and a rule for what to drop. Most traffic is for recently viewed items, so drop the **least recently used**."
+      ],
+      "show": [
+        "client",
+        "map",
+        "db"
+      ],
+      "warn": [
+        "map"
+      ],
+      "nodeSub": {
+        "map": "2.1 M entries · OOM"
+      },
+      "flows": [
+        {
+          "from": "client",
+          "to": "map",
+          "kind": "request",
+          "label": "get(p42)"
+        },
+        {
+          "from": "map",
+          "to": "db",
+          "kind": "miss",
+          "label": "load"
+        }
+      ],
+      "metrics": {
+        "size": "unbounded",
+        "op": "get",
+        "cost": "memory ↑"
+      },
+      "quiz": {
+        "question": "Which structure alone gives O(1) lookup *and* O(1) “find the least recently used”?",
+        "options": [
+          {
+            "text": "None alone — combine a hash map (lookup) with a doubly linked list ordered by recency",
+            "correct": true,
+            "why": "Right — the map points at list nodes, so both operations are O(1)."
+          },
+          {
+            "text": "A min-heap on last-access time",
+            "why": "Updating an entry's timestamp on every get is O(log n), and lookup by key needs another structure."
+          },
+          {
+            "text": "A sorted array of keys",
+            "why": "Moving an item to the front is O(n)."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Two structures, one cache",
+      "body": [
+        "A **doubly linked list** keeps entries in recency order: head = most recent, tail = least recent. Moving a node or removing the tail is **O(1)** — *if you already hold the node*.",
+        "A **hash map** from key → list node gives you the node in O(1). Together: O(1) lookup, O(1) reorder, O(1) eviction. Capacity here: 5."
+      ],
+      "show": [
+        "client",
+        "map",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "nodeSub": {
+        "l0": "most recent",
+        "l4": "least recent"
+      },
+      "nodeLabel": {
+        "l0": "p7",
+        "l1": "p42",
+        "l2": "p3",
+        "l3": "p19",
+        "l4": "p8"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "l1",
+          "kind": "request",
+          "label": "p42 → node"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "—",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "get(p42): hit → move to front",
+      "body": [
+        "Look up `p42` in the map → its node. **Unlink** it (fix its neighbours' pointers) and **insert at the head**. Return the value.",
+        "Nothing is shifted or searched: a handful of pointer updates."
+      ],
+      "show": [
+        "client",
+        "map",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "focus": [
+        "l0"
+      ],
+      "nodeSub": {
+        "l0": "most recent",
+        "l4": "least recent"
+      },
+      "nodeLabel": {
+        "l0": "p42",
+        "l1": "p7",
+        "l2": "p3",
+        "l3": "p19",
+        "l4": "p8"
+      },
+      "flows": [
+        {
+          "from": "client",
+          "to": "map",
+          "kind": "request",
+          "label": "get(p42)"
+        },
+        {
+          "from": "map",
+          "to": "l0",
+          "kind": "hit",
+          "label": "move to head"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "get (hit)",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "put(p55) when full: evict the tail",
+      "body": [
+        "Cache is full. Remove the **tail** node (`p8`) from the list *and* from the map — that's why each node stores its key. Then insert `p55` at the head and add it to the map.",
+        "On a miss, the service loads from the database and calls `put`."
+      ],
+      "show": [
+        "client",
+        "map",
+        "db",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "focus": [
+        "l0"
+      ],
+      "warn": [
+        "l4"
+      ],
+      "nodeSub": {
+        "l0": "most recent",
+        "l4": "p8 evicted → p19 now last"
+      },
+      "nodeLabel": {
+        "l0": "p55",
+        "l1": "p42",
+        "l2": "p7",
+        "l3": "p3",
+        "l4": "p19"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "db",
+          "kind": "miss",
+          "label": "load p55"
+        },
+        {
+          "from": "map",
+          "to": "l4",
+          "kind": "miss",
+          "label": "evict p8"
+        },
+        {
+          "from": "map",
+          "to": "l0",
+          "kind": "hit",
+          "label": "insert p55"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "put (evict)",
+        "cost": "O(1)"
+      },
+      "code": {
+        "title": "LRU cache",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// Shortcut: a JS Map iterates in insertion order, so re-inserting = \"move to end\".",
+              "class LruCache {",
+              "  #map = new Map();",
+              "  constructor(capacity) { this.capacity = capacity; }",
+              "",
+              "  get(key) {",
+              "    if (!this.#map.has(key)) return undefined;",
+              "    const value = this.#map.get(key);",
+              "    this.#map.delete(key);",
+              "    this.#map.set(key, value);            // now the most recent",
+              "    return value;",
+              "  }",
+              "",
+              "  put(key, value) {",
+              "    this.#map.delete(key);",
+              "    if (this.#map.size >= this.capacity) {",
+              "      this.#map.delete(this.#map.keys().next().value);   // oldest = first key",
+              "    }",
+              "    this.#map.set(key, value);",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "ts",
+            "lines": [
+              "class Node<K, V> {",
+              "  prev: Node<K, V> | null = null;",
+              "  next: Node<K, V> | null = null;",
+              "  constructor(public key: K, public value: V) {}",
+              "}",
+              "",
+              "export class LruCache<K, V> {",
+              "  private readonly map = new Map<K, Node<K, V>>();",
+              "  private head: Node<K, V> | null = null;   // most recent",
+              "  private tail: Node<K, V> | null = null;   // least recent",
+              "",
+              "  constructor(private readonly capacity: number) {}",
+              "",
+              "  get(key: K): V | undefined {",
+              "    const node = this.map.get(key);",
+              "    if (!node) return undefined;",
+              "    this.unlink(node);",
+              "    this.pushFront(node);",
+              "    return node.value;",
+              "  }",
+              "",
+              "  put(key: K, value: V): void {",
+              "    const existing = this.map.get(key);",
+              "    if (existing) this.unlink(existing);",
+              "    else if (this.map.size === this.capacity && this.tail) {",
+              "      this.map.delete(this.tail.key);        // node stores its key for exactly this",
+              "      this.unlink(this.tail);",
+              "    }",
+              "    const node = existing ?? new Node(key, value);",
+              "    node.value = value;",
+              "    this.map.set(key, node);",
+              "    this.pushFront(node);",
+              "  }",
+              "",
+              "  private unlink(n: Node<K, V>): void {",
+              "    if (n.prev) n.prev.next = n.next; else this.head = n.next;",
+              "    if (n.next) n.next.prev = n.prev; else this.tail = n.prev;",
+              "    n.prev = n.next = null;",
+              "  }",
+              "",
+              "  private pushFront(n: Node<K, V>): void {",
+              "    n.next = this.head;",
+              "    if (this.head) this.head.prev = n;",
+              "    this.head = n;",
+              "    this.tail ??= n;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// LinkedHashMap is a hash map threaded with a doubly linked list.",
+              "class LruCache<K, V> extends LinkedHashMap<K, V> {",
+              "    private final int capacity;",
+              "",
+              "    LruCache(int capacity) {",
+              "        super(16, 0.75f, true);           // accessOrder = true: get() moves to the end",
+              "        this.capacity = capacity;",
+              "    }",
+              "",
+              "    @Override",
+              "    protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {",
+              "        return size() > capacity;         // evict least recently used after put",
+              "    }",
+              "}",
+              "// Not thread-safe: wrap it, or use Caffeine in production."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import OrderedDict",
+              "from functools import lru_cache",
+              "",
+              "class LRUCache:",
+              "    def __init__(self, capacity: int):",
+              "        self.capacity = capacity",
+              "        self.data: OrderedDict = OrderedDict()",
+              "",
+              "    def get(self, key):",
+              "        if key not in self.data:",
+              "            return None",
+              "        self.data.move_to_end(key)          # O(1): it's a linked list inside",
+              "        return self.data[key]",
+              "",
+              "    def put(self, key, value) -> None:",
+              "        self.data[key] = value",
+              "        self.data.move_to_end(key)",
+              "        if len(self.data) > self.capacity:",
+              "            self.data.popitem(last=False)   # least recently used",
+              "",
+              "@lru_cache(maxsize=1024)                    # memoise a pure function",
+              "def load_rates(currency: str): ..."
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "import \"container/list\"",
+              "",
+              "type entry struct {",
+              "    key   string",
+              "    value any",
+              "}",
+              "",
+              "type LRU struct {",
+              "    cap   int",
+              "    ll    *list.List               // front = most recent",
+              "    items map[string]*list.Element",
+              "}",
+              "",
+              "func NewLRU(capacity int) *LRU {",
+              "    return &LRU{cap: capacity, ll: list.New(), items: map[string]*list.Element{}}",
+              "}",
+              "",
+              "func (c *LRU) Get(key string) (any, bool) {",
+              "    if el, ok := c.items[key]; ok {",
+              "        c.ll.MoveToFront(el)",
+              "        return el.Value.(*entry).value, true",
+              "    }",
+              "    return nil, false",
+              "}",
+              "",
+              "func (c *LRU) Put(key string, value any) {",
+              "    if el, ok := c.items[key]; ok {",
+              "        el.Value.(*entry).value = value",
+              "        c.ll.MoveToFront(el)",
+              "        return",
+              "    }",
+              "    if c.ll.Len() == c.cap {",
+              "        oldest := c.ll.Back()",
+              "        c.ll.Remove(oldest)",
+              "        delete(c.items, oldest.Value.(*entry).key)",
+              "    }",
+              "    c.items[key] = c.ll.PushFront(&entry{key, value})",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Real caches approximate LRU",
+      "body": [
+        "Exact LRU writes to a shared list on **every read** — a contention hotspot under many threads. So: **sharded** caches (N independent LRUs by key hash), **buffered** recency updates (Caffeine records reads in ring buffers and replays them), and **approximations**.",
+        "**CLOCK** (OS page cache, Postgres buffer pool): a circular list with one *referenced* bit per entry; a hand sweeps, clearing bits and evicting the first entry whose bit is already 0. **Redis** samples a few keys and evicts the oldest of the sample."
+      ],
+      "show": [
+        "client",
+        "map",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "focus": [
+        "l3"
+      ],
+      "nodeSub": {
+        "l0": "ref 1",
+        "l1": "ref 1",
+        "l2": "ref 0",
+        "l3": "ref 0 ← hand",
+        "l4": "ref 1"
+      },
+      "nodeLabel": {
+        "l0": "p55",
+        "l1": "p42",
+        "l2": "p7",
+        "l3": "p3",
+        "l4": "p19"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "l3",
+          "kind": "miss",
+          "label": "evict (bit 0)"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "CLOCK sweep",
+        "cost": "≈ O(1)"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "One batch job flushes the cache",
+      "body": [
+        "A nightly export reads **every product once**. Each read becomes “most recent”, so the genuinely hot items are pushed out by thousands of one-off reads. The next morning the hit rate drops from 95% to 20%.",
+        "Pure LRU only knows **recency**, not **frequency**."
+      ],
+      "show": [
+        "client",
+        "map",
+        "db",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "warn": [
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "nodeSub": {
+        "l0": "one-off",
+        "l1": "one-off",
+        "l2": "one-off",
+        "l3": "one-off",
+        "l4": "one-off"
+      },
+      "nodeLabel": {
+        "l0": "p9001",
+        "l1": "p9000",
+        "l2": "p8999",
+        "l3": "p8998",
+        "l4": "p8997"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "db",
+          "kind": "miss",
+          "label": "hot items gone"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "scan",
+        "cost": "hit rate ↓"
+      },
+      "quiz": {
+        "question": "What makes a cache resistant to one-off scans?",
+        "options": [
+          {
+            "text": "Requiring evidence of reuse (frequency) before an item can displace a hot one",
+            "correct": true,
+            "why": "Yes — LFU variants, 2Q, ARC and W-TinyLFU all admit or protect items based on frequency."
+          },
+          {
+            "text": "A bigger cache",
+            "why": "Helps a little; a big enough scan still flushes it."
+          },
+          {
+            "text": "A shorter TTL",
+            "why": "Expires hot items sooner — the opposite of what you want."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Beyond LRU: LFU, 2Q, ARC, W-TinyLFU",
+      "body": [
+        "**LFU** evicts the least *frequently* used (with ageing so old favourites decay). **2Q / segmented LRU**: new items enter a probation queue and are promoted to the protected queue only on a second hit. **ARC** balances recency and frequency adaptively.",
+        "**W-TinyLFU** (Caffeine, Ristretto): a small LRU window plus a **Count-Min sketch** of access frequencies; a newcomer replaces the eviction candidate only if it's been seen more often. Near-optimal hit rates in a few bytes per entry."
+      ],
+      "show": [
+        "client",
+        "map",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "focus": [
+        "l0",
+        "l1"
+      ],
+      "nodeSub": {
+        "l0": "protected · 812 hits",
+        "l1": "protected · 430",
+        "l2": "probation · 1",
+        "l3": "protected · 77",
+        "l4": "protected · 51"
+      },
+      "nodeLabel": {
+        "l0": "p42",
+        "l1": "p7",
+        "l2": "p9001",
+        "l3": "p3",
+        "l4": "p19"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "l2",
+          "kind": "miss",
+          "label": "rejected: freq 1 < 51"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "admission",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A cache needs a **bound** and an **eviction policy**.",
+        "**LRU** = hash map (key → node) + doubly linked list (recency): get, put and evict in **O(1)**. Built in: `LinkedHashMap`, `OrderedDict`, JS `Map` order, `container/list`.",
+        "At scale: **sharding**, buffered updates, **CLOCK** and **sampled** LRU.",
+        "Scans hurt LRU → **2Q, ARC, W-TinyLFU** add frequency. In Java, just use **Caffeine**."
+      ],
+      "show": [
+        "client",
+        "map",
+        "db",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "focus": [
+        "l0"
+      ],
+      "nodeSub": {
+        "l0": "most recent",
+        "l4": "least recent"
+      },
+      "nodeLabel": {
+        "l0": "p42",
+        "l1": "p55",
+        "l2": "p7",
+        "l3": "p3",
+        "l4": "p19"
+      },
+      "flows": [
+        {
+          "from": "client",
+          "to": "map",
+          "kind": "request",
+          "label": "get"
+        },
+        {
+          "from": "map",
+          "to": "l0",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "get / put",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design an LFU cache with O(1) operations”",
+      "body": [
+        "Evict the least frequently used key; break ties by least recently used. `get` and `put` must be O(1)."
+      ],
+      "show": [
+        "map",
+        "l0",
+        "l1",
+        "l2",
+        "l3",
+        "l4"
+      ],
+      "nodeSub": {
+        "l0": "minFreq · LRU list",
+        "l1": "LRU list",
+        "l2": "LRU list",
+        "l3": "LRU list",
+        "l4": "LRU list"
+      },
+      "nodeLabel": {
+        "l0": "freq 1",
+        "l1": "freq 2",
+        "l2": "freq 3",
+        "l3": "freq 5",
+        "l4": "freq 9"
+      },
+      "flows": [
+        {
+          "from": "map",
+          "to": "l0",
+          "kind": "request",
+          "label": "evict from here"
+        }
+      ],
+      "metrics": {
+        "size": "—",
+        "op": "get / put",
+        "cost": "O(1)"
+      },
+      "answer": [
+        "`keyMap`: key → (value, freq, node). `freqMap`: freq → **doubly linked list** (LRU order) of keys with that frequency. Track **minFreq**.",
+        "`get`: remove the key from its freq list, add it to the `freq + 1` list's head; if the old list was minFreq and is now empty, `minFreq++`.",
+        "`put` new key when full: evict the **tail of `freqMap[minFreq]`**; insert the new key with freq 1 and set `minFreq = 1`.",
+        "All O(1). Mention production caveats: frequencies need **ageing** (halve counts periodically) or old hot keys never leave — which is what TinyLFU's sketch reset does."
+      ]
+    }
+  ]
+}
