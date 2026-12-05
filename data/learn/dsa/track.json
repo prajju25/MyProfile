@@ -167,7 +167,9 @@
           "id": "b-trees",
           "title": "B-Trees & B+ Trees",
           "summary": "Wide, shallow trees built for disks — the index under every database.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Advanced"
         },
         {
           "id": "segment-trees",
