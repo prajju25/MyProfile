@@ -370,8 +370,10 @@
         {
           "id": "sketches",
           "title": "HyperLogLog & Count-Min Sketch",
-          "summary": "Counting billions of uniques and heavy hitters in kilobytes.",
-          "status": "soon"
+          "summary": "Count distinct and estimate frequencies over huge streams in kilobytes.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "merkle-trees",
