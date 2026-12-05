@@ -1,0 +1,663 @@
+{
+  "id": "big-o",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Big-O & Complexity",
+  "subtitle": "The duplicate-order check took 3 ms in testing. In production, with 100× the data, it took 30 seconds. Nothing was broken — the algorithm just grew the way its Big-O said it would.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Count operations instead of timing a laptop",
+      "step": 2
+    },
+    {
+      "text": "The complexity classes you meet every week",
+      "step": 3
+    },
+    {
+      "text": "Swap an O(n²) scan for an O(n) hash lookup",
+      "step": 4
+    },
+    {
+      "text": "Spot O(n²) code hiding in innocent-looking lines",
+      "step": 7
+    },
+    {
+      "text": "Best, average, worst and amortised cost",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "n",
+      "label": "Input size n"
+    },
+    {
+      "id": "ops",
+      "label": "Operations"
+    },
+    {
+      "id": "time",
+      "label": "Time"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "req",
+      "label": "Import job",
+      "sub": "uploads orders",
+      "icon": "laptop",
+      "x": 110,
+      "y": 270,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Dedupe step",
+      "icon": "server",
+      "x": 340,
+      "y": 270,
+      "tone": "violet"
+    },
+    {
+      "id": "outer",
+      "label": "Outer loop",
+      "sub": "for each order",
+      "icon": "flow",
+      "x": 580,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "inner",
+      "label": "Inner loop",
+      "sub": "scan every other",
+      "icon": "flow",
+      "x": 830,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "set",
+      "label": "Hash set",
+      "sub": "ids seen so far",
+      "icon": "grid",
+      "x": 580,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "out",
+      "label": "Unique orders",
+      "icon": "database",
+      "x": 830,
+      "y": 420,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "req",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "outer",
+      "optional": true
+    },
+    {
+      "from": "outer",
+      "to": "inner",
+      "optional": true
+    },
+    {
+      "from": "api",
+      "to": "set",
+      "optional": true
+    },
+    {
+      "from": "set",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "api",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "3 ms in test, 30 s in production",
+      "body": [
+        "A nightly import removes duplicate orders before saving them. In testing — **1,000 orders** — the dedupe step takes 3 ms.",
+        "A big customer uploads **100,000 orders**. Same code, same server: the step runs for **30 seconds** and the job times out. The data grew **100×**; the time grew **10,000×**."
+      ],
+      "show": [
+        "req",
+        "api",
+        "outer",
+        "inner",
+        "out"
+      ],
+      "warn": [
+        "api"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "api",
+          "kind": "request",
+          "label": "100,000 orders"
+        },
+        {
+          "from": "api",
+          "to": "outer",
+          "kind": "request"
+        },
+        {
+          "from": "outer",
+          "to": "inner",
+          "kind": "miss",
+          "label": "compare with all"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "api",
+          "text": "30 s → timeout",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "n": "100,000",
+        "ops": "≈ 5 billion",
+        "time": "30 s"
+      },
+      "quiz": {
+        "question": "Data grew 100×, time grew 10,000×. What does that tell you?",
+        "options": [
+          {
+            "text": "The work grows with the square of the input — O(n²)",
+            "correct": true,
+            "why": "Yes. 100² = 10,000. Two nested passes over the data multiply."
+          },
+          {
+            "text": "The server was overloaded that night",
+            "why": "A busy server adds a constant factor, not a 100× extra multiplier that tracks input size."
+          },
+          {
+            "text": "The database is slow at writing 100k rows",
+            "why": "The time is spent before any write — in the comparison loop."
+          }
+        ]
+      },
+      "code": {
+        "title": "The original dedupe",
+        "note": "Looks harmless: two loops, one comparison.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// For every order, look through all the ones we've already kept.",
+              "function dedupe(orders) {",
+              "  const unique = [];",
+              "  for (const order of orders) {                        // n times…",
+              "    const seen = unique.some((u) => u.id === order.id); // …scan up to n items",
+              "    if (!seen) unique.push(order);",
+              "  }",
+              "  return unique;                                       // ≈ n²/2 comparisons",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "List<Order> dedupe(List<Order> orders) {",
+              "    List<Order> unique = new ArrayList<>();",
+              "    for (Order order : orders) {                       // n times...",
+              "        boolean seen = false;",
+              "        for (Order u : unique) {                       // ...scan up to n items",
+              "            if (u.id().equals(order.id())) { seen = true; break; }",
+              "        }",
+              "        if (!seen) unique.add(order);",
+              "    }",
+              "    return unique;                                     // ~ n^2 / 2 comparisons",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def dedupe(orders):",
+              "    unique = []",
+              "    for order in orders:                               # n times...",
+              "        if not any(u[\"id\"] == order[\"id\"] for u in unique):   # ...scan up to n items",
+              "            unique.append(order)",
+              "    return unique                                      # ~ n^2 / 2 comparisons"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Count steps, not milliseconds",
+      "body": [
+        "Timing depends on the machine. **Counting basic operations** doesn't. The nested loop does about **n²/2** comparisons: 1k orders → 500 thousand; 100k orders → **5 billion**.",
+        "**Big-O** keeps only how the count *grows* as n grows: drop constants and smaller terms. n²/2 + 3n + 7 is **O(n²)**. It answers one question — *what happens when the input gets 10× bigger?*",
+        "O(n): 10× data → 10× time. O(n²): 10× data → **100× time**. O(log n): 10× data → a few more steps."
+      ],
+      "show": [
+        "api",
+        "outer",
+        "inner"
+      ],
+      "focus": [
+        "outer",
+        "inner"
+      ],
+      "nodeSub": {
+        "outer": "runs n times",
+        "inner": "runs ≤ n times each"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "outer",
+          "kind": "request",
+          "label": "n"
+        },
+        {
+          "from": "outer",
+          "to": "inner",
+          "kind": "request",
+          "label": "× n"
+        }
+      ],
+      "metrics": {
+        "n": "1k → 100k",
+        "ops": "500k → 5 B",
+        "time": "×10,000"
+      },
+      "keyIdea": "Big-O describes growth, not speed. It tells you what a 10× bigger input will cost before production tells you."
+    },
+    {
+      "kind": "concept",
+      "title": "The classes you'll meet every week",
+      "body": [
+        "At **n = 1 million**, roughly:",
+        "**O(1)** — 1 step (hash lookup, array index) · **O(log n)** — 20 steps (binary search, B-tree index) · **O(n)** — 1 M (one scan) · **O(n log n)** — 20 M (good sorting) · **O(n²)** — 10¹² (nested loops: hours) · **O(2ⁿ)** — never finishes (trying every subset).",
+        "Most performance wins in real code are moving one rung down this ladder — usually from n² to n or n log n."
+      ],
+      "show": [
+        "api",
+        "outer",
+        "inner",
+        "set"
+      ],
+      "focus": [
+        "set"
+      ],
+      "warn": [
+        "inner"
+      ],
+      "nodeSub": {
+        "set": "O(1) lookup",
+        "inner": "O(n) scan",
+        "outer": "O(n) loop"
+      },
+      "metrics": {
+        "n": "1,000,000",
+        "ops": "20 vs 10¹²",
+        "time": "µs vs hours"
+      },
+      "quiz": {
+        "question": "A 1-million-row table has a B-tree index on id. Roughly how many index levels does a lookup touch?",
+        "options": [
+          {
+            "text": "A handful — a wide B-tree is O(log n) with a big base",
+            "correct": true,
+            "why": "Right: with ~500 keys per node, 1 M rows is 3 levels. log grows painfully slowly."
+          },
+          {
+            "text": "About 1,000",
+            "why": "That's √n — not how tree indexes grow."
+          },
+          {
+            "text": "About 1,000,000",
+            "why": "That's a full table scan — what the index exists to avoid."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Remember what you've seen",
+      "body": [
+        "Replace “scan everything I kept” with “ask a **hash set** if I've seen this id”. A hash-set lookup is **O(1) on average**, so the whole dedupe becomes **O(n)**.",
+        "100,000 orders → 100,000 lookups. The job drops from 30 s to **about 10 ms**."
+      ],
+      "show": [
+        "req",
+        "api",
+        "set",
+        "out"
+      ],
+      "focus": [
+        "set"
+      ],
+      "flows": [
+        {
+          "from": "req",
+          "to": "api",
+          "kind": "request",
+          "label": "100,000 orders"
+        },
+        {
+          "from": "api",
+          "to": "set",
+          "kind": "hit",
+          "label": "seen id? O(1)"
+        },
+        {
+          "from": "set",
+          "to": "out",
+          "kind": "response",
+          "label": "keep first"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "set",
+          "text": "O(n) total",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "n": "100,000",
+        "ops": "≈ 100,000",
+        "time": "≈ 10 ms"
+      },
+      "code": {
+        "title": "O(n) dedupe with a hash set",
+        "note": "Same output and order. The set costs O(n) extra memory — a classic time-for-space trade.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function dedupe(orders) {",
+              "  const seen = new Set();                 // hash set: O(1) average add/has",
+              "  const unique = [];",
+              "  for (const order of orders) {           // one pass: O(n)",
+              "    if (seen.has(order.id)) continue;     // duplicate → skip",
+              "    seen.add(order.id);",
+              "    unique.push(order);",
+              "  }",
+              "  return unique;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "List<Order> dedupe(List<Order> orders) {",
+              "    Set<String> seen = new HashSet<>();   // O(1) average add/contains",
+              "    List<Order> unique = new ArrayList<>();",
+              "    for (Order order : orders) {          // one pass: O(n)",
+              "        if (seen.add(order.id())) {       // add() returns false if already present",
+              "            unique.add(order);",
+              "        }",
+              "    }",
+              "    return unique;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def dedupe(orders):",
+              "    seen = set()                          # hash set: O(1) average membership",
+              "    unique = []",
+              "    for order in orders:                  # one pass: O(n)",
+              "        if order[\"id\"] in seen:",
+              "            continue                      # duplicate -> skip",
+              "        seen.add(order[\"id\"])",
+              "        unique.append(order)",
+              "    return unique"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::vector<Order> dedupe(const std::vector<Order>& orders) {",
+              "    std::unordered_set<std::string> seen;        // hash set",
+              "    seen.reserve(orders.size());                 // avoid rehashing as it grows",
+              "    std::vector<Order> unique;",
+              "    for (const auto& order : orders) {           // one pass: O(n)",
+              "        if (seen.insert(order.id).second) {      // .second == true if newly inserted",
+              "            unique.push_back(order);",
+              "        }",
+              "    }",
+              "    return unique;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Space complexity: memory is a cost too",
+      "body": [
+        "The set holds up to n ids, so the fast version uses **O(n) extra space**; the slow one also kept a list of size n. Here memory didn't get worse — but it often does.",
+        "Typical trades: **cache / index / hash set** (spend memory, save time) · **sort in place** (save memory, maybe lose stability) · **streaming** (O(1) memory, one pass, no going back).",
+        "Recursion has a hidden space cost: every level holds a stack frame. A recursive DFS on a 1 M-node chain is **O(n) stack** — and a stack overflow."
+      ],
+      "show": [
+        "api",
+        "set",
+        "out"
+      ],
+      "focus": [
+        "set"
+      ],
+      "nodeSub": {
+        "set": "O(n) memory"
+      },
+      "metrics": {
+        "n": "100,000",
+        "ops": "O(n) time",
+        "time": "O(n) space"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "O(n²) hiding in one line",
+      "body": [
+        "Quadratic code rarely looks like two loops. Each of these is **O(n) per call**, so calling it inside a loop is O(n²):",
+        "`list.contains(x)` / `arr.includes(x)` / `x in list` · `arr.shift()` or `list.remove(0)` (moves every element) · `str += piece` in a loop (copies the whole string in Java, often in Python) · `arr.indexOf()` · an **ORM query per row** (the N+1 problem — n round-trips)."
+      ],
+      "show": [
+        "api",
+        "outer",
+        "inner"
+      ],
+      "warn": [
+        "inner"
+      ],
+      "nodeSub": {
+        "inner": "includes() / shift() / +="
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "outer",
+          "kind": "request"
+        },
+        {
+          "from": "outer",
+          "to": "inner",
+          "kind": "miss",
+          "label": "hidden O(n)"
+        }
+      ],
+      "metrics": {
+        "n": "n",
+        "ops": "n × n",
+        "time": "O(n²)"
+      },
+      "quiz": {
+        "question": "Which loop body is O(1) per iteration?",
+        "options": [
+          {
+            "text": "`if (map.has(key)) count++`",
+            "correct": true,
+            "why": "Correct — a hash lookup is O(1) on average."
+          },
+          {
+            "text": "`if (!list.includes(key)) list.push(key)`",
+            "why": "includes() scans the list: O(n) per iteration."
+          },
+          {
+            "text": "`queue.shift()` on a JS array",
+            "why": "shift() re-indexes every remaining element: O(n). Use a real queue or an index pointer."
+          },
+          {
+            "text": "`result = result + line` on a Java String",
+            "why": "Strings are immutable — each + copies everything so far. Use StringBuilder."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Halving: where O(log n) comes from",
+      "body": [
+        "Anything that **throws away half the remaining work each step** is O(log n): binary search, balanced trees, B-tree indexes, `git bisect`. log₂(1 billion) ≈ **30**.",
+        "Often the right move is **sort once, then search fast**: O(n log n) to sort + O(log n) per query beats O(n) per query as soon as you have more than a few queries."
+      ],
+      "show": [
+        "api",
+        "set",
+        "out"
+      ],
+      "focus": [
+        "set"
+      ],
+      "nodeSub": {
+        "set": "binary search: O(log n)"
+      },
+      "nodeLabel": {
+        "set": "Sorted ids"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "set",
+          "kind": "request",
+          "label": "look up id"
+        },
+        {
+          "from": "set",
+          "to": "out",
+          "kind": "response",
+          "label": "≤ 30 steps for 1 B"
+        }
+      ],
+      "metrics": {
+        "n": "1 billion",
+        "ops": "≈ 30",
+        "time": "µs"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Best, average, worst — and amortised",
+      "body": [
+        "**Worst case** is the promise you can rely on. Quick sort is O(n log n) on average but **O(n²) worst case**; hash lookups are O(1) average but O(n) if every key collides.",
+        "**Amortised** cost averages over a sequence: a dynamic array occasionally copies everything when it grows, but doubling makes each append **O(1) amortised**.",
+        "When latency matters (p99, real-time), care about the worst case. When throughput matters (batch jobs), the average is usually what you pay."
+      ],
+      "show": [
+        "api",
+        "set",
+        "outer"
+      ],
+      "focus": [
+        "set"
+      ],
+      "nodeSub": {
+        "set": "O(1) avg · O(n) worst",
+        "outer": "amortised O(1) append"
+      },
+      "metrics": {
+        "n": "—",
+        "ops": "avg vs worst",
+        "time": "p50 vs p99"
+      },
+      "goodToKnow": "Big-O ignores constants, but production doesn't: an O(n) scan over a contiguous array can beat an O(log n) walk over scattered tree nodes for small n, because of CPU caches."
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Big-O = how work grows** with input size; constants and small terms are dropped.",
+        "Ladder: **1 → log n → n → n log n → n² → 2ⁿ**. Most wins are one rung down.",
+        "Watch for **hidden O(n)** calls inside loops: includes, shift, string +=, a query per row.",
+        "Trade **memory for time** with hash sets, indexes and caches; know your **worst case** when latency matters."
+      ],
+      "show": [
+        "req",
+        "api",
+        "outer",
+        "inner",
+        "set",
+        "out"
+      ],
+      "focus": [
+        "set"
+      ],
+      "dim": [
+        "inner",
+        "outer"
+      ],
+      "metrics": {
+        "n": "100,000",
+        "ops": "≈ 100,000",
+        "time": "≈ 10 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Find duplicate ids in 10 billion records”",
+      "body": [
+        "A favourite follow-up: the hash set is O(n) — but 10 billion ids don't fit in one machine's memory. What now?"
+      ],
+      "show": [
+        "req",
+        "api",
+        "set",
+        "out"
+      ],
+      "focus": [
+        "api"
+      ],
+      "metrics": {
+        "n": "10 billion",
+        "ops": "O(n)",
+        "time": "2 passes"
+      },
+      "answer": [
+        "**Clarify:** exact or approximate? One machine or a cluster? How much memory?",
+        "**Hash-partition:** stream the data once, write each id to file `hash(id) % 1000`. Duplicates always land in the same file, and each file now fits in memory → hash set per file. O(n) time, two passes over disk.",
+        "**Or external sort:** sort chunks in memory, merge them (O(n log n)); duplicates become neighbours.",
+        "**Approximate:** a Bloom filter answers “definitely new / maybe seen” in about 1.2 bytes per id at 1% error.",
+        "**Distributed:** the same partitioning is a MapReduce/Spark `groupBy(id)` — the shuffle *is* the hash partition."
+      ]
+    }
+  ]
+}

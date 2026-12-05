@@ -1,0 +1,1039 @@
+{
+  "id": "linear-sorts",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Counting & Radix Sort",
+  "subtitle": "No comparison sort can beat n log n. Sorting 50 million exam scores between 0 and 100 doesn't need comparisons at all — just counting.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why comparison sorts can't beat n log n",
+      "step": 2
+    },
+    {
+      "text": "Counting sort: tally, prefix-sum, place",
+      "step": 3
+    },
+    {
+      "text": "Radix sort: one stable pass per digit",
+      "step": 6
+    },
+    {
+      "text": "When linear sorts win in practice",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "passes",
+      "label": "Passes"
+    },
+    {
+      "id": "range",
+      "label": "Key range"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "algo",
+      "label": "Sorter",
+      "icon": "flow",
+      "x": 500,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "c0",
+      "label": "·",
+      "sub": "bucket 0",
+      "icon": "grid",
+      "x": 210,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "c1",
+      "label": "·",
+      "sub": "bucket 1",
+      "icon": "grid",
+      "x": 350,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "c2",
+      "label": "·",
+      "sub": "bucket 2",
+      "icon": "grid",
+      "x": 490,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "c3",
+      "label": "·",
+      "sub": "bucket 3",
+      "icon": "grid",
+      "x": 630,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "c4",
+      "label": "·",
+      "sub": "bucket 4",
+      "icon": "grid",
+      "x": 770,
+      "y": 420,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "a0",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a0",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "50 million scores, every night",
+      "body": [
+        "A national exam platform ranks **50 million scores from 0 to 100** every night. The job calls a general-purpose sort: about **n log₂ n ≈ 1.3 billion comparisons**.",
+        "There are only 101 possible values. Something about that should help."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "1",
+        "a2": "4",
+        "a3": "1",
+        "a4": "0",
+        "a5": "3",
+        "a6": "2",
+        "algo": "comparison sort"
+      },
+      "metrics": {
+        "passes": "log n levels",
+        "range": "0–100",
+        "cost": "O(n log n)"
+      },
+      "quiz": {
+        "question": "Keys are small integers in a known range. What's the fastest approach?",
+        "options": [
+          {
+            "text": "Count how many of each value, then write them out in order",
+            "correct": true,
+            "why": "Yes — counting sort: O(n + range), no comparisons."
+          },
+          {
+            "text": "Quicksort with a better pivot",
+            "why": "Still a comparison sort: Ω(n log n)."
+          },
+          {
+            "text": "Binary insertion into a sorted array",
+            "why": "O(n²) moves."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The n log n wall",
+      "body": [
+        "A sort that only learns by asking “is a < b?” must distinguish all **n! possible orderings**. Each yes/no answer at best halves the possibilities, so it needs at least **log₂(n!) ≈ n log₂ n** comparisons.",
+        "That's a proof, not an engineering limit. To go faster you must **use the keys themselves** — as array indexes, or digit by digit."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "1",
+        "a2": "4",
+        "a3": "1",
+        "a4": "0",
+        "a5": "3",
+        "a6": "2",
+        "algo": "≥ log₂(n!) questions"
+      },
+      "metrics": {
+        "passes": "—",
+        "range": "any",
+        "cost": "Ω(n log n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Counting sort",
+      "body": [
+        "**1. Tally**: one pass, `count[key]++`. **2. Prefix sums**: turn counts into **starting positions** (`0` starts at 0, `1` starts after all the 0s, …). **3. Place**: walk the input and drop each record at its bucket's next position.",
+        "Placing in input order keeps it **stable** — essential for sorting records (not just numbers) and for radix sort. Cost: **O(n + k)** time and memory, k = number of possible keys."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "nodeSub": {
+        "c0": "0 → starts at 0",
+        "c1": "1 → starts at 1",
+        "c2": "2 → starts at 3",
+        "c3": "3 → starts at 4",
+        "c4": "4 → starts at 6"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "1",
+        "a2": "4",
+        "a3": "1",
+        "a4": "0",
+        "a5": "3",
+        "a6": "2",
+        "c0": "×1",
+        "c1": "×2",
+        "c2": "×1",
+        "c3": "×2",
+        "c4": "×1",
+        "algo": "tally"
+      },
+      "flows": [
+        {
+          "from": "a0",
+          "to": "c3",
+          "kind": "request",
+          "label": "3"
+        },
+        {
+          "from": "a1",
+          "to": "c1",
+          "kind": "request",
+          "label": "1"
+        },
+        {
+          "from": "a2",
+          "to": "c4",
+          "kind": "request",
+          "label": "4"
+        }
+      ],
+      "metrics": {
+        "passes": "2",
+        "range": "k = 5",
+        "cost": "O(n + k)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Stable counting sort of records by a small integer key."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "0",
+        "a1": "1",
+        "a2": "1",
+        "a3": "2",
+        "a4": "3",
+        "a5": "3",
+        "a6": "4",
+        "c0": "×1",
+        "c1": "×2",
+        "c2": "×1",
+        "c3": "×2",
+        "c4": "×1",
+        "algo": "placed"
+      },
+      "metrics": {
+        "passes": "2",
+        "range": "k",
+        "cost": "O(n + k)"
+      },
+      "code": {
+        "title": "Stable counting sort by key",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function countingSort(records, key, maxKey) {",
+              "  const count = new Array(maxKey + 2).fill(0);",
+              "  for (const r of records) count[key(r) + 1]++;            // 1. tally (shifted by one)",
+              "  for (let k = 1; k < count.length; k++) count[k] += count[k - 1];   // 2. start positions",
+              "",
+              "  const out = new Array(records.length);",
+              "  for (const r of records) out[count[key(r)]++] = r;       // 3. place, in input order → stable",
+              "  return out;",
+              "}",
+              "",
+              "const ranked = countingSort(students, (s) => 100 - s.score, 100);   // highest score first"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int[] countingSort(int[] scores, int maxScore) {",
+              "    int[] count = new int[maxScore + 1];",
+              "    for (int s : scores) count[s]++;                     // tally",
+              "    int[] out = new int[scores.length];",
+              "    int pos = 0;",
+              "    for (int v = 0; v <= maxScore; v++)                  // plain numbers: just repeat each value",
+              "        for (int c = 0; c < count[v]; c++) out[pos++] = v;",
+              "    return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def counting_sort(records, key, max_key):",
+              "    count = [0] * (max_key + 2)",
+              "    for r in records:",
+              "        count[key(r) + 1] += 1                       # tally",
+              "    for k in range(1, len(count)):",
+              "        count[k] += count[k - 1]                     # start positions",
+              "    out = [None] * len(records)",
+              "    for r in records:                                # input order -> stable",
+              "        out[count[key(r)]] = r",
+              "        count[key(r)] += 1",
+              "    return out"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::vector<int> countingSort(const std::vector<int>& scores, int maxScore) {",
+              "    std::vector<int> count(maxScore + 1, 0);",
+              "    for (int s : scores) ++count[s];",
+              "    std::vector<int> out;",
+              "    out.reserve(scores.size());",
+              "    for (int v = 0; v <= maxScore; ++v) out.insert(out.end(), count[v], v);",
+              "    return out;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "When the range is huge",
+      "body": [
+        "Now sort **10 million 64-bit user ids**. A count array with 2⁶⁴ slots is impossible. Even 32-bit keys need a 16 GB count array — far more than the data.",
+        "Counting sort only pays when **k is not much bigger than n**."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "9f31…",
+        "a1": "07c2…",
+        "a2": "e4a0…",
+        "a3": "51bb…",
+        "a4": "07c1…",
+        "a5": "c3d9…",
+        "a6": "2a7e…",
+        "algo": "k = 2⁶⁴"
+      },
+      "metrics": {
+        "passes": "—",
+        "range": "2⁶⁴",
+        "cost": "impossible memory"
+      },
+      "quiz": {
+        "question": "How can you still sort these ids without comparisons?",
+        "options": [
+          {
+            "text": "Counting-sort one byte at a time, from least to most significant",
+            "correct": true,
+            "why": "Yes — radix sort: 8 passes with a 256-bucket count each."
+          },
+          {
+            "text": "Hash the ids into a smaller range first",
+            "why": "Hashing destroys order: sorted hashes ≠ sorted ids."
+          },
+          {
+            "text": "Use counting sort on the first byte only",
+            "why": "That only groups ids by first byte; each group still needs sorting."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Radix sort: one digit at a time",
+      "body": [
+        "**LSD radix sort**: stable counting sort by the **last digit**, then by the second-to-last, … up to the first. Because every pass is **stable**, ties on the current digit keep the order from earlier passes — so after the final pass, everything is sorted.",
+        "With base 256 (one byte per pass): 64-bit keys take **8 passes** of O(n + 256). Total **O(d·(n + b))** — linear in n for fixed-width keys."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "nodeSub": {
+        "c0": "digit 0",
+        "c1": "digit 1",
+        "c2": "digit 2",
+        "c3": "digit 3",
+        "c4": "digit 4"
+      },
+      "nodeLabel": {
+        "a0": "170",
+        "a1": "45",
+        "a2": "75",
+        "a3": "90",
+        "a4": "802",
+        "a5": "24",
+        "a6": "2",
+        "c0": "170 90",
+        "c1": "·",
+        "c2": "802 2",
+        "c3": "·",
+        "c4": "24",
+        "algo": "pass 1: ones digit"
+      },
+      "flows": [
+        {
+          "from": "a0",
+          "to": "c0",
+          "kind": "request",
+          "label": "17|0"
+        },
+        {
+          "from": "a4",
+          "to": "c2",
+          "kind": "request",
+          "label": "80|2"
+        },
+        {
+          "from": "a5",
+          "to": "c4",
+          "kind": "request",
+          "label": "2|4"
+        }
+      ],
+      "metrics": {
+        "passes": "d = 3 (decimal)",
+        "range": "base 10",
+        "cost": "O(d·(n + b))"
+      },
+      "code": {
+        "title": "LSD radix sort for 32-bit unsigned ints, a byte per pass",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function radixSort(arr) {                      // arr: Uint32Array",
+              "  let src = arr, dst = new Uint32Array(arr.length);",
+              "  for (let shift = 0; shift < 32; shift += 8) {",
+              "    const count = new Uint32Array(257);",
+              "    for (const x of src) count[((x >>> shift) & 0xff) + 1]++;       // tally this byte",
+              "    for (let b = 1; b < 257; b++) count[b] += count[b - 1];         // start positions",
+              "    for (const x of src) dst[count[(x >>> shift) & 0xff]++] = x;   // stable placement",
+              "    [src, dst] = [dst, src];                                       // ping-pong buffers",
+              "  }",
+              "  return src;                                  // 4 passes → result is back in src",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int[] radixSort(int[] a) {          // non-negative ints",
+              "    int[] src = a.clone(), dst = new int[a.length];",
+              "    for (int shift = 0; shift < 32; shift += 8) {",
+              "        int[] count = new int[257];",
+              "        for (int x : src) count[((x >>> shift) & 0xFF) + 1]++;",
+              "        for (int b = 1; b < 257; b++) count[b] += count[b - 1];",
+              "        for (int x : src) dst[count[(x >>> shift) & 0xFF]++] = x;",
+              "        int[] t = src; src = dst; dst = t;",
+              "    }",
+              "    return src;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def radix_sort(nums, bits=32):",
+              "    for shift in range(0, bits, 8):",
+              "        buckets = [[] for _ in range(256)]",
+              "        for x in nums:",
+              "            buckets[(x >> shift) & 0xFF].append(x)    # stable: append keeps order",
+              "        nums = [x for b in buckets for x in b]",
+              "    return nums",
+              "",
+              "# Real code with numpy: np.sort(arr, kind=\"stable\") uses radix sort for 16-bit-or-smaller ints"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "MSD radix and strings",
+      "body": [
+        "**MSD radix sort** starts from the **most significant** digit/character, splitting into buckets and recursing into each. It suits **variable-length strings** and can stop early once a bucket holds one item.",
+        "It's how high-performance string sorters, suffix-array builders and some database engines sort text keys; it's also the shape of a **trie**."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "c1",
+        "c3"
+      ],
+      "nodeSub": {
+        "c0": "",
+        "c1": "a…",
+        "c2": "b…",
+        "c3": "c…",
+        "c4": "d…"
+      },
+      "nodeLabel": {
+        "a0": "bat",
+        "a1": "cab",
+        "a2": "ant",
+        "a3": "bee",
+        "a4": "cow",
+        "a5": "arc",
+        "a6": "dog",
+        "c0": "·",
+        "c1": "ant arc",
+        "c2": "bat bee",
+        "c3": "cab cow",
+        "c4": "dog"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "c1",
+          "kind": "request",
+          "label": "a"
+        },
+        {
+          "from": "a0",
+          "to": "c2",
+          "kind": "request",
+          "label": "b"
+        },
+        {
+          "from": "a1",
+          "to": "c3",
+          "kind": "request",
+          "label": "c"
+        }
+      ],
+      "metrics": {
+        "passes": "≤ longest key",
+        "range": "alphabet",
+        "cost": "O(total chars)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "When linear sorts win in practice",
+      "body": [
+        "**Good fits:** small integer keys (scores, ages, status codes, ratings), fixed-width keys (32/64-bit ints, IPs, timestamps), and huge arrays on **GPUs**, where radix sort is the standard. Analytical databases radix-sort fixed-width keys for `ORDER BY` and joins.",
+        "**Poor fits:** arbitrary comparators, floating point with custom ordering (possible, but fiddly), tiny arrays, or keys with a huge range relative to n. Radix sort also needs O(n) extra memory and isn't cache-friendly with many buckets.",
+        "**Bucket sort** is the cousin for keys **uniformly spread** over a range (e.g. random floats in [0, 1)): n buckets, sort each small bucket — O(n) expected."
+      ],
+      "show": [
+        "algo",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeSub": {
+        "c0": "≈ n/5 items",
+        "c1": "≈ n/5 items",
+        "c2": "≈ n/5 items",
+        "c3": "≈ n/5 items",
+        "c4": "≈ n/5 items"
+      },
+      "nodeLabel": {
+        "algo": "fixed-width keys",
+        "c0": "0.0–0.2",
+        "c1": "0.2–0.4",
+        "c2": "0.4–0.6",
+        "c3": "0.6–0.8",
+        "c4": "0.8–1.0"
+      },
+      "flows": [
+        {
+          "from": "algo",
+          "to": "c2",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "passes": "1–8",
+        "range": "bounded",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Comparison sorts are **Ω(n log n)** — provably.",
+        "**Counting sort**: tally → prefix sums → stable place. O(n + k) for small key ranges.",
+        "**Radix sort**: stable counting sort per digit/byte. O(d·(n + b)) for fixed-width keys.",
+        "**Bucket sort** for uniform distributions. Use them when keys are small, fixed-width, or the data is huge."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "nodeLabel": {
+        "a0": "0",
+        "a1": "1",
+        "a2": "1",
+        "a3": "2",
+        "a4": "3",
+        "a5": "3",
+        "a6": "4",
+        "c0": "×1",
+        "c1": "×2",
+        "c2": "×1",
+        "c3": "×2",
+        "c4": "×1",
+        "algo": "no comparisons"
+      },
+      "metrics": {
+        "passes": "few",
+        "range": "bounded",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Sort 10 million 7-digit phone numbers in 1.5 MB”",
+      "body": [
+        "No duplicates; numbers are 7 digits (0–9,999,999). Memory is tight. How?"
+      ],
+      "show": [
+        "algo",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeSub": {
+        "c0": "555-0000",
+        "c1": "555-0001",
+        "c2": "555-0002",
+        "c3": "555-0003",
+        "c4": "555-0004"
+      },
+      "nodeLabel": {
+        "algo": "bitset: 10 M bits",
+        "c0": "0",
+        "c1": "1",
+        "c2": "1",
+        "c3": "0",
+        "c4": "1"
+      },
+      "metrics": {
+        "passes": "2",
+        "range": "10 M",
+        "cost": "1.25 MB"
+      },
+      "answer": [
+        "The key range is 10 M and keys are unique → a **bitset** of 10 M bits = **1.25 MB**. Bit i = 1 means number i is present.",
+        "One pass to set bits, one pass over the bitset to write numbers out in order: **O(n + range)**, essentially counting sort with 1-bit counts.",
+        "If duplicates were allowed: use small counters (e.g. 4 bits each) or a multi-pass approach (process one sub-range per pass).",
+        "This is the classic “Programming Pearls” column — and the same trick behind database bitmap indexes and Roaring bitmaps."
+      ]
+    }
+  ]
+}

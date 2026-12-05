@@ -19,7 +19,7 @@ export const menus: Array<MenuItem> = [
     icon: "book",
     children: [
       { label: "Architecture", to: "/learn/architecture" },
-      { label: "DSA", to: "/learn", soon: true },
+      { label: "DSA", to: "/learn/dsa" },
     ],
   },
   { menuItem: "Photography", code: "05", to: "/photography", icon: "camera" },

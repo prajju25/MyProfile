@@ -1,0 +1,793 @@
+{
+  "id": "mst",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Minimum Spanning Trees",
+  "subtitle": "Six offices need to be connected by leased fibre, and every possible link has a monthly price. The cheapest network that connects everyone is a minimum spanning tree — and two greedy algorithms find it exactly.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Spanning trees: V − 1 edges, no cycles",
+      "step": 2
+    },
+    {
+      "text": "Kruskal: cheapest edges first, skip cycles",
+      "step": 3
+    },
+    {
+      "text": "Prim: grow one tree with a heap",
+      "step": 6
+    },
+    {
+      "text": "MST vs shortest-path tree",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "chosen",
+      "label": "Links chosen"
+    },
+    {
+      "id": "cost",
+      "label": "Monthly cost (₹k)"
+    },
+    {
+      "id": "rule",
+      "label": "Rule"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "a",
+      "label": "Pune",
+      "icon": "server",
+      "x": 150,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "b",
+      "label": "Mumbai",
+      "icon": "server",
+      "x": 470,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "c",
+      "label": "Surat",
+      "icon": "server",
+      "x": 830,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "d",
+      "label": "Goa",
+      "icon": "server",
+      "x": 150,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "e",
+      "label": "Nashik",
+      "icon": "server",
+      "x": 490,
+      "y": 300,
+      "tone": "cyan"
+    },
+    {
+      "id": "f",
+      "label": "Indore",
+      "icon": "server",
+      "x": 830,
+      "y": 430,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "a",
+      "to": "d"
+    },
+    {
+      "from": "b",
+      "to": "e"
+    },
+    {
+      "from": "c",
+      "to": "e"
+    },
+    {
+      "from": "a",
+      "to": "b"
+    },
+    {
+      "from": "e",
+      "to": "f"
+    },
+    {
+      "from": "b",
+      "to": "c"
+    },
+    {
+      "from": "d",
+      "to": "e"
+    },
+    {
+      "from": "c",
+      "to": "f"
+    },
+    {
+      "from": "d",
+      "to": "f"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Connect six offices for the least money",
+      "body": [
+        "Nine possible fibre links, each with a monthly price (₹ thousands). Leasing all of them costs **₹68k/month** and creates redundant loops nobody asked for. Every office must reach every other — directly or through others."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "request",
+          "label": "5"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "request",
+          "label": "5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "request",
+          "label": "6"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "request",
+          "label": "7"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "request",
+          "label": "8"
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "kind": "request",
+          "label": "8"
+        },
+        {
+          "from": "d",
+          "to": "e",
+          "kind": "request",
+          "label": "9"
+        },
+        {
+          "from": "c",
+          "to": "f",
+          "kind": "request",
+          "label": "9"
+        },
+        {
+          "from": "d",
+          "to": "f",
+          "kind": "request",
+          "label": "11"
+        }
+      ],
+      "metrics": {
+        "chosen": "all 9",
+        "cost": "68",
+        "rule": "?"
+      },
+      "quiz": {
+        "question": "What does the cheapest network that connects all 6 offices look like?",
+        "options": [
+          {
+            "text": "A tree: exactly 5 links and no loops",
+            "correct": true,
+            "why": "Yes — any loop has a removable (more expensive) link. A connected graph with no cycles on V nodes has V − 1 edges."
+          },
+          {
+            "text": "A ring through all offices",
+            "why": "A ring has 6 links; dropping its most expensive one still connects everyone and costs less."
+          },
+          {
+            "text": "Everyone linked directly to Mumbai",
+            "why": "That's one tree, but not necessarily the cheapest one."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Spanning trees and the cut property",
+      "body": [
+        "A **spanning tree** connects all V vertices with V − 1 edges and no cycles. The **minimum spanning tree (MST)** has the smallest total weight.",
+        "Key fact (**cut property**): split the vertices into any two groups; the **cheapest edge crossing** between them is safe to include in an MST. Both classic algorithms are greedy applications of this rule — and greedy is provably optimal here."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "a",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "5 — cheapest across the cut"
+        },
+        {
+          "from": "d",
+          "to": "e",
+          "kind": "miss",
+          "label": "9"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "miss",
+          "label": "7"
+        }
+      ],
+      "metrics": {
+        "chosen": "—",
+        "cost": "—",
+        "rule": "cheapest crossing edge"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Kruskal: cheapest edges first",
+      "body": [
+        "Sort all edges by price. Walk through them; **add an edge unless it would create a cycle** (its two ends are already connected). Union-Find answers that in ~O(1).",
+        "Pune–Goa 5 ✓, Mumbai–Nashik 5 ✓, Surat–Nashik 6 ✓ — three links, three separate groups merging."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "a",
+        "d",
+        "b",
+        "e",
+        "c"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "5 ✓"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit",
+          "label": "5 ✓"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "6 ✓"
+        }
+      ],
+      "metrics": {
+        "chosen": "3",
+        "cost": "16",
+        "rule": "sorted + Union-Find"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Skip the loop, finish at V − 1 edges",
+      "body": [
+        "Pune–Mumbai 7 ✓ joins the two groups. Mumbai–Surat 8 ✗ — Mumbai and Surat are **already connected** (via Nashik), so it would form a loop. Nashik–Indore 8 ✓. That's **5 edges for 6 offices**: stop.",
+        "Total **₹31k/month**, down from 68. The remaining links (9, 9, 11) are never needed."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "f"
+      ],
+      "warn": [
+        "c"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "kind": "miss",
+          "label": "8 ✗ cycle"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "hit",
+          "label": "8"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "f",
+          "text": "MST = 31",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "cost": "31",
+        "rule": "V − 1 edges"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Kruskal in code",
+      "body": [
+        "Sorting dominates: **O(E log E)**. Union-Find makes each cycle check effectively O(1)."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "hit",
+          "label": "8"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "cost": "31",
+        "rule": "O(E log E)"
+      },
+      "code": {
+        "title": "Kruskal's algorithm",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function kruskal(n, edges) {                      // edges: [{ u, v, cost }]",
+              "  const uf = new UnionFind(n);",
+              "  const tree = [];",
+              "  for (const e of [...edges].sort((a, b) => a.cost - b.cost)) {",
+              "    if (uf.union(e.u, e.v)) tree.push(e);         // skip edges that close a loop",
+              "    if (tree.length === n - 1) break;",
+              "  }",
+              "  return tree;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "record Link(int u, int v, int cost) {}",
+              "",
+              "static int kruskal(int n, List<Link> links) {",
+              "    UnionFind uf = new UnionFind(n);                 // from the Union-Find lesson",
+              "    List<Link> sorted = new ArrayList<>(links);",
+              "    sorted.sort(Comparator.comparingInt(Link::cost));",
+              "    int total = 0, used = 0;",
+              "    for (Link l : sorted) {",
+              "        if (uf.union(l.u(), l.v())) {                // false => cycle",
+              "            total += l.cost();",
+              "            if (++used == n - 1) break;",
+              "        }",
+              "    }",
+              "    return used == n - 1 ? total : -1;               // -1: graph not connected",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def kruskal(n, edges):",
+              "    \"\"\"edges: [(cost, u, v)] with vertices 0..n-1. Returns (total, chosen edges).\"\"\"",
+              "    parent = list(range(n))",
+              "",
+              "    def find(x):",
+              "        while parent[x] != x:",
+              "            parent[x] = parent[parent[x]]",
+              "            x = parent[x]",
+              "        return x",
+              "",
+              "    total, chosen = 0, []",
+              "    for cost, u, v in sorted(edges):            # cheapest first",
+              "        ru, rv = find(u), find(v)",
+              "        if ru == rv:",
+              "            continue                             # already connected -> would form a cycle",
+              "        parent[ru] = rv",
+              "        total += cost",
+              "        chosen.append((u, v, cost))",
+              "        if len(chosen) == n - 1:",
+              "            break                                # spanning tree complete",
+              "    return total, chosen"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Prim: grow one tree outwards",
+      "body": [
+        "Start from any office. Keep a **min-heap of edges leaving the tree**; repeatedly take the cheapest one that reaches a **new** vertex, add it, and push that vertex's edges.",
+        "Same MST, different order: from Pune → Goa (5) → Mumbai (7) → Nashik (5) → Surat (6) → Indore (8). **O(E log V)** with a heap; an O(V²) array version is best for **dense** graphs (e.g. all pairs of points)."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "a"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "1st: 5"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "hit",
+          "label": "2nd: 7"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit",
+          "label": "3rd: 5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "4th: 6"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "hit",
+          "label": "5th: 8"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "cost": "31",
+        "rule": "heap of crossing edges"
+      },
+      "code": {
+        "title": "Prim's algorithm",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "",
+              "def prim(graph, start):",
+              "    \"\"\"graph: {u: [(cost, v), ...]} undirected. Returns total MST cost.\"\"\"",
+              "    seen = {start}",
+              "    heap = list(graph[start])",
+              "    heapq.heapify(heap)",
+              "    total = 0",
+              "    while heap and len(seen) < len(graph):",
+              "        cost, v = heapq.heappop(heap)",
+              "        if v in seen:",
+              "            continue                           # edge leads back into the tree",
+              "        seen.add(v)",
+              "        total += cost",
+              "        for edge in graph[v]:",
+              "            if edge[1] not in seen:",
+              "                heapq.heappush(heap, edge)",
+              "    return total"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where MSTs are used",
+      "body": [
+        "**Network design**: fibre, power lines, water and gas pipes, PCB wiring — connect everything at minimum cost. **Clustering**: build the MST of data points and cut its k − 1 most expensive edges → k clusters (single-linkage clustering).",
+        "**Approximation**: an MST gives a 2-approximation for the travelling salesman problem (and is the start of Christofides' 1.5-approximation). **Image segmentation** (Felzenszwalb) merges regions Kruskal-style."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "dim": [
+        "c",
+        "f"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "hit"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "e",
+          "text": "cut costliest edges → clusters",
+          "tone": "violet"
+        }
+      ],
+      "metrics": {
+        "chosen": "—",
+        "cost": "—",
+        "rule": "cut k−1 edges"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "MST is not a shortest-path tree",
+      "body": [
+        "Management notices that in the MST, **Goa → Indore** traffic goes Goa → Pune → Mumbai → Nashik → Indore: **25** units of latency, while the direct Goa–Indore link would be 11.",
+        "The MST minimises **total cable cost**, not the distance between any particular pair. If latency from a hub matters, you want a **shortest-path tree** (Dijkstra from the hub) — usually a more expensive network."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "warn": [
+        "d",
+        "f"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "request"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "request"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "request"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "request"
+        },
+        {
+          "from": "d",
+          "to": "f",
+          "kind": "miss",
+          "label": "11 direct (not in MST)"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "cost": "31",
+        "rule": "total, not per-pair"
+      },
+      "quiz": {
+        "question": "Ethernet's Spanning Tree Protocol picks which links to keep active. What does it optimise?",
+        "options": [
+          {
+            "text": "Each switch's path cost to the root bridge — a shortest-path tree, not an MST",
+            "correct": true,
+            "why": "Right — STP builds a loop-free tree rooted at one bridge, using lowest path cost to the root."
+          },
+          {
+            "text": "The total cost of all active links (an MST)",
+            "why": "STP doesn't minimise total link cost."
+          },
+          {
+            "text": "Nothing; it disables links randomly",
+            "why": "It follows a deterministic election and path-cost rules."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "MST: connect all V vertices with V − 1 edges at **minimum total cost**.",
+        "**Cut property** makes greedy correct.",
+        "**Kruskal**: sort edges + Union-Find, O(E log E). **Prim**: grow with a heap, O(E log V); O(V²) for dense graphs.",
+        "MST ≠ shortest paths from a hub."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "b",
+          "to": "e",
+          "kind": "hit",
+          "label": "5"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "e",
+          "to": "f",
+          "kind": "hit",
+          "label": "8"
+        }
+      ],
+      "metrics": {
+        "chosen": "5",
+        "cost": "31",
+        "rule": "greedy + cut property"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Minimum cost to connect all points”",
+      "body": [
+        "Given n points on a plane (n ≤ 1000), the cost to connect two points is their Manhattan distance. Find the minimum total cost to connect all of them."
+      ],
+      "show": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "metrics": {
+        "chosen": "n − 1",
+        "cost": "—",
+        "rule": "O(n²) Prim"
+      },
+      "answer": [
+        "It's an MST on a **complete graph**: n(n−1)/2 ≈ 500k edges.",
+        "**Kruskal**: generate and sort all edges — O(n² log n). Works, but sorting half a million edges is the bottleneck.",
+        "**Prim with an O(n²) array** (no heap): keep `best[v]` = cheapest edge from the tree to v; each step picks the minimum `best`, then updates all others. O(n²), no edge list — the best choice for dense graphs.",
+        "For huge n with Manhattan or Euclidean distances, geometric tricks (Delaunay triangulation / octant neighbours) reduce candidate edges to O(n)."
+      ]
+    }
+  ]
+}

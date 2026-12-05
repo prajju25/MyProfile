@@ -1,0 +1,649 @@
+{
+  "id": "a-star",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "A* Search",
+  "subtitle": "Warehouse robots replanned routes with Dijkstra, which explores outward in every direction — including away from the target. A* adds a sense of direction and explores a fraction of the floor, still finding the shortest path.",
+  "minutes": 12,
+  "level": "Advanced",
+  "caseId": "map-routing",
+  "learn": [
+    {
+      "text": "f = g + h: cost so far plus an estimate",
+      "step": 2
+    },
+    {
+      "text": "Admissible heuristics keep the answer optimal",
+      "step": 3
+    },
+    {
+      "text": "Why A* expands far fewer nodes",
+      "step": 4
+    },
+    {
+      "text": "Trading optimality for speed: weighted A*",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "expanded",
+      "label": "Nodes expanded"
+    },
+    {
+      "id": "f",
+      "label": "f = g + h"
+    },
+    {
+      "id": "result",
+      "label": "Path"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "west",
+      "label": "Dock W",
+      "sub": "behind you",
+      "icon": "pin",
+      "x": 100,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "s",
+      "label": "Robot",
+      "sub": "start",
+      "icon": "bolt",
+      "x": 260,
+      "y": 290,
+      "tone": "amber"
+    },
+    {
+      "id": "north",
+      "label": "Aisle N",
+      "icon": "pin",
+      "x": 460,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "south",
+      "label": "Aisle S",
+      "icon": "pin",
+      "x": 460,
+      "y": 450,
+      "tone": "cyan"
+    },
+    {
+      "id": "mid",
+      "label": "Junction",
+      "icon": "pin",
+      "x": 670,
+      "y": 290,
+      "tone": "cyan"
+    },
+    {
+      "id": "goal",
+      "label": "Shelf 42",
+      "sub": "goal",
+      "icon": "star",
+      "x": 890,
+      "y": 290,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "s",
+      "to": "west"
+    },
+    {
+      "from": "s",
+      "to": "north"
+    },
+    {
+      "from": "s",
+      "to": "south"
+    },
+    {
+      "from": "north",
+      "to": "mid"
+    },
+    {
+      "from": "south",
+      "to": "mid"
+    },
+    {
+      "from": "mid",
+      "to": "goal"
+    },
+    {
+      "from": "west",
+      "to": "north",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Exploring in every direction",
+      "body": [
+        "Each robot replans when an aisle is blocked, with a **10 ms** budget. Dijkstra expands nodes in order of distance from the start — a growing circle. Half of that circle lies **behind** the robot, away from the shelf.",
+        "On a 500 × 500 grid, a cross-warehouse trip expands ~150,000 cells. Too slow for hundreds of robots."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "warn": [
+        "west"
+      ],
+      "nodeSub": {
+        "west": "explored, useless"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "west",
+          "kind": "miss",
+          "label": "wasted"
+        },
+        {
+          "from": "s",
+          "to": "north",
+          "kind": "request"
+        },
+        {
+          "from": "s",
+          "to": "south",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "expanded": "≈ everything closer than goal",
+        "f": "g only",
+        "result": "shortest"
+      },
+      "quiz": {
+        "question": "What information could steer the search towards Shelf 42?",
+        "options": [
+          {
+            "text": "An estimate of the remaining distance, like straight-line distance to the shelf",
+            "correct": true,
+            "why": "Yes — a heuristic h(n). A* orders the queue by g(n) + h(n)."
+          },
+          {
+            "text": "The number of neighbours each cell has",
+            "why": "Doesn't say anything about direction."
+          },
+          {
+            "text": "Random tie-breaking",
+            "why": "Random isn't directed."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "f = g + h",
+      "body": [
+        "A* is Dijkstra with a different priority. **g(n)** = cost from the start to n (known). **h(n)** = **estimated** cost from n to the goal. Expand the node with the smallest **f(n) = g(n) + h(n)** — the best guess at the total length of a route through n.",
+        "With h = 0 everywhere, A* *is* Dijkstra."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "north",
+        "south",
+        "west"
+      ],
+      "nodeSub": {
+        "west": "g 3 + h 9 = 12",
+        "north": "g 4 + h 5 = 9",
+        "south": "g 4 + h 5 = 9"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "north",
+          "kind": "request"
+        },
+        {
+          "from": "s",
+          "to": "south",
+          "kind": "request"
+        },
+        {
+          "from": "s",
+          "to": "west",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "expanded": "1",
+        "f": "west 12 · aisles 9",
+        "result": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Admissible heuristics",
+      "body": [
+        "If h **never overestimates** the true remaining cost (it's **admissible**), A* still returns the **optimal** path. Straight-line distance is admissible for movement in the plane — no route is shorter than a straight line.",
+        "On grids: **Manhattan** distance for 4-way moves, **octile/Chebyshev** for 8-way. On roads: straight-line distance ÷ maximum speed, for travel time.",
+        "If h is also **consistent** (h(u) ≤ w(u,v) + h(v)), each node is settled once, just like Dijkstra."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "goal"
+      ],
+      "nodeSub": {
+        "s": "h = 7",
+        "north": "h = 5",
+        "south": "h = 5",
+        "mid": "h = 2",
+        "west": "h = 9",
+        "goal": "h = 0"
+      },
+      "metrics": {
+        "expanded": "—",
+        "f": "h ≤ true cost",
+        "result": "optimal"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Directed search",
+      "body": [
+        "Expand Aisle N (f 9) → Junction (g 7 + h 2 = 9). Expand Junction → Shelf 42 (g 9 + h 0 = 9). Pop the goal: done, **9 m**.",
+        "Dock W (f 12) was never expanded: its estimate proved it couldn't beat 9. On open floors A* typically expands **a narrow band** along the route instead of a full circle — often 10–100× fewer nodes."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "north",
+        "mid",
+        "goal"
+      ],
+      "dim": [
+        "west"
+      ],
+      "nodeSub": {
+        "west": "f 12: never expanded",
+        "north": "expanded",
+        "mid": "f = 9",
+        "goal": "reached: 9 m"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "north",
+          "kind": "hit"
+        },
+        {
+          "from": "north",
+          "to": "mid",
+          "kind": "hit"
+        },
+        {
+          "from": "mid",
+          "to": "goal",
+          "kind": "hit"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "goal",
+          "text": "optimal, far fewer nodes",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "expanded": "3",
+        "f": "9",
+        "result": "9 m (optimal)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A* on a grid",
+      "body": [
+        "Same skeleton as Dijkstra: a min-heap keyed by f, a `g` map, parent pointers, and lazy deletion. Swap the heuristic to match how the agent can move."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "goal"
+      ],
+      "metrics": {
+        "expanded": "few",
+        "f": "g + h",
+        "result": "path"
+      },
+      "code": {
+        "title": "A* pathfinding on a 4-connected grid",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function aStar(neighbors, start, goal, h) {        // neighbors(node) → [[next, cost], ...]",
+              "  const g = new Map([[start, 0]]);",
+              "  const parent = new Map();",
+              "  const open = new MinHeap((x, y) => x.f < y.f || (x.f === y.f && x.g > y.g));   // prefer deeper on ties",
+              "  open.push({ node: start, g: 0, f: h(start) });",
+              "  while (open.size) {",
+              "    const { node, g: cost } = open.pop();",
+              "    if (node === goal) return rebuild(parent, goal);",
+              "    if (cost > g.get(node)) continue;              // stale",
+              "    for (const [next, w] of neighbors(node)) {",
+              "      const ng = cost + w;",
+              "      if (ng < (g.get(next) ?? Infinity)) {",
+              "        g.set(next, ng);",
+              "        parent.set(next, node);",
+              "        open.push({ node: next, g: ng, f: ng + h(next) });",
+              "      }",
+              "    }",
+              "  }",
+              "  return null;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Heuristics for common movement models (dx, dy = |difference| in grid steps)",
+              "static double manhattan(int dx, int dy) { return dx + dy; }                         // 4-way",
+              "static double octile(int dx, int dy)    { return Math.max(dx, dy) + (Math.sqrt(2) - 1) * Math.min(dx, dy); } // 8-way",
+              "static double euclid(int dx, int dy)    { return Math.hypot(dx, dy); }              // any angle",
+              "// Travel time on roads: straight-line metres / max speed (m/s) stays admissible."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "",
+              "def a_star(grid, start, goal):",
+              "    \"\"\"grid[r][c] == 1 is a wall. Returns the shortest path as a list of cells.\"\"\"",
+              "    def h(cell):                                   # Manhattan: admissible for 4-way moves",
+              "        return abs(cell[0] - goal[0]) + abs(cell[1] - goal[1])",
+              "",
+              "    g = {start: 0}",
+              "    parent = {}",
+              "    heap = [(h(start), 0, start)]                  # (f, g, cell)",
+              "    while heap:",
+              "        f, cost, cell = heapq.heappop(heap)",
+              "        if cell == goal:",
+              "            path = [cell]",
+              "            while path[-1] in parent:",
+              "                path.append(parent[path[-1]])",
+              "            return path[::-1]",
+              "        if cost > g[cell]:",
+              "            continue                               # stale entry",
+              "        r, c = cell",
+              "        for nxt in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):",
+              "            nr, nc = nxt",
+              "            if not (0 <= nr < len(grid) and 0 <= nc < len(grid[0])) or grid[nr][nc]:",
+              "                continue",
+              "            ng = cost + 1",
+              "            if ng < g.get(nxt, float(\"inf\")):",
+              "                g[nxt] = ng",
+              "                parent[nxt] = cell",
+              "                heapq.heappush(heap, (ng + h(nxt), ng, nxt))",
+              "    return None                                    # unreachable"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Faster, but not shortest",
+      "body": [
+        "To save more time, someone multiplies the heuristic by 3. The search now dives at the goal and expands even fewer nodes — but robots start taking **noticeably longer routes**: h overestimates, so A* can commit to a worse path before checking a better one.",
+        "That's **weighted A*** (f = g + ε·h): paths are guaranteed within **ε × optimal**. Sometimes that's the right trade (games, real-time replanning) — as long as it's a deliberate choice."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "warn": [
+        "south"
+      ],
+      "nodeSub": {
+        "south": "dived here first",
+        "goal": "path 11 m (opt. 9)"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "south",
+          "kind": "miss",
+          "label": "h × 3"
+        },
+        {
+          "from": "south",
+          "to": "mid",
+          "kind": "miss"
+        },
+        {
+          "from": "mid",
+          "to": "goal",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "expanded": "fewer",
+        "f": "g + 3h",
+        "result": "≤ 3 × optimal"
+      },
+      "quiz": {
+        "question": "Which heuristic keeps A* optimal for an agent that moves only up/down/left/right on a grid?",
+        "options": [
+          {
+            "text": "Manhattan distance",
+            "correct": true,
+            "why": "Yes — with 4-way moves you need at least |dx| + |dy| steps, so it never overestimates."
+          },
+          {
+            "text": "Twice the Manhattan distance",
+            "why": "Overestimates, so optimality is lost."
+          },
+          {
+            "text": "Number of walls on the map",
+            "why": "Unrelated to the distance left."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Making the heuristic smarter",
+      "body": [
+        "The better h approximates the real remaining cost (while staying admissible), the fewer nodes A* expands. **ALT (landmarks)**: precompute exact distances to a few landmark nodes; the triangle inequality gives much tighter bounds than straight lines on road networks.",
+        "**Jump Point Search** skips symmetric paths on uniform grids. **Hierarchical pathfinding** plans over regions first, then within them. **IDA*** trades time for memory when the open list won't fit."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "mid"
+      ],
+      "nodeSub": {
+        "mid": "landmark bound: 2",
+        "north": "landmark bound: 5"
+      },
+      "metrics": {
+        "expanded": "fewer still",
+        "f": "tighter h",
+        "result": "optimal"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where A* runs",
+      "body": [
+        "**Games**: NPC movement on grids and navigation meshes — the default pathfinder in most engines. **Robotics**: warehouse robots, drones, motion planning (with variants like D* Lite for changing maps). **Maps**: A* with landmarks as one layer of road routing.",
+        "**Puzzles and planning**: 15-puzzle, Rubik's cube solvers (pattern-database heuristics), AI planners, and even some query optimisers searching join orders."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "nodeSub": {
+        "west": "",
+        "s": "",
+        "north": "",
+        "south": "",
+        "mid": "",
+        "goal": ""
+      },
+      "nodeLabel": {
+        "west": "spawn",
+        "s": "NPC",
+        "north": "door",
+        "south": "bridge",
+        "mid": "gate",
+        "goal": "player"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "north",
+          "kind": "hit"
+        },
+        {
+          "from": "north",
+          "to": "mid",
+          "kind": "hit"
+        },
+        {
+          "from": "mid",
+          "to": "goal",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "expanded": "per frame",
+        "f": "—",
+        "result": "smooth path"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A* = Dijkstra ordered by **f = g + h**.",
+        "**Admissible** h (never overestimates) → **optimal**; consistent h → each node settled once.",
+        "Good heuristics turn a full circle of exploration into a **narrow corridor**.",
+        "**Weighted A***: faster, bounded sub-optimality. h = 0 → Dijkstra."
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "focus": [
+        "goal"
+      ],
+      "dim": [
+        "west"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "north",
+          "kind": "hit"
+        },
+        {
+          "from": "north",
+          "to": "mid",
+          "kind": "hit"
+        },
+        {
+          "from": "mid",
+          "to": "goal",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "expanded": "3",
+        "f": "9",
+        "result": "optimal"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Shortest path in a grid with obstacles”",
+      "body": [
+        "A robot on a grid with walls can move 4 ways. Find the shortest path. When is BFS enough, and when would you use A*?"
+      ],
+      "show": [
+        "west",
+        "s",
+        "north",
+        "south",
+        "mid",
+        "goal"
+      ],
+      "metrics": {
+        "expanded": "—",
+        "f": "—",
+        "result": "BFS / A*"
+      },
+      "answer": [
+        "**All moves cost 1 → BFS** is already optimal and simplest: O(R × C).",
+        "**A* with Manhattan** is also optimal and usually expands far fewer cells when start and goal are far apart on open floors — worth it under tight latency budgets or huge grids.",
+        "**Weighted cells** (mud costs 3) → Dijkstra or A*; **0/1 weights** → 0-1 BFS with a deque.",
+        "Follow-ups: changing obstacles (D* Lite / replanning), many robots (reservation tables, conflict-based search), memory limits (IDA*)."
+      ]
+    }
+  ]
+}

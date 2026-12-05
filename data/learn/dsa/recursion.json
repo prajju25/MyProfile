@@ -1,0 +1,818 @@
+{
+  "id": "recursion",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Recursion & the Call Stack",
+  "subtitle": "Folders inside folders, comments inside comments, JSON inside JSON — when you don't know how deep the nesting goes, a function that calls itself is the natural fit. Until the nesting goes 100,000 deep.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Base case + smaller subproblem = recursion",
+      "step": 2
+    },
+    {
+      "text": "What the call stack holds for each call",
+      "step": 3
+    },
+    {
+      "text": "Why deep recursion overflows — and how to convert it to a loop",
+      "step": 5
+    },
+    {
+      "text": "Exponential blow-ups and memoisation",
+      "step": 7
+    },
+    {
+      "text": "Reading recurrences like T(n) = 2T(n/2) + n",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "depth",
+      "label": "Stack depth"
+    },
+    {
+      "id": "calls",
+      "label": "Calls made"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "f3",
+      "label": "·",
+      "sub": "top frame",
+      "icon": "grid",
+      "x": 110,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "f2",
+      "label": "·",
+      "icon": "grid",
+      "x": 110,
+      "y": 220,
+      "tone": "violet"
+    },
+    {
+      "id": "f1",
+      "label": "·",
+      "icon": "grid",
+      "x": 110,
+      "y": 340,
+      "tone": "violet"
+    },
+    {
+      "id": "f0",
+      "label": "·",
+      "sub": "first call",
+      "icon": "grid",
+      "x": 110,
+      "y": 460,
+      "tone": "violet"
+    },
+    {
+      "id": "root",
+      "label": "/project",
+      "icon": "database",
+      "x": 520,
+      "y": 100,
+      "tone": "cyan"
+    },
+    {
+      "id": "src",
+      "label": "src/",
+      "icon": "database",
+      "x": 360,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "docs",
+      "label": "docs/",
+      "icon": "database",
+      "x": 780,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "app",
+      "label": "app/",
+      "sub": "120 KB",
+      "icon": "database",
+      "x": 270,
+      "y": 430,
+      "tone": "green"
+    },
+    {
+      "id": "lib",
+      "label": "lib/",
+      "sub": "80 KB",
+      "icon": "database",
+      "x": 480,
+      "y": 430,
+      "tone": "green"
+    },
+    {
+      "id": "guide",
+      "label": "guide.md",
+      "sub": "4 KB",
+      "icon": "book",
+      "x": 780,
+      "y": 430,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "src"
+    },
+    {
+      "from": "root",
+      "to": "docs"
+    },
+    {
+      "from": "src",
+      "to": "app"
+    },
+    {
+      "from": "src",
+      "to": "lib"
+    },
+    {
+      "from": "docs",
+      "to": "guide"
+    },
+    {
+      "from": "f0",
+      "to": "f1",
+      "optional": true
+    },
+    {
+      "from": "f1",
+      "to": "f2",
+      "optional": true
+    },
+    {
+      "from": "f2",
+      "to": "f3",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "How deep does it go?",
+      "body": [
+        "You need the total size of a project folder. Folders contain files *and* folders, which contain more folders — **to any depth**.",
+        "A `for` loop handles one level. Two nested loops handle two levels. You don't know how many levels there are."
+      ],
+      "show": [
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "root"
+      ],
+      "nodeSub": {
+        "root": "size = ?",
+        "src": "?",
+        "docs": "?"
+      },
+      "metrics": {
+        "depth": "unknown",
+        "calls": "—",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "What's the natural way to express “size of a folder”?",
+        "options": [
+          {
+            "text": "Sum of its files' sizes plus the size of each subfolder — computed the same way",
+            "correct": true,
+            "why": "Yes — the problem contains smaller copies of itself. That's recursion."
+          },
+          {
+            "text": "Write one loop per possible nesting level",
+            "why": "You'd need infinitely many."
+          },
+          {
+            "text": "Read the disk usage from the parent folder",
+            "why": "The parent's total is exactly what we're trying to compute."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Base case + smaller problem",
+      "body": [
+        "A recursive function needs two parts: a **base case** that answers directly (a file: return its size) and a **recursive case** that reduces the problem (a folder: add up `size(child)` for each child).",
+        "Every call must move **towards** a base case. Forget that and the function never stops."
+      ],
+      "show": [
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "src"
+      ],
+      "nodeSub": {
+        "src": "120 + 80 = 200 KB",
+        "docs": "4 KB",
+        "root": "200 + 4 = 204 KB"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "src",
+          "kind": "response",
+          "label": "120"
+        },
+        {
+          "from": "lib",
+          "to": "src",
+          "kind": "response",
+          "label": "80"
+        },
+        {
+          "from": "src",
+          "to": "root",
+          "kind": "response",
+          "label": "200"
+        }
+      ],
+      "metrics": {
+        "depth": "3",
+        "calls": "6",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Folder size, recursively",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "import { readdir, stat } from \"node:fs/promises\";",
+              "import { join } from \"node:path\";",
+              "",
+              "async function sizeOf(path) {",
+              "  const info = await stat(path);",
+              "  if (!info.isDirectory()) return info.size;              // base case: a file",
+              "",
+              "  let total = 0;",
+              "  for (const name of await readdir(path)) {",
+              "    total += await sizeOf(join(path, name));              // recursive case: smaller problem",
+              "  }",
+              "  return total;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static long sizeOf(Path path) throws IOException {",
+              "    if (!Files.isDirectory(path)) return Files.size(path);    // base case",
+              "    long total = 0;",
+              "    try (var children = Files.list(path)) {",
+              "        for (Path child : (Iterable<Path>) children::iterator) {",
+              "            total += sizeOf(child);                           // recursive case",
+              "        }",
+              "    }",
+              "    return total;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import os",
+              "",
+              "def size_of(path: str) -> int:",
+              "    if not os.path.isdir(path):",
+              "        return os.path.getsize(path)          # base case: a file",
+              "    return sum(                               # recursive case: each child",
+              "        size_of(os.path.join(path, name)) for name in os.listdir(path)",
+              "    )"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Each call is a stack frame",
+      "body": [
+        "Calling `sizeOf(src)` from `sizeOf(root)` **pushes a frame** holding src's local variables and where to return to. `sizeOf(app)` pushes another. When app returns, its frame **pops** and src carries on from where it paused.",
+        "So recursion uses **O(depth) memory** — invisible in the code, very visible when the depth is large."
+      ],
+      "show": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "f2",
+        "app"
+      ],
+      "nodeSub": {
+        "f2": "running",
+        "f1": "waiting",
+        "f0": "waiting"
+      },
+      "nodeLabel": {
+        "f0": "size(/project)",
+        "f1": "size(src)",
+        "f2": "size(app)",
+        "f3": "·"
+      },
+      "flows": [
+        {
+          "from": "f1",
+          "to": "f2",
+          "kind": "request",
+          "label": "call"
+        },
+        {
+          "from": "src",
+          "to": "app",
+          "kind": "request",
+          "label": "recurse"
+        }
+      ],
+      "metrics": {
+        "depth": "3",
+        "calls": "3 so far",
+        "cost": "O(depth) memory"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Stack overflow",
+      "body": [
+        "A comment thread is rendered recursively: each reply renders its replies. A bot creates a reply chain **100,000 deep**. The renderer dies: `RangeError: Maximum call stack size exceeded` (JS), `StackOverflowError` (Java), `RecursionError` (Python's default limit is ~1,000).",
+        "Thread stacks are small — often 512 KB–8 MB — and each frame takes tens to hundreds of bytes. Untrusted input must never decide your recursion depth."
+      ],
+      "show": [
+        "f0",
+        "f1",
+        "f2",
+        "f3"
+      ],
+      "warn": [
+        "f3"
+      ],
+      "nodeSub": {
+        "f3": "stack exhausted"
+      },
+      "nodeLabel": {
+        "f0": "render(c1)",
+        "f1": "render(c2)",
+        "f2": "render(c3)",
+        "f3": "… ×100,000"
+      },
+      "flows": [
+        {
+          "from": "f2",
+          "to": "f3",
+          "kind": "miss",
+          "label": "call"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "f3",
+          "text": "StackOverflowError",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "depth": "100,000",
+        "calls": "100,000",
+        "cost": "crash"
+      },
+      "quiz": {
+        "question": "What's the robust fix for rendering arbitrarily deep threads?",
+        "options": [
+          {
+            "text": "Use an explicit stack (or queue) on the heap and loop",
+            "correct": true,
+            "why": "Yes — the heap is gigabytes, the call stack is megabytes. Also cap depth for UX."
+          },
+          {
+            "text": "Raise the recursion limit / thread stack size",
+            "why": "Moves the cliff; a deeper chain still crashes, and huge stacks waste memory per thread."
+          },
+          {
+            "text": "Catch the overflow exception and retry",
+            "why": "The work is lost and the retry overflows again."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Recursion → loop + explicit stack",
+      "body": [
+        "Any recursion can become a loop: push the starting item onto a **stack you own**, then repeatedly pop one, process it, and push its children. Same traversal order (depth-first), but memory now comes from the heap.",
+        "Swap the stack for a **queue** and you get breadth-first order — the same idea that powers BFS."
+      ],
+      "show": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "f0"
+      ],
+      "nodeSub": {
+        "f0": "heap stack",
+        "f1": "",
+        "f2": "",
+        "f3": ""
+      },
+      "nodeLabel": {
+        "f0": "todo: docs, lib",
+        "f1": "·",
+        "f2": "·",
+        "f3": "·"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "src",
+          "kind": "request",
+          "label": "pop & push children"
+        },
+        {
+          "from": "src",
+          "to": "lib",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "f0",
+          "text": "1 frame, any depth",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "depth": "1 frame",
+        "calls": "loop",
+        "cost": "O(n) heap"
+      },
+      "code": {
+        "title": "Folder size without recursion",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "async function sizeOf(root) {",
+              "  let total = 0;",
+              "  const stack = [root];                          // our own stack, on the heap",
+              "  while (stack.length) {",
+              "    const path = stack.pop();",
+              "    const info = await stat(path);",
+              "    if (!info.isDirectory()) { total += info.size; continue; }",
+              "    for (const name of await readdir(path)) stack.push(join(path, name));",
+              "  }",
+              "  return total;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static long sizeOf(Path root) throws IOException {",
+              "    long total = 0;",
+              "    Deque<Path> stack = new ArrayDeque<>(List.of(root));",
+              "    while (!stack.isEmpty()) {",
+              "        Path path = stack.pop();",
+              "        if (!Files.isDirectory(path)) { total += Files.size(path); continue; }",
+              "        try (var children = Files.list(path)) { children.forEach(stack::push); }",
+              "    }",
+              "    return total;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def size_of(root: str) -> int:",
+              "    total, stack = 0, [root]",
+              "    while stack:",
+              "        path = stack.pop()",
+              "        if os.path.isdir(path):",
+              "            stack.extend(os.path.join(path, n) for n in os.listdir(path))",
+              "        else:",
+              "            total += os.path.getsize(path)",
+              "    return total"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func SizeOf(root string) (int64, error) {",
+              "    var total int64",
+              "    stack := []string{root}",
+              "    for len(stack) > 0 {",
+              "        path := stack[len(stack)-1]",
+              "        stack = stack[:len(stack)-1]                    // pop",
+              "        info, err := os.Lstat(path)                     // Lstat: don't follow symlink loops",
+              "        if err != nil {",
+              "            return 0, err",
+              "        }",
+              "        if !info.IsDir() {",
+              "            total += info.Size()",
+              "            continue",
+              "        }",
+              "        entries, err := os.ReadDir(path)",
+              "        if err != nil {",
+              "            return 0, err",
+              "        }",
+              "        for _, e := range entries {",
+              "            stack = append(stack, filepath.Join(path, e.Name()))",
+              "        }",
+              "    }",
+              "    return total, nil",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Tail calls",
+      "body": [
+        "A call is a **tail call** if it's the very last thing the function does (`return f(x - 1, acc)`). Some languages reuse the current frame for it — **tail-call optimisation** — so the recursion runs in O(1) stack.",
+        "Scheme, Scala (`@tailrec`), Kotlin (`tailrec`), Elixir and Haskell rely on it. **Java, Python, Go and (in practice) JavaScript don't** — in those, deep recursion is a loop you haven't written yet."
+      ],
+      "show": [
+        "f0",
+        "f1",
+        "f2",
+        "f3"
+      ],
+      "focus": [
+        "f0"
+      ],
+      "nodeSub": {
+        "f0": "frame reused"
+      },
+      "nodeLabel": {
+        "f0": "sum(n, acc)",
+        "f1": "·",
+        "f2": "·",
+        "f3": "·"
+      },
+      "metrics": {
+        "depth": "1 (with TCO)",
+        "calls": "n",
+        "cost": "O(1) stack"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Recursion that repeats itself",
+      "body": [
+        "Naive `fib(n) = fib(n−1) + fib(n−2)` looks harmless, but `fib(n−2)` is computed again inside `fib(n−1)`, and so on down: about **1.6ⁿ calls**. `fib(50)` makes ~40 billion calls.",
+        "Fix: **memoise** — cache each result the first time. Now each `fib(k)` is computed once: **O(n)**. That's the doorway to dynamic programming."
+      ],
+      "show": [
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "warn": [
+        "app",
+        "lib"
+      ],
+      "nodeSub": {
+        "app": "computed again!",
+        "docs": "computed",
+        "root": "",
+        "src": "",
+        "lib": "",
+        "guide": ""
+      },
+      "nodeLabel": {
+        "root": "fib(4)",
+        "src": "fib(3)",
+        "docs": "fib(2)",
+        "app": "fib(2)",
+        "lib": "fib(1)",
+        "guide": "fib(1)"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "src",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "docs",
+          "kind": "request"
+        },
+        {
+          "from": "src",
+          "to": "app",
+          "kind": "miss",
+          "label": "repeat"
+        }
+      ],
+      "metrics": {
+        "depth": "n",
+        "calls": "≈ 1.6ⁿ",
+        "cost": "exponential"
+      },
+      "code": {
+        "title": "Memoisation",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "const memo = new Map();",
+              "function fib(n) {",
+              "  if (n < 2) return n;                        // base cases",
+              "  if (memo.has(n)) return memo.get(n);        // computed before → O(1)",
+              "  const value = fib(n - 1) + fib(n - 2);",
+              "  memo.set(n, value);",
+              "  return value;                               // each n computed once: O(n)",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "private final Map<Integer, Long> memo = new HashMap<>();",
+              "",
+              "long fib(int n) {",
+              "    if (n < 2) return n;",
+              "    Long cached = memo.get(n);",
+              "    if (cached != null) return cached;",
+              "    long value = fib(n - 1) + fib(n - 2);",
+              "    memo.put(n, value);",
+              "    return value;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from functools import cache",
+              "",
+              "@cache                      # memoises by argument",
+              "def fib(n: int) -> int:",
+              "    return n if n < 2 else fib(n - 1) + fib(n - 2)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Reading a recurrence",
+      "body": [
+        "Recursive cost is written as a **recurrence**. Merge sort: `T(n) = 2T(n/2) + O(n)` — two halves plus a linear merge. There are log n levels, each doing O(n) work → **O(n log n)**.",
+        "Binary search: `T(n) = T(n/2) + O(1)` → **O(log n)**. Naive fib: `T(n) = T(n−1) + T(n−2) + O(1)` → **exponential**. Tree traversal: each node once → **O(n)**.",
+        "The **master theorem** packages the common cases, but drawing the call tree and summing each level is usually enough."
+      ],
+      "show": [
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "root"
+      ],
+      "nodeSub": {
+        "root": "level 0: n work",
+        "src": "level 1: n total",
+        "docs": "",
+        "app": "level 2: n total",
+        "lib": "",
+        "guide": ""
+      },
+      "nodeLabel": {
+        "root": "n",
+        "src": "n/2",
+        "docs": "n/2",
+        "app": "n/4",
+        "lib": "n/4",
+        "guide": "n/4"
+      },
+      "metrics": {
+        "depth": "log n levels",
+        "calls": "2n",
+        "cost": "O(n log n)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Base case + smaller subproblem.** Every call must make progress.",
+        "Each call is a **stack frame**: O(depth) memory, and a hard limit.",
+        "For deep or untrusted input, **loop with an explicit stack/queue**.",
+        "Repeated subproblems → **memoise**. Estimate cost by **summing work per level**."
+      ],
+      "show": [
+        "f0",
+        "f1",
+        "f2",
+        "f3",
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "root"
+      ],
+      "nodeSub": {
+        "root": "204 KB"
+      },
+      "nodeLabel": {
+        "f0": "size(/project)",
+        "f1": "size(src)",
+        "f2": "size(app)",
+        "f3": "·"
+      },
+      "metrics": {
+        "depth": "3",
+        "calls": "6",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Deep-clone an object graph”",
+      "body": [
+        "Write `deepClone(obj)` for nested objects and arrays. Then: what if the graph has cycles (`a.self = a`)?"
+      ],
+      "show": [
+        "root",
+        "src",
+        "docs",
+        "app",
+        "lib",
+        "guide"
+      ],
+      "focus": [
+        "root"
+      ],
+      "metrics": {
+        "depth": "graph depth",
+        "calls": "one per node",
+        "cost": "O(n)"
+      },
+      "answer": [
+        "**Recursive core:** primitives return as-is (base case); arrays/objects create a new container and clone each child.",
+        "**Cycles:** keep a `Map<original, copy>`. Before cloning, check the map; after creating a container, record it **before** recursing — so `a.self` resolves to the new `a` instead of recursing forever.",
+        "**Depth:** for untrusted deep input, switch to an explicit stack.",
+        "**Real world:** `structuredClone()` (JS) and `copy.deepcopy` (Python, with its `memo` dict) do exactly this."
+      ]
+    }
+  ]
+}

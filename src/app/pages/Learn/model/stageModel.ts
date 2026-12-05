@@ -41,6 +41,11 @@ export const flowLabels = (flows: Array<Flow>): Array<Flow> => {
   });
 };
 
+export const nodeTitle = (lesson: Lesson, step: LessonStep, id: string): string => {
+  const node = lesson.nodes.find((n) => n.id === id);
+  return step.nodeLabel?.[id] ?? node?.label ?? "";
+};
+
 export const nodeSubtitle = (lesson: Lesson, step: LessonStep, id: string): string => {
   const node = lesson.nodes.find((n) => n.id === id);
   return step.nodeSub?.[id] ?? node?.sub ?? "";

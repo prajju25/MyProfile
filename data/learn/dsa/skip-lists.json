@@ -1,0 +1,763 @@
+{
+  "id": "skip-lists",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "Skip Lists: Sorted Sets with Coin Flips",
+  "subtitle": "A live leaderboard needed “insert a score” and “what's my rank?” thousands of times a second. Redis answers both in O(log n) with a skip list — a linked list with express lanes, balanced by coin flips instead of rotations.",
+  "minutes": 12,
+  "level": "Advanced",
+  "caseId": "live-leaderboard",
+  "learn": [
+    {
+      "text": "Why a sorted linked list is too slow",
+      "step": 1
+    },
+    {
+      "text": "Express lanes: levels that skip ahead",
+      "step": 2
+    },
+    {
+      "text": "Search: right while smaller, else down",
+      "step": 3
+    },
+    {
+      "text": "Insert with coin flips; expected O(log n)",
+      "step": 4
+    },
+    {
+      "text": "Ranks, concurrency, and Redis sorted sets",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "level",
+      "label": "Level"
+    },
+    {
+      "id": "hops",
+      "label": "Hops"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "nh_0",
+      "label": "head L0",
+      "icon": "flow",
+      "x": 70,
+      "y": 350,
+      "tone": "amber"
+    },
+    {
+      "id": "nh_1",
+      "label": "head L1",
+      "icon": "flow",
+      "x": 70,
+      "y": 230,
+      "tone": "amber"
+    },
+    {
+      "id": "nh_2",
+      "label": "head L2",
+      "icon": "flow",
+      "x": 70,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "n3_0",
+      "label": "3",
+      "icon": "grid",
+      "x": 210,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "n9_0",
+      "label": "9",
+      "icon": "grid",
+      "x": 350,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "n9_1",
+      "label": "9",
+      "icon": "grid",
+      "x": 350,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "n17_0",
+      "label": "17",
+      "icon": "grid",
+      "x": 490,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "n20_0",
+      "label": "20",
+      "icon": "grid",
+      "x": 630,
+      "y": 350,
+      "tone": "green"
+    },
+    {
+      "id": "n20_1",
+      "label": "20",
+      "icon": "grid",
+      "x": 630,
+      "y": 230,
+      "tone": "green"
+    },
+    {
+      "id": "n25_0",
+      "label": "25",
+      "icon": "grid",
+      "x": 770,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "n25_1",
+      "label": "25",
+      "icon": "grid",
+      "x": 770,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "n25_2",
+      "label": "25",
+      "icon": "grid",
+      "x": 770,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "n42_0",
+      "label": "42",
+      "icon": "grid",
+      "x": 910,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "n42_1",
+      "label": "42",
+      "icon": "grid",
+      "x": 910,
+      "y": 230,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "nh_0",
+      "to": "n3_0"
+    },
+    {
+      "from": "n3_0",
+      "to": "n9_0"
+    },
+    {
+      "from": "n9_0",
+      "to": "n17_0"
+    },
+    {
+      "from": "n17_0",
+      "to": "n20_0"
+    },
+    {
+      "from": "n20_0",
+      "to": "n25_0"
+    },
+    {
+      "from": "n25_0",
+      "to": "n42_0"
+    },
+    {
+      "from": "nh_1",
+      "to": "n9_1"
+    },
+    {
+      "from": "n9_1",
+      "to": "n20_1"
+    },
+    {
+      "from": "n20_1",
+      "to": "n25_1"
+    },
+    {
+      "from": "n25_1",
+      "to": "n42_1"
+    },
+    {
+      "from": "nh_2",
+      "to": "n25_2"
+    },
+    {
+      "from": "n17_0",
+      "to": "n25_0",
+      "optional": true
+    },
+    {
+      "from": "n9_1",
+      "to": "n25_1",
+      "optional": true
+    },
+    {
+      "from": "nh_1",
+      "to": "nh_0"
+    },
+    {
+      "from": "nh_2",
+      "to": "nh_1"
+    },
+    {
+      "from": "n9_1",
+      "to": "n9_0"
+    },
+    {
+      "from": "n20_1",
+      "to": "n20_0"
+    },
+    {
+      "from": "n25_1",
+      "to": "n25_0"
+    },
+    {
+      "from": "n25_2",
+      "to": "n25_1"
+    },
+    {
+      "from": "n42_1",
+      "to": "n42_0"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A sorted list you can't jump into",
+      "body": [
+        "Scores must stay sorted, and new scores arrive constantly. A **sorted array** has O(log n) search but O(n) insert (shifting). A **sorted linked list** has O(1) insert once you're at the spot — but finding the spot means walking node by node: **O(n)**.",
+        "Balanced trees fix this, but their rotations are fiddly — and painful to make lock-free."
+      ],
+      "show": [
+        "nh_0",
+        "n3_0",
+        "n9_0",
+        "n17_0",
+        "n25_0",
+        "n42_0"
+      ],
+      "focus": [
+        "n25_0"
+      ],
+      "flows": [
+        {
+          "from": "nh_0",
+          "to": "n3_0",
+          "kind": "request"
+        },
+        {
+          "from": "n3_0",
+          "to": "n9_0",
+          "kind": "request"
+        },
+        {
+          "from": "n9_0",
+          "to": "n17_0",
+          "kind": "request"
+        },
+        {
+          "from": "n17_0",
+          "to": "n25_0",
+          "kind": "hit",
+          "label": "found after 4 hops"
+        }
+      ],
+      "metrics": {
+        "level": "L0 only",
+        "hops": "4",
+        "cost": "O(n)"
+      },
+      "quiz": {
+        "question": "How could a linked list support binary-search-like jumps?",
+        "options": [
+          {
+            "text": "Add higher “express” lists that link to every 2nd, 4th, 8th… node",
+            "correct": true,
+            "why": "Yes — that's a skip list. Each level skips about half of the level below."
+          },
+          {
+            "text": "Store an index array of node pointers",
+            "why": "Then inserts must shift the index — back to O(n)."
+          },
+          {
+            "text": "Make the list circular",
+            "why": "Doesn't help you skip anything."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Express lanes",
+      "body": [
+        "Each node is a **tower** of 1 or more levels. Level 0 links every node; level 1 links roughly every 2nd; level 2 every 4th, and so on — like express and local trains.",
+        "With about **log₂ n** levels, any key is reachable in about **log₂ n** hops along the top and a few steps down."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n25_2",
+        "n9_1",
+        "n42_1",
+        "n25_1"
+      ],
+      "flows": [
+        {
+          "from": "nh_2",
+          "to": "n25_2",
+          "kind": "hit",
+          "label": "express"
+        }
+      ],
+      "metrics": {
+        "level": "L0–L2",
+        "hops": "—",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Search 17: right while smaller, else drop down",
+      "body": [
+        "Start at the **top-left**. At each node: if the next key is ≤ target, move **right**; otherwise move **down** a level. L2: next is 25 > 17 → down. L1: 9 ≤ 17 → right; next 25 > 17 → down. L0: 17 → **found**.",
+        "Expected **O(log n)** — the same shape as binary search."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n17_0"
+      ],
+      "flows": [
+        {
+          "from": "nh_2",
+          "to": "n25_2",
+          "kind": "miss",
+          "label": "25 > 17"
+        },
+        {
+          "from": "nh_1",
+          "to": "n9_1",
+          "kind": "hit",
+          "label": "9 ≤ 17"
+        },
+        {
+          "from": "n9_1",
+          "to": "n25_1",
+          "kind": "miss",
+          "label": "25 > 17"
+        },
+        {
+          "from": "n9_1",
+          "to": "n9_0",
+          "kind": "request",
+          "label": "down"
+        },
+        {
+          "from": "n9_0",
+          "to": "n17_0",
+          "kind": "hit",
+          "label": "found"
+        }
+      ],
+      "metrics": {
+        "level": "L2 → L0",
+        "hops": "3 + drops",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Insert 20: flip coins for the height",
+      "body": [
+        "Search for 20, remembering the last node visited on each level (**9** on L1, **17** on L0). Pick the new node's height by **flipping a coin** until tails: heads → one more level (here: 2 levels).",
+        "Splice it in after the remembered node on each of its levels — just pointer updates, no rotations. Random heights give the right *proportions* (½ of nodes at L1, ¼ at L2…) without any rebalancing."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n20_0",
+        "n20_1"
+      ],
+      "flows": [
+        {
+          "from": "n9_1",
+          "to": "n20_1",
+          "kind": "hit",
+          "label": "splice"
+        },
+        {
+          "from": "n17_0",
+          "to": "n20_0",
+          "kind": "hit",
+          "label": "splice"
+        }
+      ],
+      "metrics": {
+        "level": "height 2 (H, T)",
+        "hops": "O(log n)",
+        "cost": "O(log n) expected"
+      },
+      "code": {
+        "title": "Skip list",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// The JDK ships a lock-free skip list: sorted, concurrent, O(log n).",
+              "ConcurrentSkipListMap<Long, String> byScore = new ConcurrentSkipListMap<>();",
+              "byScore.put(1520L, \"asha\");",
+              "byScore.put(1710L, \"ravi\");",
+              "",
+              "byScore.ceilingKey(1600L);                 // 1710 — smallest key >= 1600",
+              "byScore.headMap(1700L).size();             // count below 1700 (O(n) here: no spans)",
+              "byScore.descendingMap().firstEntry();      // top score",
+              "// ConcurrentSkipListSet is the set variant."
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import random",
+              "",
+              "class Node:",
+              "    __slots__ = (\"key\", \"next\")",
+              "    def __init__(self, key, height: int):",
+              "        self.key = key",
+              "        self.next = [None] * height          # next[i] = successor on level i",
+              "",
+              "class SkipList:",
+              "    MAX_LEVEL = 32",
+              "    P = 0.5                                  # chance of growing one more level",
+              "",
+              "    def __init__(self):",
+              "        self.head = Node(None, self.MAX_LEVEL)",
+              "        self.level = 1",
+              "",
+              "    def _random_height(self) -> int:",
+              "        h = 1",
+              "        while h < self.MAX_LEVEL and random.random() < self.P:",
+              "            h += 1",
+              "        return h",
+              "",
+              "    def contains(self, key) -> bool:",
+              "        node = self.head",
+              "        for lvl in reversed(range(self.level)):",
+              "            while node.next[lvl] and node.next[lvl].key < key:",
+              "                node = node.next[lvl]        # move right",
+              "        node = node.next[0]                  # then we are just before key on L0",
+              "        return node is not None and node.key == key",
+              "",
+              "    def insert(self, key) -> None:",
+              "        update = [self.head] * self.MAX_LEVEL    # last node visited on each level",
+              "        node = self.head",
+              "        for lvl in reversed(range(self.level)):",
+              "            while node.next[lvl] and node.next[lvl].key < key:",
+              "                node = node.next[lvl]",
+              "            update[lvl] = node",
+              "        height = self._random_height()",
+              "        self.level = max(self.level, height)",
+              "        new = Node(key, height)",
+              "        for lvl in range(height):                # splice in on each level",
+              "            new.next[lvl] = update[lvl].next[lvl]",
+              "            update[lvl].next[lvl] = new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Why randomness is good enough",
+      "body": [
+        "Expected height of the structure is **log₂ n**, and the expected search path is about **2 log₂ n** steps; long searches are exponentially unlikely. Memory: on average **2 pointers per node** (with p = ½), or 1.33 with p = ¼ (Redis uses ¼).",
+        "Inputs can't push it into a bad shape — the coin flips don't depend on the keys — so sorted or adversarial insert orders are fine."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "nodeSub": {
+        "n25_2": "¼ of nodes",
+        "n9_1": "½ of nodes",
+        "n3_0": "all nodes"
+      },
+      "metrics": {
+        "level": "≈ log₂ n",
+        "hops": "≈ 2 log₂ n",
+        "cost": "O(log n) expected"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Ranks and leaderboards: Redis sorted sets",
+      "body": [
+        "Store on every forward link its **span** (how many level-0 nodes it skips). Summing spans along the search path gives a key's **rank** in O(log n) — and “item at rank k” the same way.",
+        "Redis **sorted sets** (`ZADD`, `ZRANK`, `ZRANGE`, `ZINCRBY`) combine a skip list (order + ranks) with a **hash map** (member → score in O(1)). That's a live leaderboard, rate-limit window or priority queue in one command."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n25_0"
+      ],
+      "nodeSub": {
+        "nh_2": "span 5",
+        "n25_2": "rank 5"
+      },
+      "flows": [
+        {
+          "from": "nh_2",
+          "to": "n25_2",
+          "kind": "hit",
+          "label": "span 5 → rank 5"
+        }
+      ],
+      "metrics": {
+        "level": "top",
+        "hops": "1",
+        "cost": "rank in O(log n)"
+      },
+      "code": {
+        "title": "Leaderboard with Redis",
+        "snippets": [
+          {
+            "lang": "shell",
+            "lines": [
+              "# Add or update scores (O(log n) each)",
+              "ZADD leaderboard 1520 asha 1710 ravi 1655 mei",
+              "ZINCRBY leaderboard 40 asha          # asha -> 1560",
+              "",
+              "# Top 10 with scores, highest first",
+              "ZRANGE leaderboard 0 9 REV WITHSCORES",
+              "",
+              "# My rank (0-based, highest first) and score",
+              "ZREVRANK leaderboard asha",
+              "ZSCORE leaderboard asha",
+              "",
+              "# Everyone between 1500 and 1700",
+              "ZRANGE leaderboard 1500 1700 BYSCORE"
+            ]
+          }
+        ]
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "concept",
+      "title": "Concurrency and storage engines",
+      "body": [
+        "Inserts touch only a few neighbouring pointers, so skip lists can be made **lock-free** with compare-and-swap — Java's `ConcurrentSkipListMap`. Balanced trees need rotations that touch many nodes at once.",
+        "That's why **LevelDB/RocksDB** memtables (the in-memory sorted buffer in an LSM tree) are skip lists, as are in-memory indexes in several databases."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n17_0",
+        "n20_0"
+      ],
+      "flows": [
+        {
+          "from": "n17_0",
+          "to": "n20_0",
+          "kind": "handshake",
+          "label": "CAS next pointer"
+        }
+      ],
+      "metrics": {
+        "level": "L0",
+        "hops": "—",
+        "cost": "lock-free insert"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A skip list = a sorted linked list plus **randomly built express levels**.",
+        "Search: right while the next key is smaller, else down → **O(log n)** expected. Insert: coin-flip height, splice per level.",
+        "No rotations → simple code and **lock-free** concurrent versions (`ConcurrentSkipListMap`, RocksDB memtable).",
+        "With spans it answers **rank** queries → **Redis sorted sets** and leaderboards."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "focus": [
+        "n17_0"
+      ],
+      "flows": [
+        {
+          "from": "nh_1",
+          "to": "n9_1",
+          "kind": "hit"
+        },
+        {
+          "from": "n9_1",
+          "to": "n9_0",
+          "kind": "request",
+          "label": "down"
+        },
+        {
+          "from": "n9_0",
+          "to": "n17_0",
+          "kind": "hit",
+          "label": "found"
+        }
+      ],
+      "metrics": {
+        "level": "L2 → L0",
+        "hops": "O(log n)",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a real-time game leaderboard”",
+      "body": [
+        "Millions of players, scores update constantly. Support: update score, top 100, and “my rank”."
+      ],
+      "show": [
+        "nh_0",
+        "nh_1",
+        "nh_2",
+        "n3_0",
+        "n9_0",
+        "n9_1",
+        "n17_0",
+        "n20_0",
+        "n20_1",
+        "n25_0",
+        "n25_1",
+        "n25_2",
+        "n42_0",
+        "n42_1"
+      ],
+      "nodeSub": {
+        "n42_1": "top",
+        "n3_0": "bottom"
+      },
+      "metrics": {
+        "level": "—",
+        "hops": "—",
+        "cost": "O(log n) per op"
+      },
+      "answer": [
+        "Core structure: a **sorted set** — Redis `ZADD`/`ZINCRBY`, `ZRANGE … REV` for top 100, `ZREVRANK` for my rank, all O(log n).",
+        "Scale: shard by **leaderboard** (per game/season/region). For one huge global board, keep exact top-N in one sorted set and compute approximate ranks for the long tail with **score buckets** (count of players per score range).",
+        "Ties: encode a tiebreak in the score (e.g. score × 10¹⁰ − timestamp) so earlier achievers rank higher.",
+        "Durability: sorted set is a cache/view; the source of truth is a score event log or database; rebuild on failure."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,935 @@
+{
+  "id": "randomized",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "Randomized Algorithms: Shuffles, Sampling & Load Balancing",
+  "subtitle": "A “shuffle” feature kept playing some songs first far too often, and a log sampler over-represented the morning's traffic. Correct randomness is an algorithm too: Fisher-Yates for unbiased shuffles, reservoir sampling for streams, and the power of two random choices for balancing load.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Why “sort by random” and naive swaps are biased",
+      "step": 1
+    },
+    {
+      "text": "Fisher-Yates: uniform shuffle in O(n)",
+      "step": 2
+    },
+    {
+      "text": "Reservoir sampling: k items from an unknown-length stream",
+      "step": 4
+    },
+    {
+      "text": "Power of two choices for load balancing",
+      "step": 6
+    },
+    {
+      "text": "Jitter, randomized pivots, and seeding",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "seen",
+      "label": "Seen"
+    },
+    {
+      "id": "prob",
+      "label": "Probability"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "src",
+      "label": "Source",
+      "icon": "flow",
+      "x": 500,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 260,
+      "tone": "cyan"
+    },
+    {
+      "id": "r0",
+      "label": "slot 0",
+      "icon": "star",
+      "x": 300,
+      "y": 440,
+      "tone": "green"
+    },
+    {
+      "id": "r1",
+      "label": "slot 1",
+      "icon": "star",
+      "x": 500,
+      "y": 440,
+      "tone": "green"
+    },
+    {
+      "id": "r2",
+      "label": "slot 2",
+      "icon": "star",
+      "x": 700,
+      "y": 440,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "src",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "a6",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "src",
+      "to": "r2",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A biased shuffle",
+      "body": [
+        "The playlist shuffle was `songs.sort(() => Math.random() - 0.5)`. Users noticed some songs almost always appear near the start. The comparator is inconsistent, and depending on the sort algorithm, some orders become **far more likely** than others.",
+        "Another common attempt — “for each i, swap with a random j from **0..n−1**” — makes nⁿ equally likely runs map onto n! orders. nⁿ isn't divisible by n!, so it **can't** be uniform."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0",
+        "a1"
+      ],
+      "nodeSub": {
+        "a0": "often first",
+        "a1": "often 2nd",
+        "a2": "",
+        "a3": "",
+        "a4": "",
+        "a5": "",
+        "a6": "rarely first"
+      },
+      "nodeLabel": {
+        "a0": "A",
+        "a1": "B",
+        "a2": "C",
+        "a3": "D",
+        "a4": "E",
+        "a5": "F",
+        "a6": "G"
+      },
+      "metrics": {
+        "seen": "7 songs",
+        "prob": "not 1/7 each",
+        "cost": "biased"
+      },
+      "quiz": {
+        "question": "For 3 items, “swap each i with a random j in 0..2” gives 27 equally likely runs. Why can't it be uniform?",
+        "options": [
+          {
+            "text": "There are 6 orders and 27 isn't divisible by 6, so some orders must come up more often",
+            "correct": true,
+            "why": "Exactly — a uniform shuffle needs the number of equally likely runs to be a multiple of n!."
+          },
+          {
+            "text": "Because it uses Math.random",
+            "why": "The random source is fine; the algorithm is the problem."
+          },
+          {
+            "text": "It is uniform; it just looks biased",
+            "why": "Count the outcomes: 27/6 isn't an integer."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Fisher-Yates: shrink the unshuffled part",
+      "body": [
+        "Walk **from the end**: for `i = n−1 … 1`, pick `j` uniformly in **0..i** and swap `a[i]`, `a[j]`. Position i is then final. Choices: n · (n−1) · … · 2 = **n!** runs, one per order — perfectly uniform, **O(n)** time, in place.",
+        "Here `i = 6` picks `j = 2`: C goes to the last slot and G moves to index 2."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a2",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "",
+        "a2": "j = 2",
+        "a3": "",
+        "a4": "",
+        "a5": "",
+        "a6": "i = 6 · final"
+      },
+      "nodeLabel": {
+        "a0": "A",
+        "a1": "B",
+        "a2": "G",
+        "a3": "D",
+        "a4": "E",
+        "a5": "F",
+        "a6": "C"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "a6",
+          "kind": "handshake",
+          "label": "swap"
+        }
+      ],
+      "metrics": {
+        "seen": "i = 6",
+        "prob": "1/7 per slot",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Fisher-Yates shuffle",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "/** Uniform in-place shuffle. Use crypto.getRandomValues for security-sensitive cases. */",
+              "function shuffle(items) {",
+              "  for (let i = items.length - 1; i > 0; i--) {",
+              "    const j = Math.floor(Math.random() * (i + 1));   // 0..i inclusive — not 0..n-1",
+              "    [items[i], items[j]] = [items[j], items[i]];",
+              "  }",
+              "  return items;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static <T> void shuffle(List<T> items, RandomGenerator rng) {",
+              "    for (int i = items.size() - 1; i > 0; i--) {",
+              "        int j = rng.nextInt(i + 1);              // 0..i inclusive",
+              "        Collections.swap(items, i, j);",
+              "    }",
+              "}",
+              "// The JDK already does this: Collections.shuffle(list, rng)"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import random",
+              "",
+              "def shuffle(items: list) -> None:",
+              "    for i in range(len(items) - 1, 0, -1):",
+              "        j = random.randint(0, i)                 # inclusive on both ends",
+              "        items[i], items[j] = items[j], items[i]",
+              "",
+              "# Built-in: random.shuffle(items); for secrets use the 'secrets' module's SystemRandom"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func Shuffle[T any](items []T) {",
+              "    for i := len(items) - 1; i > 0; i-- {",
+              "        j := rand.IntN(i + 1) // math/rand/v2",
+              "        items[i], items[j] = items[j], items[i]",
+              "    }",
+              "}",
+              "// Built-in: rand.Shuffle(len(s), func(i, j int) { s[i], s[j] = s[j], s[i] })"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Uniform ≠ “feels random”",
+      "body": [
+        "A truly uniform shuffle will sometimes play two songs by the same artist back to back — and users complain it's “not random”. Music apps deliberately **spread** artists out (e.g. place each artist's songs at evenly spaced positions with jitter). Decide whether you need *uniform* or *pleasant*.",
+        "Also: `Math.random` is not cryptographic. Card games, lotteries, tokens and IDs need a **CSPRNG** (`crypto.getRandomValues`, `SecureRandom`, `secrets`)."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "",
+        "a2": "",
+        "a3": "artist X",
+        "a4": "artist X",
+        "a5": "",
+        "a6": ""
+      },
+      "nodeLabel": {
+        "a0": "A",
+        "a1": "B",
+        "a2": "G",
+        "a3": "D",
+        "a4": "E",
+        "a5": "F",
+        "a6": "C"
+      },
+      "flows": [
+        {
+          "from": "a3",
+          "to": "a4",
+          "kind": "handshake",
+          "label": "spread apart?"
+        }
+      ],
+      "metrics": {
+        "seen": "—",
+        "prob": "uniform",
+        "cost": "UX choice"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Sample 3 log lines from an endless stream",
+      "body": [
+        "Keep a uniform random sample of **k = 3** requests from today's traffic for debugging. You don't know how many will arrive, and you can't store them all. Taking the first 3 — or every 1000th — over-represents some hours."
+      ],
+      "show": [
+        "src",
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "nodeSub": {
+        "src": "length unknown"
+      },
+      "nodeLabel": {
+        "src": "request stream →"
+      },
+      "flows": [
+        {
+          "from": "src",
+          "to": "r0",
+          "kind": "request"
+        },
+        {
+          "from": "src",
+          "to": "r1",
+          "kind": "request"
+        },
+        {
+          "from": "src",
+          "to": "r2",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "seen": "n = ?",
+        "prob": "want k/n each",
+        "cost": "O(k) memory"
+      },
+      "quiz": {
+        "question": "The i-th item arrives (i > k). With what probability should it enter the sample?",
+        "options": [
+          {
+            "text": "k / i — and if it does, it replaces a uniformly random current slot",
+            "correct": true,
+            "why": "Yes — that keeps every item seen so far in the sample with probability exactly k/i."
+          },
+          {
+            "text": "1 / 2, always",
+            "why": "Late items would be hugely over-represented."
+          },
+          {
+            "text": "k / n",
+            "why": "n isn't known until the stream ends."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Reservoir sampling",
+      "body": [
+        "Fill the reservoir with the first k items. For item **i > k**, draw `j` uniformly in `0..i−1`; if `j < k`, replace slot j. That's a k/i chance of entering, and each existing item survives with the right probability — by induction **every item ends with probability k/n**.",
+        "O(n) time, **O(k) memory**, one pass. Weighted variants (A-Res: key = u^(1/w), keep the top k) power weighted sampling in analytics engines."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "focus": [
+        "a5",
+        "r1"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "",
+        "a2": "",
+        "a3": "j = 3 ✗",
+        "a4": "j = 4 ✗",
+        "a5": "j = 1 ✓",
+        "a6": "j = 6 ✗"
+      },
+      "nodeLabel": {
+        "a0": "req 1",
+        "a1": "req 2",
+        "a2": "req 3",
+        "a3": "req 4",
+        "a4": "req 5",
+        "a5": "req 6",
+        "a6": "req 7",
+        "r0": "req 1",
+        "r1": "req 6",
+        "r2": "req 3"
+      },
+      "flows": [
+        {
+          "from": "a5",
+          "to": "r1",
+          "kind": "hit",
+          "label": "replace slot 1 (p = 3/6)"
+        }
+      ],
+      "metrics": {
+        "seen": "n = 7",
+        "prob": "3/7 each",
+        "cost": "O(n) · O(k) mem"
+      },
+      "code": {
+        "title": "Reservoir sampling",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "static <T> List<T> reservoirSample(Iterator<T> stream, int k, RandomGenerator rng) {",
+              "    List<T> sample = new ArrayList<>(k);",
+              "    long seen = 0;",
+              "    while (stream.hasNext()) {",
+              "        T item = stream.next();",
+              "        seen++;",
+              "        if (sample.size() < k) {",
+              "            sample.add(item);",
+              "        } else {",
+              "            long j = rng.nextLong(seen);         // 0..seen-1",
+              "            if (j < k) sample.set((int) j, item);",
+              "        }",
+              "    }",
+              "    return sample;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import random",
+              "from typing import Iterable, TypeVar",
+              "",
+              "T = TypeVar(\"T\")",
+              "",
+              "def reservoir_sample(stream: Iterable[T], k: int) -> list[T]:",
+              "    sample: list[T] = []",
+              "    for i, item in enumerate(stream):            # i is 0-based: this is item i+1",
+              "        if i < k:",
+              "            sample.append(item)",
+              "        else:",
+              "            j = random.randint(0, i)             # uniform in 0..i",
+              "            if j < k:                            # probability k / (i+1)",
+              "                sample[j] = item",
+              "    return sample",
+              "",
+              "reservoir_sample(open(\"access.log\"), 3)          # one pass, O(k) memory"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Power of two choices",
+      "body": [
+        "Load balancer picks a backend. **Random** is simple but uneven: the busiest server gets about log n / log log n extra. **Least-loaded** needs a global view and herds every client onto the same “least” server.",
+        "Pick **two at random, send to the less loaded** — the imbalance drops exponentially to about **log log n**. Nginx `random two least_conn`, Envoy and HAProxy least-request, and many schedulers use it."
+      ],
+      "show": [
+        "src",
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "focus": [
+        "r0",
+        "r2"
+      ],
+      "nodeSub": {
+        "r0": "12 active ✓",
+        "r1": "not sampled",
+        "r2": "31 active"
+      },
+      "nodeLabel": {
+        "src": "load balancer",
+        "r0": "server 3",
+        "r1": "server 8",
+        "r2": "server 5"
+      },
+      "flows": [
+        {
+          "from": "src",
+          "to": "r0",
+          "kind": "hit",
+          "label": "less loaded"
+        },
+        {
+          "from": "src",
+          "to": "r2",
+          "kind": "miss",
+          "label": "sampled, busier"
+        }
+      ],
+      "metrics": {
+        "seen": "2 of n",
+        "prob": "—",
+        "cost": "O(1) per request"
+      },
+      "code": {
+        "title": "Two random choices",
+        "snippets": [
+          {
+            "lang": "go",
+            "lines": [
+              "type Backend struct {",
+              "    Addr   string",
+              "    active atomic.Int64 // in-flight requests",
+              "}",
+              "",
+              "// Pick samples two distinct backends and returns the less loaded one.",
+              "func Pick(backends []*Backend) *Backend {",
+              "    if len(backends) == 1 {",
+              "        return backends[0]",
+              "    }",
+              "    i := rand.IntN(len(backends))",
+              "    j := rand.IntN(len(backends) - 1)",
+              "    if j >= i {",
+              "        j++ // ensure j != i",
+              "    }",
+              "    a, b := backends[i], backends[j]",
+              "    if b.active.Load() < a.active.Load() {",
+              "        return b",
+              "    }",
+              "    return a",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "More randomness in everyday systems",
+      "body": [
+        "**Jitter** in retries and cron jobs breaks up thundering herds (`sleep = random(0, base·2^attempt)`). **Randomized pivots** keep quicksort/quickselect at O(n log n) / O(n) expected on adversarial input. **Random hash seeds** stop hash-flooding attacks. **Random sampling** for traces and A/B bucketing (hash the user id so assignment is sticky).",
+        "Make randomness **testable**: inject the RNG, and seed it in tests for reproducible runs."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "jitter",
+        "a1": "jitter",
+        "a2": "jitter",
+        "a3": "quickselect",
+        "a4": "hash map",
+        "a5": "sampling",
+        "a6": "A/B"
+      },
+      "nodeLabel": {
+        "a0": "retry +0.8 s",
+        "a1": "retry +2.1 s",
+        "a2": "retry +3.7 s",
+        "a3": "pivot",
+        "a4": "seed",
+        "a5": "trace 1%",
+        "a6": "bucket B"
+      },
+      "metrics": {
+        "seen": "—",
+        "prob": "—",
+        "cost": "cheap insurance"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Fisher-Yates**: swap `a[i]` with `a[rand(0..i)]` from the end → uniform, O(n). Never sort by random.",
+        "**Reservoir sampling**: item i enters with probability k/i → uniform k-sample of any stream in O(k) memory.",
+        "**Power of two choices**: sample two, pick the less loaded → near-perfect balance with no global state.",
+        "Jitter retries, randomise pivots and hash seeds, use a **CSPRNG** for anything security-related, inject the RNG for tests."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "r0",
+        "r1",
+        "r2"
+      ],
+      "nodeLabel": {
+        "a0": "A",
+        "a1": "B",
+        "a2": "G",
+        "a3": "D",
+        "a4": "E",
+        "a5": "F",
+        "a6": "C",
+        "r0": "req 1",
+        "r1": "req 6",
+        "r2": "req 3"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "a6",
+          "kind": "handshake",
+          "label": "swap"
+        },
+        {
+          "from": "a5",
+          "to": "r1",
+          "kind": "hit",
+          "label": "k/i"
+        }
+      ],
+      "metrics": {
+        "seen": "—",
+        "prob": "uniform",
+        "cost": "O(n) / O(k)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Insert, delete and getRandom in O(1)”",
+      "body": [
+        "Design a set with `insert(x)`, `remove(x)` and `getRandom()` (each element equally likely), all average O(1)."
+      ],
+      "show": [
+        "src",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "",
+        "a2": "remove 7",
+        "a3": "",
+        "a4": "",
+        "a5": "",
+        "a6": "last → moves to [2]"
+      },
+      "nodeLabel": {
+        "a0": "15",
+        "a1": "42",
+        "a2": "7",
+        "a3": "23",
+        "a4": "8",
+        "a5": "91",
+        "a6": "4",
+        "src": "index map"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "a6",
+          "kind": "handshake",
+          "label": "swap with last, pop"
+        }
+      ],
+      "metrics": {
+        "seen": "—",
+        "prob": "1/n each",
+        "cost": "O(1) average"
+      },
+      "answer": [
+        "Keep an **array** of values plus a **hash map** value → index.",
+        "`insert`: append to the array, store its index. `getRandom`: `arr[rand(0..len−1)]` — uniform because the array is dense.",
+        "`remove(x)`: look up its index, **move the last element into that slot**, update the moved element's index in the map, pop the last slot, delete x from the map. No holes, O(1).",
+        "Follow-up with duplicates: map value → set of indexes. Mention that a hash set alone can't pick uniformly at random in O(1)."
+      ]
+    }
+  ]
+}

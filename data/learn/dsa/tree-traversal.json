@@ -1,0 +1,853 @@
+{
+  "id": "tree-traversal",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "Binary Trees & Traversals",
+  "subtitle": "A spreadsheet's formula engine evaluated “(3 + 4) × (5 − 2)” in the wrong order and got garbage. Trees are easy to store; the order you visit them in is the algorithm.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Tree vocabulary: root, leaf, height, depth",
+      "step": 2
+    },
+    {
+      "text": "Pre-order: parent first (copying, serialising)",
+      "step": 3
+    },
+    {
+      "text": "In-order: left, parent, right (sorted output)",
+      "step": 4
+    },
+    {
+      "text": "Post-order: children first (evaluate, delete, sizes)",
+      "step": 5
+    },
+    {
+      "text": "Level order with a queue (BFS)",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "order",
+      "label": "Visit order"
+    },
+    {
+      "id": "visited",
+      "label": "Visited"
+    },
+    {
+      "id": "memory",
+      "label": "Extra memory"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "queue",
+      "label": "Queue / stack",
+      "icon": "flow",
+      "x": 130,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "out",
+      "label": "Output",
+      "icon": "book",
+      "x": 870,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 500,
+      "y": 100,
+      "tone": "cyan"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 150,
+      "y": 400,
+      "tone": "cyan"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 400,
+      "y": 400,
+      "tone": "cyan"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 600,
+      "y": 400,
+      "tone": "cyan"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "grid",
+      "x": 850,
+      "y": 400,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    },
+    {
+      "from": "queue",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "t1",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "t4",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A formula evaluated in the wrong order",
+      "body": [
+        "A spreadsheet parses `(3 + 4) × (5 − 2)` into a **tree**: `×` at the root, `+` and `−` below it, numbers at the leaves. The first evaluator visited the root first and tried to multiply before its operands existed."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "needs both sides",
+        "t2": "3 + 4",
+        "t3": "5 − 2",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2"
+      },
+      "metrics": {
+        "order": "root first ✗",
+        "visited": "1",
+        "memory": "—"
+      },
+      "quiz": {
+        "question": "In which order must you visit nodes to evaluate the expression?",
+        "options": [
+          {
+            "text": "Children before parent (post-order)",
+            "correct": true,
+            "why": "Yes — an operator needs its operands' values first."
+          },
+          {
+            "text": "Parent before children (pre-order)",
+            "why": "That's useful for copying a tree, not for computing values from below."
+          },
+          {
+            "text": "Level by level from the top",
+            "why": "The root would still be visited before its children are computed."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Tree vocabulary",
+      "body": [
+        "A **binary tree**: each node has at most two children, **left** and **right**. The top is the **root**; nodes without children are **leaves**. **Depth** = edges from the root; **height** = the longest root-to-leaf path.",
+        "A tree with n nodes has n − 1 edges. Balanced, its height is **log₂ n**; degenerate (every node has one child), it's a linked list with height **n**. Most tree costs are O(height)."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "root · depth 0",
+        "t2": "depth 1",
+        "t3": "depth 1",
+        "t4": "leaf · depth 2",
+        "t5": "leaf",
+        "t6": "leaf",
+        "t7": "leaf"
+      },
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2"
+      },
+      "metrics": {
+        "order": "—",
+        "visited": "—",
+        "memory": "height = 2"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Pre-order: parent, left, right",
+      "body": [
+        "Visit the node **before** its children. Output: `× + 3 4 − 5 2` — **prefix (Polish) notation**.",
+        "Use it to **copy** or **serialise** a tree (you create the parent before attaching children), print a **folder listing** with indentation, or walk a DOM to render it."
+      ],
+      "show": [
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1",
+        "t2",
+        "t4"
+      ],
+      "nodeSub": {
+        "t1": "1st",
+        "t2": "2nd",
+        "t3": "5th",
+        "t4": "3rd",
+        "t5": "4th",
+        "t6": "6th",
+        "t7": "7th"
+      },
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2",
+        "out": "× + 3 4 − 5 2"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "1 → 2"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "request",
+          "label": "2 → 3"
+        }
+      ],
+      "metrics": {
+        "order": "N L R",
+        "visited": "7",
+        "memory": "O(height)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "In-order: left, parent, right",
+      "body": [
+        "Visit the left subtree, then the node, then the right subtree. Output: `3 + 4 × 5 − 2` — **infix**, as humans write it (you'd add parentheses).",
+        "The big one: in a **binary search tree**, in-order visits keys in **sorted order**. That's how `TreeMap` iterates and how a database index scan returns rows in key order."
+      ],
+      "show": [
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t4",
+        "t2",
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "4th",
+        "t2": "2nd",
+        "t3": "6th",
+        "t4": "1st",
+        "t5": "3rd",
+        "t6": "5th",
+        "t7": "7th"
+      },
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2",
+        "out": "3 + 4 × 5 − 2"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "request",
+          "label": "left first"
+        }
+      ],
+      "metrics": {
+        "order": "L N R",
+        "visited": "7",
+        "memory": "O(height)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Post-order: left, right, parent",
+      "body": [
+        "Visit both children, **then** the node. Output: `3 4 + 5 2 − ×` — **postfix (RPN)**, exactly the order a stack calculator needs: `+` gives 7, `−` gives 3, `×` gives **21**.",
+        "Use it whenever a parent depends on its children: **evaluating** expressions, **deleting** a tree (free children first), computing **folder sizes**, **heights**, and dependency results."
+      ],
+      "show": [
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "7th → 21",
+        "t2": "3rd → 7",
+        "t3": "6th → 3",
+        "t4": "1st",
+        "t5": "2nd",
+        "t6": "4th",
+        "t7": "5th"
+      },
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2",
+        "out": "3 4 + 5 2 − × = 21"
+      },
+      "flows": [
+        {
+          "from": "t4",
+          "to": "t2",
+          "kind": "response",
+          "label": "3"
+        },
+        {
+          "from": "t5",
+          "to": "t2",
+          "kind": "response",
+          "label": "4"
+        },
+        {
+          "from": "t2",
+          "to": "t1",
+          "kind": "response",
+          "label": "7"
+        },
+        {
+          "from": "t3",
+          "to": "t1",
+          "kind": "response",
+          "label": "3"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "t1",
+          "text": "= 21",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "order": "L R N",
+        "visited": "7",
+        "memory": "O(height)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Recursive versions are three lines each. The iterative pre-order with an explicit stack avoids stack overflow on very deep (degenerate) trees."
+      ],
+      "show": [
+        "queue",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "queue"
+      ],
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2",
+        "out": "21",
+        "queue": "stack"
+      },
+      "metrics": {
+        "order": "—",
+        "visited": "n",
+        "memory": "O(height)"
+      },
+      "code": {
+        "title": "Traversals and an evaluator",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// node: { value, left, right }",
+              "function* preOrder(n)  { if (!n) return; yield n.value; yield* preOrder(n.left); yield* preOrder(n.right); }",
+              "function* inOrder(n)   { if (!n) return; yield* inOrder(n.left); yield n.value; yield* inOrder(n.right); }",
+              "function* postOrder(n) { if (!n) return; yield* postOrder(n.left); yield* postOrder(n.right); yield n.value; }",
+              "",
+              "const OPS = { \"+\": (a, b) => a + b, \"−\": (a, b) => a - b, \"×\": (a, b) => a * b };",
+              "",
+              "function evaluate(n) {                       // post-order: children first",
+              "  if (!n.left) return Number(n.value);       // leaf = number",
+              "  return OPS[n.value](evaluate(n.left), evaluate(n.right));",
+              "}",
+              "",
+              "function preOrderIterative(root) {           // explicit stack: no recursion limit",
+              "  const out = [], stack = root ? [root] : [];",
+              "  while (stack.length) {",
+              "    const n = stack.pop();",
+              "    out.push(n.value);",
+              "    if (n.right) stack.push(n.right);        // push right first so left is processed first",
+              "    if (n.left) stack.push(n.left);",
+              "  }",
+              "  return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "record Node(String value, Node left, Node right) {",
+              "    static Node leaf(String v) { return new Node(v, null, null); }",
+              "}",
+              "",
+              "static void inOrder(Node n, List<String> out) {",
+              "    if (n == null) return;",
+              "    inOrder(n.left(), out);",
+              "    out.add(n.value());",
+              "    inOrder(n.right(), out);",
+              "}",
+              "",
+              "static double evaluate(Node n) {                     // post-order",
+              "    if (n.left() == null) return Double.parseDouble(n.value());",
+              "    double a = evaluate(n.left()), b = evaluate(n.right());",
+              "    return switch (n.value()) {",
+              "        case \"+\" -> a + b;",
+              "        case \"−\" -> a - b;",
+              "        case \"×\" -> a * b;",
+              "        default -> throw new IllegalArgumentException(n.value());",
+              "    };",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from dataclasses import dataclass",
+              "from typing import Optional",
+              "",
+              "@dataclass",
+              "class Node:",
+              "    value: str",
+              "    left: Optional[\"Node\"] = None",
+              "    right: Optional[\"Node\"] = None",
+              "",
+              "def in_order(n):",
+              "    if n:",
+              "        yield from in_order(n.left)",
+              "        yield n.value",
+              "        yield from in_order(n.right)",
+              "",
+              "OPS = {\"+\": lambda a, b: a + b, \"−\": lambda a, b: a - b, \"×\": lambda a, b: a * b}",
+              "",
+              "def evaluate(n: Node) -> float:",
+              "    if n.left is None:                     # leaf",
+              "        return float(n.value)",
+              "    return OPS[n.value](evaluate(n.left), evaluate(n.right))   # post-order"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "struct Node {",
+              "    std::string value;",
+              "    std::unique_ptr<Node> left, right;",
+              "};",
+              "",
+              "template <typename F>",
+              "void inOrder(const Node* n, F&& visit) {",
+              "    if (!n) return;",
+              "    inOrder(n->left.get(), visit);",
+              "    visit(n->value);",
+              "    inOrder(n->right.get(), visit);",
+              "}",
+              "// unique_ptr children free themselves in post-order automatically when the root is destroyed"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Level order: breadth-first with a queue",
+      "body": [
+        "Visit the tree **level by level**: put the root in a **queue**; repeatedly take one out, visit it, enqueue its children. Output: `CEO · CTO CFO · Web Data Audit Tax`.",
+        "Use it to render an **org chart by level**, find the **shortest path** in an unweighted tree (first leaf found = minimum depth), or serialise a tree the way LeetCode-style `[1,2,3,null,…]` arrays do.",
+        "Memory is O(width) — the widest level — instead of O(height)."
+      ],
+      "show": [
+        "queue",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2",
+        "t3"
+      ],
+      "nodeSub": {
+        "t1": "level 0",
+        "t2": "level 1",
+        "t3": "level 1",
+        "t4": "level 2",
+        "t5": "level 2",
+        "t6": "level 2",
+        "t7": "level 2"
+      },
+      "nodeLabel": {
+        "t1": "CEO",
+        "t2": "CTO",
+        "t3": "CFO",
+        "t4": "Web",
+        "t5": "Data",
+        "t6": "Audit",
+        "t7": "Tax",
+        "queue": "CTO, CFO"
+      },
+      "flows": [
+        {
+          "from": "queue",
+          "to": "t1",
+          "kind": "request",
+          "label": "dequeue"
+        },
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "enqueue"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request",
+          "label": "enqueue"
+        }
+      ],
+      "metrics": {
+        "order": "by level",
+        "visited": "3",
+        "memory": "O(width)"
+      },
+      "code": {
+        "title": "Level-order traversal",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function levels(root) {",
+              "  const result = [];",
+              "  let queue = root ? [root] : [];",
+              "  while (queue.length) {",
+              "    result.push(queue.map((n) => n.value));          // one whole level",
+              "    queue = queue.flatMap((n) => [n.left, n.right].filter(Boolean));",
+              "  }",
+              "  return result;   // [[\"CEO\"], [\"CTO\", \"CFO\"], [\"Web\", \"Data\", \"Audit\", \"Tax\"]]",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static List<List<String>> levels(Node root) {",
+              "    List<List<String>> result = new ArrayList<>();",
+              "    Deque<Node> q = new ArrayDeque<>();",
+              "    if (root != null) q.add(root);",
+              "    while (!q.isEmpty()) {",
+              "        List<String> level = new ArrayList<>();",
+              "        for (int i = q.size(); i > 0; i--) {",
+              "            Node n = q.poll();",
+              "            level.add(n.value());",
+              "            if (n.left() != null) q.add(n.left());",
+              "            if (n.right() != null) q.add(n.right());",
+              "        }",
+              "        result.add(level);",
+              "    }",
+              "    return result;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import deque",
+              "",
+              "def levels(root):",
+              "    result, q = [], deque([root] if root else [])",
+              "    while q:",
+              "        level = []",
+              "        for _ in range(len(q)):              # exactly this level's nodes",
+              "            n = q.popleft()",
+              "            level.append(n.value)",
+              "            q.extend(c for c in (n.left, n.right) if c)",
+              "        result.append(level)",
+              "    return result"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Trees you already traverse",
+      "body": [
+        "**DOM / virtual DOM**: React reconciles trees depth-first. **JSON / YAML** parsers build trees; serialisers walk them pre-order. **ASTs**: compilers, linters (ESLint visitors), Babel and code formatters are tree traversals. **File systems**, **org charts**, **category menus**, **comment threads**.",
+        "General trees (any number of children) traverse the same way — loop over `children` instead of left/right."
+      ],
+      "show": [
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "<html>",
+        "t2": "<head>",
+        "t3": "<body>",
+        "t4": "<title>",
+        "t5": "<meta>",
+        "t6": "<nav>",
+        "t7": "<main>",
+        "out": "render"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "order": "depth-first",
+        "visited": "n",
+        "memory": "O(height)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Pre-order** (N L R): copy, serialise, print outlines.",
+        "**In-order** (L N R): sorted output from a BST.",
+        "**Post-order** (L R N): evaluate, delete, aggregate sizes.",
+        "**Level order** (queue): by depth, shortest paths. All are **O(n)** time; DFS uses O(height), BFS O(width) memory."
+      ],
+      "show": [
+        "queue",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "×",
+        "t2": "+",
+        "t3": "−",
+        "t4": "3",
+        "t5": "4",
+        "t6": "5",
+        "t7": "2",
+        "out": "21"
+      },
+      "metrics": {
+        "order": "pick by dependency",
+        "visited": "n",
+        "memory": "O(h) / O(w)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Lowest common ancestor”",
+      "body": [
+        "Given two employees in an org chart (a binary tree, no parent pointers), find their lowest common manager."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "LCA of Web & Data",
+        "t3": "",
+        "t4": "p",
+        "t5": "q",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "CEO",
+        "t2": "CTO",
+        "t3": "CFO",
+        "t4": "Web",
+        "t5": "Data",
+        "t6": "Audit",
+        "t7": "Tax"
+      },
+      "metrics": {
+        "order": "post-order",
+        "visited": "≤ n",
+        "memory": "O(height)"
+      },
+      "answer": [
+        "**Post-order recursion:** `lca(node)` returns the node if it is p or q; otherwise recurse left and right.",
+        "If **both** sides return non-null, this node is the LCA. If one side is non-null, pass it up. O(n) time, O(height) stack.",
+        "**With parent pointers:** walk up from p recording ancestors in a set, then walk up from q until you hit one — or align depths and step both up together (O(1) extra memory).",
+        "**In a BST:** use the ordering — the LCA is the first node whose value lies between p and q: O(height).",
+        "**Many queries:** binary lifting or Euler tour + RMQ → O(log n) or O(1) per query after preprocessing."
+      ]
+    }
+  ]
+}

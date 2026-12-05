@@ -1,0 +1,953 @@
+{
+  "id": "arrays",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Arrays & Dynamic Arrays",
+  "subtitle": "Collecting a million events slowed to a crawl because the buffer grew by one slot at a time. Doubling the capacity instead made every append O(1) — on average.",
+  "minutes": 12,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Why array indexing is O(1)",
+      "step": 2
+    },
+    {
+      "text": "Doubling: how dynamic arrays make append O(1) amortised",
+      "step": 3
+    },
+    {
+      "text": "Why inserting in the middle costs O(n)",
+      "step": 5
+    },
+    {
+      "text": "Cache locality: why arrays are fast to scan",
+      "step": 6
+    },
+    {
+      "text": "How each language's list grows",
+      "step": 9
+    }
+  ],
+  "metrics": [
+    {
+      "id": "len",
+      "label": "Length"
+    },
+    {
+      "id": "cap",
+      "label": "Capacity"
+    },
+    {
+      "id": "copies",
+      "label": "Elements copied"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "app",
+      "label": "Event collector",
+      "sub": "append(event)",
+      "icon": "server",
+      "x": 140,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "heap",
+      "label": "New block",
+      "sub": "bigger allocation",
+      "icon": "grid",
+      "x": 500,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "cpu",
+      "label": "CPU cache",
+      "sub": "64-byte lines",
+      "icon": "bolt",
+      "x": 860,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 340,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "app",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "app",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "cpu",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "cpu",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Growing one slot at a time",
+      "body": [
+        "An event collector keeps events in a plain array. When it's full, it allocates an array **one slot bigger** and copies everything across.",
+        "Event 1,000 copies 999 elements; event 1,000,000 copies 999,999. In total that's about **n²/2 = 500 billion copies** for a million events — the collector falls minutes behind."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "a0",
+        "a1",
+        "a2",
+        "a3"
+      ],
+      "warn": [
+        "heap"
+      ],
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "·",
+        "a5": "·",
+        "a6": "·"
+      },
+      "flows": [
+        {
+          "from": "heap",
+          "to": "a0",
+          "kind": "miss",
+          "label": "copy all"
+        },
+        {
+          "from": "heap",
+          "to": "a3",
+          "kind": "miss",
+          "label": "copy all"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "heap",
+          "text": "copy n on every append",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "len": "4",
+        "cap": "4 (+1 each time)",
+        "copies": "≈ n²/2"
+      },
+      "quiz": {
+        "question": "How should the buffer grow so appends stay cheap?",
+        "options": [
+          {
+            "text": "Multiply the capacity (e.g. double it) when full",
+            "correct": true,
+            "why": "Yes — copies then happen rarely enough that the total is under 2n."
+          },
+          {
+            "text": "Add 1,000 slots each time",
+            "why": "Better constant, still O(n²) overall: you copy every 1,000 appends, and each copy is O(n)."
+          },
+          {
+            "text": "Use a linked list so nothing is ever copied",
+            "why": "Appends become O(1), but you lose O(1) indexing and cache-friendly scans."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "An array is one block of memory",
+      "body": [
+        "Elements sit **side by side**. The address of element *i* is `base + i × elementSize` — one multiply and add, so **indexing is O(1)** no matter how big the array is.",
+        "That's the whole trick, and the whole constraint: the block has a **fixed size**. Growing means finding a bigger block and moving in."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "base+0",
+        "a1": "base+8",
+        "a2": "base+16",
+        "a3": "base+24",
+        "a4": "base+32",
+        "a5": "base+40",
+        "a6": "base+48"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "8",
+        "a6": "26"
+      },
+      "callouts": [
+        {
+          "node": "a4",
+          "text": "a[4] → base + 4×8",
+          "tone": "cyan"
+        }
+      ],
+      "metrics": {
+        "len": "7",
+        "cap": "7",
+        "copies": "0"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Double the capacity",
+      "body": [
+        "A **dynamic array** keeps a *length* and a larger *capacity*. Appends just write into the next free slot. Only when length hits capacity does it allocate a block **twice as big** and copy.",
+        "Copies happen at sizes 1, 2, 4, 8, … n — that's **1 + 2 + 4 + … + n < 2n** copies for n appends. So each append is **O(1) amortised**, even though one append in a while is O(n)."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "heap",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4] new",
+        "a5": "free",
+        "a6": "free",
+        "heap": "capacity 4 → 8"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "·",
+        "a6": "·"
+      },
+      "flows": [
+        {
+          "from": "heap",
+          "to": "a0",
+          "kind": "response",
+          "label": "copy 4 once"
+        },
+        {
+          "from": "app",
+          "to": "a4",
+          "kind": "request",
+          "label": "append 19"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "a4",
+          "text": "then O(1) writes",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "len": "5",
+        "cap": "8",
+        "copies": "< 2n total"
+      },
+      "keyIdea": "Growing by a constant factor (×2, ×1.5) is what makes append O(1) amortised. Growing by a constant amount never does."
+    },
+    {
+      "kind": "solution",
+      "title": "Building one",
+      "body": [
+        "A minimal dynamic array: a backing buffer, a length, and a `grow` that doubles. Every list type you use is a production-hardened version of this."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "app"
+      ],
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "·",
+        "a6": "·"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "a4",
+          "kind": "request",
+          "label": "push"
+        }
+      ],
+      "metrics": {
+        "len": "5",
+        "cap": "8",
+        "copies": "amortised O(1)"
+      },
+      "code": {
+        "title": "A dynamic array from scratch",
+        "note": "Real implementations add bounds checks, shrinking, and tuned growth factors.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class DynamicArray {",
+              "  #buf = new Array(1);   // backing store (pretend it's fixed-size)",
+              "  #len = 0;",
+              "",
+              "  get length() { return this.#len; }",
+              "",
+              "  get(i) {",
+              "    if (i < 0 || i >= this.#len) throw new RangeError(\"index out of range\");",
+              "    return this.#buf[i];                     // O(1): direct address",
+              "  }",
+              "",
+              "  push(value) {",
+              "    if (this.#len === this.#buf.length) this.#grow();   // rare O(n)",
+              "    this.#buf[this.#len++] = value;                     // usual O(1)",
+              "  }",
+              "",
+              "  #grow() {",
+              "    const bigger = new Array(this.#buf.length * 2);     // double capacity",
+              "    for (let i = 0; i < this.#len; i++) bigger[i] = this.#buf[i];",
+              "    this.#buf = bigger;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "public class DynamicArray<T> {",
+              "    private Object[] buf = new Object[1];",
+              "    private int len = 0;",
+              "",
+              "    public int size() { return len; }",
+              "",
+              "    @SuppressWarnings(\"unchecked\")",
+              "    public T get(int i) {",
+              "        if (i < 0 || i >= len) throw new IndexOutOfBoundsException(i);",
+              "        return (T) buf[i];                                // O(1)",
+              "    }",
+              "",
+              "    public void add(T value) {",
+              "        if (len == buf.length) buf = Arrays.copyOf(buf, buf.length * 2); // rare O(n)",
+              "        buf[len++] = value;                               // usual O(1)",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class DynamicArray:",
+              "    def __init__(self):",
+              "        self._cap = 1",
+              "        self._len = 0",
+              "        self._buf = [None] * self._cap        # pretend this is a fixed block",
+              "",
+              "    def __len__(self):",
+              "        return self._len",
+              "",
+              "    def __getitem__(self, i):",
+              "        if not 0 <= i < self._len:",
+              "            raise IndexError(\"index out of range\")",
+              "        return self._buf[i]                   # O(1)",
+              "",
+              "    def append(self, value):",
+              "        if self._len == self._cap:",
+              "            self._grow()                      # rare O(n)",
+              "        self._buf[self._len] = value          # usual O(1)",
+              "        self._len += 1",
+              "",
+              "    def _grow(self):",
+              "        self._cap *= 2                        # double capacity",
+              "        bigger = [None] * self._cap",
+              "        bigger[: self._len] = self._buf[: self._len]",
+              "        self._buf = bigger"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "template <typename T>",
+              "class DynamicArray {",
+              "    std::unique_ptr<T[]> buf_ = std::make_unique<T[]>(1);",
+              "    size_t len_ = 0, cap_ = 1;",
+              "",
+              "public:",
+              "    size_t size() const { return len_; }",
+              "",
+              "    T& operator[](size_t i) { return buf_[i]; }          // O(1), unchecked like std::vector",
+              "",
+              "    void push_back(T value) {",
+              "        if (len_ == cap_) grow();                         // rare O(n)",
+              "        buf_[len_++] = std::move(value);                  // usual O(1)",
+              "    }",
+              "",
+              "private:",
+              "    void grow() {",
+              "        cap_ *= 2;",
+              "        auto bigger = std::make_unique<T[]>(cap_);",
+              "        std::move(buf_.get(), buf_.get() + len_, bigger.get());   // move, don't copy",
+              "        buf_ = std::move(bigger);",
+              "    }",
+              "};"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Inserting in the middle shifts everything",
+      "body": [
+        "To insert 99 at index 2, every element from index 2 onward moves one slot right — **O(n)**. Deleting from the middle shifts the other way.",
+        "So arrays are great at **append, index, scan** and poor at **insert/delete at the front or middle**. If you do lots of those, reach for a deque, a linked structure, or a gap buffer (what text editors use)."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a2"
+      ],
+      "warn": [
+        "a3",
+        "a4",
+        "a5"
+      ],
+      "nodeSub": {
+        "a0": "",
+        "a1": "",
+        "a2": "inserted",
+        "a3": "moved",
+        "a4": "moved",
+        "a5": "moved",
+        "a6": ""
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "99",
+        "a3": "31",
+        "a4": "4",
+        "a5": "19",
+        "a6": "·"
+      },
+      "flows": [
+        {
+          "from": "a2",
+          "to": "a3",
+          "kind": "request",
+          "label": "shift"
+        },
+        {
+          "from": "a3",
+          "to": "a4",
+          "kind": "request",
+          "label": "shift"
+        },
+        {
+          "from": "a4",
+          "to": "a5",
+          "kind": "request",
+          "label": "shift"
+        }
+      ],
+      "metrics": {
+        "len": "6",
+        "cap": "8",
+        "copies": "n − i shifts"
+      },
+      "quiz": {
+        "question": "A job queue built on a JS array uses `queue.shift()` to take the next job. What's the cost per take?",
+        "options": [
+          {
+            "text": "O(n) — every remaining job moves down one slot",
+            "correct": true,
+            "why": "Right. With 100k queued jobs, each take moves 100k items. Use a head index or a ring buffer."
+          },
+          {
+            "text": "O(1) — it just removes the first element",
+            "why": "Removing the first element means re-indexing all the others."
+          },
+          {
+            "text": "O(log n)",
+            "why": "Nothing is being halved here."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Cache locality: why arrays scan so fast",
+      "body": [
+        "The CPU doesn't fetch one number from RAM; it fetches a **64-byte cache line**. Reading `a[0]` brings `a[0..7]` (for 8-byte values) into cache for free, and the prefetcher sees you walking forward and loads ahead.",
+        "A linked list's nodes are scattered in memory: each `next` can be a **cache miss** (~100 ns) instead of a hit (~1 ns). That's why summing a 10 M-element array is often **10–50× faster** than summing a 10 M-node linked list — same O(n)."
+      ],
+      "show": [
+        "cpu",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "cpu",
+        "a0",
+        "a1",
+        "a2",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "line 1",
+        "a1": "line 1",
+        "a2": "line 1",
+        "a3": "line 1",
+        "a4": "line 2",
+        "a5": "line 2",
+        "a6": "line 2",
+        "cpu": "one fetch → 8 values"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "8",
+        "a6": "26"
+      },
+      "flows": [
+        {
+          "from": "cpu",
+          "to": "a0",
+          "kind": "hit",
+          "label": "fetch line"
+        },
+        {
+          "from": "cpu",
+          "to": "a3",
+          "kind": "hit",
+          "label": "already cached"
+        }
+      ],
+      "metrics": {
+        "len": "7",
+        "cap": "8",
+        "copies": "—"
+      },
+      "goodToKnow": "This is why “array of structs” vs “struct of arrays” matters in hot loops, and why Java's ArrayList<Integer> (pointers to boxed ints) scans slower than an int[]."
+    },
+    {
+      "kind": "concept",
+      "title": "Pre-size when you know the size",
+      "body": [
+        "If you know you'll hold ~1 M items, allocate once: `new ArrayList<>(1_000_000)`, `vec.reserve(n)`, `make([]T, 0, n)`, `[None] * n`. It skips ~20 grow-and-copy rounds and avoids a 2× memory spike during the last copy.",
+        "The reverse also matters: a list that grew to 1 M and was cleared still holds a 1 M-slot block. Shrink it (`trimToSize`, `shrink_to_fit`) or drop it if it lives long."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeSub": {
+        "heap": "reserve(n) once"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "8",
+        "a6": "26"
+      },
+      "flows": [
+        {
+          "from": "app",
+          "to": "a6",
+          "kind": "request",
+          "label": "no resize"
+        }
+      ],
+      "metrics": {
+        "len": "7",
+        "cap": "7 (reserved)",
+        "copies": "0"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "2-D arrays: walk them the way they're stored",
+      "body": [
+        "A matrix in C, C++, Java (per row), NumPy (default) is **row-major**: row 0's elements, then row 1's. Looping `for row: for col:` reads memory in order; `for col: for row:` jumps a whole row each step and misses cache constantly.",
+        "Same O(n²) work, often **5–10× different speed** on large matrices — the cheapest optimisation there is."
+      ],
+      "show": [
+        "cpu",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a0",
+        "a1",
+        "a2"
+      ],
+      "nodeSub": {
+        "a0": "row 0",
+        "a1": "row 0",
+        "a2": "row 0",
+        "a3": "row 1",
+        "a4": "row 1",
+        "a5": "row 1",
+        "a6": "row 2"
+      },
+      "nodeLabel": {
+        "a0": "r0c0",
+        "a1": "r0c1",
+        "a2": "r0c2",
+        "a3": "r1c0",
+        "a4": "r1c1",
+        "a5": "r1c2",
+        "a6": "r2c0"
+      },
+      "flows": [
+        {
+          "from": "cpu",
+          "to": "a0",
+          "kind": "hit",
+          "label": "row by row"
+        }
+      ],
+      "metrics": {
+        "len": "3×3",
+        "cap": "9",
+        "copies": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "How your language's list grows",
+      "body": [
+        "**Java ArrayList** grows ×1.5 · **C++ std::vector** ×2 (libstdc++) or ×1.5 (MSVC) · **Python list** ≈ ×1.125 plus a constant · **Go slices** ×2 up to 256 elements, then gradually towards ×1.25 · **JS arrays** are engine-managed (V8 grows by ~1.5× + 16).",
+        "Smaller factors waste less memory; larger ones copy less often. All are constant factors, so all give **O(1) amortised append**."
+      ],
+      "show": [
+        "app",
+        "heap"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeSub": {
+        "heap": "×1.5 · ×2 · ×1.125"
+      },
+      "metrics": {
+        "len": "—",
+        "cap": "×factor",
+        "copies": "O(1) amortised"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Arrays are **contiguous**: O(1) index, fast cache-friendly scans.",
+        "Dynamic arrays **multiply capacity** when full → append is **O(1) amortised**.",
+        "**Insert/delete at the front or middle is O(n)** — beware `shift()` and `remove(0)` in loops.",
+        "**Pre-size** when you know n; iterate 2-D data **in storage order**."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "cpu",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "dim": [
+        "heap"
+      ],
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "8",
+        "a6": "26"
+      },
+      "metrics": {
+        "len": "1,000,000",
+        "cap": "≈ 1.05 M",
+        "copies": "< 2 M"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Why double, not grow by 10?”",
+      "body": [
+        "Explain the amortised cost of append under both strategies, and when you'd pick a growth factor below 2."
+      ],
+      "show": [
+        "app",
+        "heap",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "31",
+        "a3": "4",
+        "a4": "19",
+        "a5": "8",
+        "a6": "26"
+      },
+      "metrics": {
+        "len": "n",
+        "cap": "f·n",
+        "copies": "≈ n·f/(f−1)"
+      },
+      "answer": [
+        "**Grow by +k:** a copy every k appends, each copying up to n → total ≈ n²/(2k) → **O(n) per append** amortised. k only changes the constant.",
+        "**Grow by ×f:** copies at sizes f⁰, f¹, … n — a geometric series ≈ n·f/(f−1) → **O(1) amortised**.",
+        "**Why 1.5 instead of 2:** with ×2 the freed old blocks can never add up to the next request, so the allocator can't reuse them; ×1.5 (below the golden ratio) lets it. Also less wasted capacity on average.",
+        "**Worst-case latency:** one append can still be O(n). For real-time systems, pre-allocate or use incremental resizing (copy a little on each append)."
+      ]
+    }
+  ]
+}

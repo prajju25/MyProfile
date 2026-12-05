@@ -1,0 +1,974 @@
+{
+  "id": "stacks-queues",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Foundations: Complexity & Core Structures",
+  "title": "Stacks, Queues & Deques",
+  "subtitle": "A template validator accepted “{[(])}” because it only counted brackets. A stack — last in, first out — checks nesting properly. Its sibling, the queue, keeps jobs fair.",
+  "minutes": 13,
+  "level": "Beginner",
+  "learn": [
+    {
+      "text": "Stacks: last in, first out, O(1) push and pop",
+      "step": 2
+    },
+    {
+      "text": "Undo/redo and the call stack",
+      "step": 4
+    },
+    {
+      "text": "Queues and ring buffers without O(n) shifts",
+      "step": 5
+    },
+    {
+      "text": "Bounded queues and backpressure",
+      "step": 6
+    },
+    {
+      "text": "Deques and monotonic stacks for window problems",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "size",
+      "label": "Items held"
+    },
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "s3",
+      "label": "·",
+      "sub": "top",
+      "icon": "grid",
+      "x": 110,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "s2",
+      "label": "·",
+      "icon": "grid",
+      "x": 110,
+      "y": 220,
+      "tone": "violet"
+    },
+    {
+      "id": "s1",
+      "label": "·",
+      "icon": "grid",
+      "x": 110,
+      "y": 340,
+      "tone": "violet"
+    },
+    {
+      "id": "s0",
+      "label": "·",
+      "sub": "bottom",
+      "icon": "grid",
+      "x": 110,
+      "y": 460,
+      "tone": "violet"
+    },
+    {
+      "id": "editor",
+      "label": "Input",
+      "icon": "laptop",
+      "x": 330,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "producer",
+      "label": "Producer",
+      "sub": "enqueue",
+      "icon": "server",
+      "x": 610,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "consumer",
+      "label": "Consumer",
+      "sub": "dequeue",
+      "icon": "server",
+      "x": 890,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "r0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 330,
+      "y": 380,
+      "tone": "cyan"
+    },
+    {
+      "id": "r1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 470,
+      "y": 380,
+      "tone": "cyan"
+    },
+    {
+      "id": "r2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 610,
+      "y": 380,
+      "tone": "cyan"
+    },
+    {
+      "id": "r3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 750,
+      "y": 380,
+      "tone": "cyan"
+    },
+    {
+      "id": "r4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 890,
+      "y": 380,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "editor",
+      "to": "s3",
+      "optional": true
+    },
+    {
+      "from": "editor",
+      "to": "s2",
+      "optional": true
+    },
+    {
+      "from": "editor",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "editor",
+      "to": "s0",
+      "optional": true
+    },
+    {
+      "from": "s0",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "s1",
+      "to": "s2",
+      "optional": true
+    },
+    {
+      "from": "s2",
+      "to": "s3",
+      "optional": true
+    },
+    {
+      "from": "producer",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "producer",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "producer",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "producer",
+      "to": "r3",
+      "optional": true
+    },
+    {
+      "from": "producer",
+      "to": "r4",
+      "optional": true
+    },
+    {
+      "from": "consumer",
+      "to": "r0",
+      "optional": true
+    },
+    {
+      "from": "consumer",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "consumer",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "consumer",
+      "to": "r3",
+      "optional": true
+    },
+    {
+      "from": "consumer",
+      "to": "r4",
+      "optional": true
+    },
+    {
+      "from": "r0",
+      "to": "r1",
+      "optional": true
+    },
+    {
+      "from": "r1",
+      "to": "r2",
+      "optional": true
+    },
+    {
+      "from": "r2",
+      "to": "r3",
+      "optional": true
+    },
+    {
+      "from": "r3",
+      "to": "r4",
+      "optional": true
+    },
+    {
+      "from": "r4",
+      "to": "r0",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Counting brackets isn't enough",
+      "body": [
+        "A template validator checks that every `{`, `[` and `(` has a closing partner by **counting** them. `{[(])}` has three of each — it passes, and the renderer crashes on it.",
+        "Brackets must close in the **reverse order they opened**: the most recent opener has to close first."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "editor"
+      ],
+      "nodeSub": {
+        "editor": "3 open, 3 close ✓?"
+      },
+      "nodeLabel": {
+        "editor": "{ [ ( ] ) }",
+        "s0": "·",
+        "s1": "·",
+        "s2": "·",
+        "s3": "·"
+      },
+      "metrics": {
+        "size": "—",
+        "op": "count",
+        "cost": "wrong answer"
+      },
+      "quiz": {
+        "question": "Which structure naturally tracks “the most recent unclosed bracket”?",
+        "options": [
+          {
+            "text": "A stack — push on open, pop and compare on close",
+            "correct": true,
+            "why": "Yes — last opened is first closed: LIFO."
+          },
+          {
+            "text": "A queue — first opened, first closed",
+            "why": "That would demand ( [ { … } ] ) close in the wrong order."
+          },
+          {
+            "text": "A hash map of counts",
+            "why": "Counts lose the order, which is the whole point."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Stack: last in, first out",
+      "body": [
+        "A **stack** supports `push` (add on top), `pop` (remove from top) and `peek` — all **O(1)**. It's just a dynamic array where you only touch the end.",
+        "Reading `{ [ (`: push `{`, push `[`, push `(`. The stack now remembers what must close next: `(` on top."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "s2"
+      ],
+      "nodeSub": {
+        "s2": "top",
+        "s3": "",
+        "s0": "bottom"
+      },
+      "nodeLabel": {
+        "editor": "{ [ ( ] ) }",
+        "s0": "{",
+        "s1": "[",
+        "s2": "(",
+        "s3": "·"
+      },
+      "flows": [
+        {
+          "from": "editor",
+          "to": "s2",
+          "kind": "request",
+          "label": "push ("
+        }
+      ],
+      "metrics": {
+        "size": "3",
+        "op": "push",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Pop and compare",
+      "body": [
+        "On a closer, **pop** and check it matches. Next char is `]` but the top is `(` → **mismatch**, reject. At the end the stack must be **empty** (no unclosed openers).",
+        "One pass, O(n) time, O(depth) memory. JSON parsers, compilers and HTML tokenisers all do this."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "s2"
+      ],
+      "nodeSub": {
+        "s2": "expected ) got ]"
+      },
+      "nodeLabel": {
+        "editor": "{ [ ( ] ) }",
+        "s0": "{",
+        "s1": "[",
+        "s2": "(",
+        "s3": "·"
+      },
+      "flows": [
+        {
+          "from": "editor",
+          "to": "s2",
+          "kind": "miss",
+          "label": "] vs ( ✗"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s2",
+          "text": "rejected",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "size": "3",
+        "op": "pop + compare",
+        "cost": "O(n) total"
+      },
+      "code": {
+        "title": "Balanced brackets",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "const PAIRS = { \")\": \"(\", \"]\": \"[\", \"}\": \"{\" };",
+              "",
+              "function isBalanced(text) {",
+              "  const stack = [];",
+              "  for (const ch of text) {",
+              "    if (\"([{\".includes(ch)) stack.push(ch);                 // opener: remember it",
+              "    else if (ch in PAIRS && stack.pop() !== PAIRS[ch]) return false;   // wrong closer",
+              "  }",
+              "  return stack.length === 0;                                 // nothing left open",
+              "}",
+              "",
+              "isBalanced(\"{[()]}\");  // true",
+              "isBalanced(\"{[(])}\");  // false"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static boolean isBalanced(String text) {",
+              "    Deque<Character> stack = new ArrayDeque<>();      // prefer ArrayDeque over legacy Stack",
+              "    for (char ch : text.toCharArray()) {",
+              "        switch (ch) {",
+              "            case '(', '[', '{' -> stack.push(ch);",
+              "            case ')' -> { if (stack.isEmpty() || stack.pop() != '(') return false; }",
+              "            case ']' -> { if (stack.isEmpty() || stack.pop() != '[') return false; }",
+              "            case '}' -> { if (stack.isEmpty() || stack.pop() != '{') return false; }",
+              "            default -> { }",
+              "        }",
+              "    }",
+              "    return stack.isEmpty();",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "PAIRS = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}",
+              "",
+              "def is_balanced(text: str) -> bool:",
+              "    stack = []",
+              "    for ch in text:",
+              "        if ch in \"([{\":",
+              "            stack.append(ch)",
+              "        elif ch in PAIRS:",
+              "            if not stack or stack.pop() != PAIRS[ch]:",
+              "                return False",
+              "    return not stack"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "bool isBalanced(std::string_view text) {",
+              "    std::vector<char> stack;",
+              "    for (char ch : text) {",
+              "        switch (ch) {",
+              "            case '(': case '[': case '{': stack.push_back(ch); break;",
+              "            case ')': case ']': case '}': {",
+              "                char want = ch == ')' ? '(' : ch == ']' ? '[' : '{';",
+              "                if (stack.empty() || stack.back() != want) return false;",
+              "                stack.pop_back();",
+              "                break;",
+              "            }",
+              "            default: break;",
+              "        }",
+              "    }",
+              "    return stack.empty();",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Undo, redo and the call stack",
+      "body": [
+        "**Undo/redo** is two stacks: each edit pushes onto *undo* and clears *redo*; undo pops from *undo* and pushes onto *redo*. Browser back/forward works the same way.",
+        "Your program runs on a stack too: each function call pushes a **frame** (arguments, locals, return address); returning pops it. Too-deep recursion overflows that fixed-size stack — the original *stack overflow*.",
+        "DFS, expression evaluation (shunting-yard) and backtracking all use an explicit or implicit stack."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "s3"
+      ],
+      "nodeSub": {
+        "s3": "undo this first"
+      },
+      "nodeLabel": {
+        "editor": "Ctrl+Z",
+        "s0": "type 'Hi'",
+        "s1": "bold",
+        "s2": "delete",
+        "s3": "paste"
+      },
+      "flows": [
+        {
+          "from": "editor",
+          "to": "s3",
+          "kind": "request",
+          "label": "pop → undo"
+        }
+      ],
+      "metrics": {
+        "size": "4",
+        "op": "undo",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Queue: first in, first out — with a ring buffer",
+      "body": [
+        "A **queue** serves items in arrival order: `enqueue` at the tail, `dequeue` at the head. Job queues, request buffers, BFS, print spoolers.",
+        "Don't build it with `array.shift()` (O(n)). A **ring buffer** keeps `head` and `tail` indices into a fixed array and wraps them with **modulo**: both operations are O(1) and nothing ever moves."
+      ],
+      "show": [
+        "producer",
+        "consumer",
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4"
+      ],
+      "focus": [
+        "r1",
+        "r3"
+      ],
+      "nodeSub": {
+        "r0": "",
+        "r1": "head",
+        "r2": "",
+        "r3": "tail",
+        "r4": ""
+      },
+      "nodeLabel": {
+        "r0": "·",
+        "r1": "job 4",
+        "r2": "job 5",
+        "r3": "job 6",
+        "r4": "·"
+      },
+      "flows": [
+        {
+          "from": "producer",
+          "to": "r4",
+          "kind": "request",
+          "label": "enqueue job 7"
+        },
+        {
+          "from": "consumer",
+          "to": "r1",
+          "kind": "response",
+          "label": "dequeue job 4"
+        }
+      ],
+      "metrics": {
+        "size": "3 / 5",
+        "op": "enqueue / dequeue",
+        "cost": "O(1)"
+      },
+      "code": {
+        "title": "A fixed-size ring buffer",
+        "note": "head and tail wrap around with % capacity, so slots are reused forever.",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class RingBuffer {",
+              "  #buf; #head = 0; #size = 0;",
+              "  constructor(capacity) { this.#buf = new Array(capacity); }",
+              "",
+              "  enqueue(item) {",
+              "    if (this.#size === this.#buf.length) return false;          // full → caller decides",
+              "    this.#buf[(this.#head + this.#size) % this.#buf.length] = item;",
+              "    this.#size++;",
+              "    return true;",
+              "  }",
+              "",
+              "  dequeue() {",
+              "    if (this.#size === 0) return undefined;                      // empty",
+              "    const item = this.#buf[this.#head];",
+              "    this.#buf[this.#head] = undefined;                           // let GC reclaim it",
+              "    this.#head = (this.#head + 1) % this.#buf.length;            // wrap around",
+              "    this.#size--;",
+              "    return item;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// ArrayDeque is a resizable ring buffer: O(1) at both ends.",
+              "Queue<Job> jobs = new ArrayDeque<>();",
+              "jobs.offer(job7);            // enqueue",
+              "Job next = jobs.poll();      // dequeue, null if empty",
+              "",
+              "// Between threads, use a bounded blocking queue (also a ring buffer):",
+              "BlockingQueue<Job> work = new ArrayBlockingQueue<>(10_000);",
+              "work.put(job);               // blocks while full -> natural backpressure",
+              "Job j = work.take();         // blocks while empty"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import deque",
+              "",
+              "# Production: collections.deque is O(1) at both ends (a linked list of blocks).",
+              "jobs = deque(maxlen=None)",
+              "jobs.append(\"job 7\")         # enqueue",
+              "next_job = jobs.popleft()    # dequeue -- never use list.pop(0), it's O(n)",
+              "",
+              "# A bounded \"keep the last N\" log buffer:",
+              "recent = deque(maxlen=1000)  # appending beyond 1000 drops the oldest automatically"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "// A buffered channel is a thread-safe ring buffer.",
+              "jobs := make(chan Job, 10000)",
+              "",
+              "go func() {",
+              "    for j := range jobs {    // dequeue (blocks while empty)",
+              "        process(j)",
+              "    }",
+              "}()",
+              "",
+              "jobs <- job7                 // enqueue (blocks while full -> backpressure)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The queue that ate all the memory",
+      "body": [
+        "Producers enqueue 5,000 jobs/s; consumers handle 4,000/s. An **unbounded** queue grows by 1,000 items every second until the process runs out of memory — usually at 3 a.m.",
+        "A **bounded** queue forces a decision when full: **block** the producer (backpressure), **reject** new work (HTTP 429/503), or **drop the oldest** (fine for metrics and logs, not for payments)."
+      ],
+      "show": [
+        "producer",
+        "consumer",
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4"
+      ],
+      "warn": [
+        "producer"
+      ],
+      "nodeSub": {
+        "r0": "head",
+        "r1": "",
+        "r2": "",
+        "r3": "",
+        "r4": "tail · FULL"
+      },
+      "nodeLabel": {
+        "r0": "job 9",
+        "r1": "job 10",
+        "r2": "job 11",
+        "r3": "job 12",
+        "r4": "job 13"
+      },
+      "flows": [
+        {
+          "from": "producer",
+          "to": "r0",
+          "kind": "miss",
+          "label": "full!"
+        },
+        {
+          "from": "consumer",
+          "to": "r0",
+          "kind": "response",
+          "label": "dequeue"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "producer",
+          "text": "5k/s in",
+          "tone": "red"
+        },
+        {
+          "node": "consumer",
+          "text": "4k/s out",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "size": "5 / 5",
+        "op": "enqueue",
+        "cost": "block / reject / drop"
+      },
+      "quiz": {
+        "question": "A queue of card payments fills up. Which full-queue policy is acceptable?",
+        "options": [
+          {
+            "text": "Block or reject the producer so the caller can retry",
+            "correct": true,
+            "why": "Yes — payments must not vanish. Backpressure or an explicit error lets the client retry."
+          },
+          {
+            "text": "Drop the oldest payments",
+            "why": "Silently losing payments is never acceptable."
+          },
+          {
+            "text": "Make the queue unbounded",
+            "why": "That just moves the failure to an out-of-memory crash, losing everything in the queue."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Deque: both ends, and the sliding-window maximum",
+      "body": [
+        "A **deque** (double-ended queue) does O(1) push/pop at **both** ends — `ArrayDeque`, `collections.deque`, `std::deque`.",
+        "Classic use: the **maximum of every window of k** readings (e.g. peak latency over the last 60 s). Keep a deque of indices whose values are **decreasing**; drop from the back anything smaller than the new value, drop from the front anything that left the window. The front is always the max — **O(n) total** instead of O(n·k)."
+      ],
+      "show": [
+        "producer",
+        "consumer",
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4"
+      ],
+      "focus": [
+        "r1"
+      ],
+      "dim": [
+        "r0"
+      ],
+      "nodeSub": {
+        "r0": "left window",
+        "r1": "max (front)",
+        "r2": "kept",
+        "r3": "kept",
+        "r4": "kept (back)"
+      },
+      "nodeLabel": {
+        "r0": "120",
+        "r1": "340",
+        "r2": "210",
+        "r3": "180",
+        "r4": "90"
+      },
+      "flows": [
+        {
+          "from": "producer",
+          "to": "r4",
+          "kind": "request",
+          "label": "push 90"
+        },
+        {
+          "from": "consumer",
+          "to": "r1",
+          "kind": "response",
+          "label": "max = 340"
+        }
+      ],
+      "metrics": {
+        "size": "k = 4",
+        "op": "window max",
+        "cost": "O(1) amortised"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Monotonic stack: “next greater” in one pass",
+      "body": [
+        "For each day's price, find the next day with a **higher** price. Brute force is O(n²). Keep a stack of days still **waiting** for a higher price, in decreasing order. Each new price pops every smaller waiting day — it's their answer — then pushes itself.",
+        "Every index is pushed and popped once: **O(n)**. Same pattern: stock span, daily temperatures, largest rectangle in a histogram."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "editor"
+      ],
+      "nodeSub": {
+        "s1": "72 → answer 75",
+        "s2": "71 → answer 75",
+        "s0": "76 waits"
+      },
+      "nodeLabel": {
+        "editor": "next: 75",
+        "s0": "76",
+        "s1": "72",
+        "s2": "71",
+        "s3": "·"
+      },
+      "flows": [
+        {
+          "from": "editor",
+          "to": "s2",
+          "kind": "hit",
+          "label": "pop 71"
+        },
+        {
+          "from": "editor",
+          "to": "s1",
+          "kind": "hit",
+          "label": "pop 72"
+        }
+      ],
+      "metrics": {
+        "size": "3",
+        "op": "next greater",
+        "cost": "O(n) total"
+      },
+      "code": {
+        "title": "Days until a warmer temperature",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function daysUntilWarmer(temps) {",
+              "  const answer = new Array(temps.length).fill(0);",
+              "  const waiting = [];                                   // indices, temps decreasing",
+              "  temps.forEach((t, i) => {",
+              "    while (waiting.length && temps[waiting.at(-1)] < t) {",
+              "      const day = waiting.pop();                        // found its warmer day",
+              "      answer[day] = i - day;",
+              "    }",
+              "    waiting.push(i);",
+              "  });",
+              "  return answer;                                        // 0 = never warmer",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int[] daysUntilWarmer(int[] temps) {",
+              "    int[] answer = new int[temps.length];",
+              "    Deque<Integer> waiting = new ArrayDeque<>();        // indices, temps decreasing",
+              "    for (int i = 0; i < temps.length; i++) {",
+              "        while (!waiting.isEmpty() && temps[waiting.peek()] < temps[i]) {",
+              "            int day = waiting.pop();",
+              "            answer[day] = i - day;",
+              "        }",
+              "        waiting.push(i);",
+              "    }",
+              "    return answer;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def days_until_warmer(temps):",
+              "    answer = [0] * len(temps)",
+              "    waiting = []                                        # indices, temps decreasing",
+              "    for i, t in enumerate(temps):",
+              "        while waiting and temps[waiting[-1]] < t:",
+              "            day = waiting.pop()",
+              "            answer[day] = i - day",
+              "        waiting.append(i)",
+              "    return answer"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Stack (LIFO)**: brackets, undo, call stack, DFS — O(1) push/pop.",
+        "**Queue (FIFO)**: jobs, buffers, BFS — use a **ring buffer** / deque, never `shift()`.",
+        "**Bound your queues** and choose block, reject or drop.",
+        "**Monotonic stack/deque**: next-greater and window max in O(n)."
+      ],
+      "show": [
+        "s3",
+        "s2",
+        "s1",
+        "s0",
+        "editor",
+        "producer",
+        "consumer",
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4"
+      ],
+      "dim": [
+        "r0",
+        "r4"
+      ],
+      "nodeLabel": {
+        "s0": "{",
+        "s1": "[",
+        "s2": "(",
+        "s3": "·",
+        "r0": "·",
+        "r1": "job 4",
+        "r2": "job 5",
+        "r3": "job 6",
+        "r4": "·"
+      },
+      "metrics": {
+        "size": "—",
+        "op": "push/pop/enqueue/dequeue",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Build a queue from two stacks”",
+      "body": [
+        "Only stack operations are allowed. Make enqueue and dequeue efficient."
+      ],
+      "show": [
+        "editor",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "nodeLabel": {
+        "editor": "in / out stacks",
+        "s0": "3",
+        "s1": "2",
+        "s2": "1",
+        "s3": "·"
+      },
+      "metrics": {
+        "size": "n",
+        "op": "dequeue",
+        "cost": "O(1) amortised"
+      },
+      "answer": [
+        "Keep an **in** stack and an **out** stack. `enqueue` pushes onto *in*.",
+        "`dequeue` pops from *out*; if *out* is empty, first pop everything from *in* and push it onto *out* — that reverses the order, so the oldest is on top.",
+        "Each element moves from *in* to *out* **once**, so dequeue is **O(1) amortised** (O(n) worst case for one call).",
+        "Follow-ups: thread safety (use a lock or a lock-free ring buffer), bounded capacity and backpressure."
+      ]
+    }
+  ]
+}

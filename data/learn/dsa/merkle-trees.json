@@ -1,0 +1,820 @@
+{
+  "id": "merkle-trees",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "Merkle Trees: Verify & Sync with Hashes",
+  "subtitle": "Two database replicas drifted apart after a network partition, and comparing a terabyte row by row would take hours. A Merkle tree — a tree of hashes — finds the differing ranges by comparing a handful of hashes, and proves any block is untampered with log n hashes.",
+  "minutes": 12,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why comparing everything doesn't scale",
+      "step": 1
+    },
+    {
+      "text": "Building the tree: hash leaves, then hash pairs",
+      "step": 2
+    },
+    {
+      "text": "Diffing replicas top-down (anti-entropy)",
+      "step": 3
+    },
+    {
+      "text": "Inclusion proofs with log n hashes",
+      "step": 5
+    },
+    {
+      "text": "Merkle trees in Git, Cassandra, Certificate Transparency and more",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "hashes",
+      "label": "Hashes compared"
+    },
+    {
+      "id": "data",
+      "label": "Data moved"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "shield",
+      "x": 500,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "shield",
+      "x": 290,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "shield",
+      "x": 710,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "shield",
+      "x": 150,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "shield",
+      "x": 400,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "shield",
+      "x": 600,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "shield",
+      "x": 850,
+      "y": 400,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Which rows differ between two replicas?",
+      "body": [
+        "Replica A and replica B should be identical, but a partition lost some writes on B. Shipping and comparing **every row** means moving a terabyte across the network. Hashing the whole dataset tells you *that* they differ, not *where*."
+      ],
+      "show": [
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t6"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "rows A",
+        "t5": "rows B",
+        "t6": "rows C ≠",
+        "t7": "rows D"
+      },
+      "metrics": {
+        "hashes": "—",
+        "data": "1 TB",
+        "cost": "O(n) transfer"
+      },
+      "quiz": {
+        "question": "How can two machines locate the differing range by exchanging only a few hashes?",
+        "options": [
+          {
+            "text": "Hash ranges hierarchically: compare the top hash, then only descend into halves whose hashes differ",
+            "correct": true,
+            "why": "Yes — a Merkle tree. Matching subtrees are skipped entirely."
+          },
+          {
+            "text": "Exchange one hash per row",
+            "why": "Better than rows, but still n hashes."
+          },
+          {
+            "text": "Compare row counts",
+            "why": "Equal counts can hide changed rows."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Build it bottom-up",
+      "body": [
+        "Split the data into blocks (here: 4 key ranges). **Leaf** = hash of a block. Each **parent** = hash of its children's hashes concatenated: `h(left ‖ right)`. The **root** summarises everything.",
+        "Change one byte anywhere and its leaf changes, then its parent, up to the root. Building is O(n) hashing; updating one block is O(log n)."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "root 9f2c",
+        "t2": "h(A‖B) 51e0",
+        "t3": "h(C‖D) a7d4",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "h(C) 77aa",
+        "t7": "h(D) e412"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "response"
+        },
+        {
+          "from": "t2",
+          "to": "t5",
+          "kind": "response"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "response"
+        },
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "response"
+        },
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "response"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "hashes": "2n − 1 nodes",
+        "data": "—",
+        "cost": "O(n) build"
+      },
+      "code": {
+        "title": "Merkle root",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "static byte[] merkleRoot(List<byte[]> blocks) throws NoSuchAlgorithmException {",
+              "    var sha = MessageDigest.getInstance(\"SHA-256\");",
+              "    List<byte[]> level = new ArrayList<>();",
+              "    for (byte[] b : blocks) { sha.update((byte) 0); level.add(sha.digest(b)); }",
+              "    if (level.isEmpty()) return sha.digest();",
+              "    while (level.size() > 1) {",
+              "        if (level.size() % 2 == 1) level.add(level.get(level.size() - 1));",
+              "        List<byte[]> next = new ArrayList<>();",
+              "        for (int i = 0; i < level.size(); i += 2) {",
+              "            sha.update((byte) 1);",
+              "            sha.update(level.get(i));",
+              "            next.add(sha.digest(level.get(i + 1)));",
+              "        }",
+              "        level = next;",
+              "    }",
+              "    return level.get(0);",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import hashlib",
+              "",
+              "def h(data: bytes) -> bytes:",
+              "    return hashlib.sha256(data).digest()",
+              "",
+              "def merkle_root(blocks: list[bytes]) -> bytes:",
+              "    if not blocks:",
+              "        return h(b\"\")",
+              "    level = [h(b\"\\x00\" + b) for b in blocks]          # 0x00 prefix: leaf",
+              "    while len(level) > 1:",
+              "        if len(level) % 2:                           # odd count: carry the last one up",
+              "            level.append(level[-1])",
+              "        level = [h(b\"\\x01\" + level[i] + level[i + 1])  # 0x01 prefix: inner node",
+              "                 for i in range(0, len(level), 2)]",
+              "    return level[0]",
+              "# Distinct leaf/inner prefixes prevent \"second preimage\" tricks (RFC 6962 style)."
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func leafHash(b []byte) [32]byte  { return sha256.Sum256(append([]byte{0}, b...)) }",
+              "func nodeHash(l, r [32]byte) [32]byte {",
+              "    buf := append([]byte{1}, l[:]...)",
+              "    return sha256.Sum256(append(buf, r[:]...))",
+              "}",
+              "",
+              "func MerkleRoot(blocks [][]byte) [32]byte {",
+              "    if len(blocks) == 0 {",
+              "        return sha256.Sum256(nil)",
+              "    }",
+              "    level := make([][32]byte, len(blocks))",
+              "    for i, b := range blocks {",
+              "        level[i] = leafHash(b)",
+              "    }",
+              "    for len(level) > 1 {",
+              "        if len(level)%2 == 1 {",
+              "            level = append(level, level[len(level)-1])",
+              "        }",
+              "        next := make([][32]byte, 0, len(level)/2)",
+              "        for i := 0; i < len(level); i += 2 {",
+              "            next = append(next, nodeHash(level[i], level[i+1]))",
+              "        }",
+              "        level = next",
+              "    }",
+              "    return level[0]",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Diff two replicas top-down",
+      "body": [
+        "Exchange **roots**: different → compare the two children. Left `51e0` matches → skip the whole left half. Right differs → compare its children: `h(C)` differs, `h(D)` matches. Only **range C** needs repair.",
+        "With n leaves and d differing ranges, that's about **d · log n** hash comparisons instead of n. Cassandra and Riak call this **anti-entropy repair**; Dynamo-style stores keep one Merkle tree per key range."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t6"
+      ],
+      "warn": [
+        "t1",
+        "t3",
+        "t6"
+      ],
+      "dim": [
+        "t2",
+        "t4",
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "skip half",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "9f2c ≠ 41b7",
+        "t2": "51e0 = 51e0",
+        "t3": "a7d4 ≠ 0c5e",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "77aa ≠ 2d90",
+        "t7": "h(D) e412"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "hit",
+          "label": "equal → skip"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "miss",
+          "label": "differs"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "miss",
+          "label": "repair range C"
+        },
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "hit",
+          "label": "equal"
+        }
+      ],
+      "metrics": {
+        "hashes": "5",
+        "data": "only range C",
+        "cost": "O(d log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Keeping trees fresh",
+      "body": [
+        "Rebuilding from scratch is O(n). Instead, update the changed leaf and re-hash **its path to the root**: O(log n) per write. Many systems build trees lazily during a repair run, or per immutable file (SSTable), so writes stay cheap.",
+        "Tree shape must match on both sides: fixed key ranges (token ranges) or the same block boundaries."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t7",
+        "t3",
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "root 5d03",
+        "t2": "h(A‖B) 51e0",
+        "t3": "h(C‖D′) 19c2",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "h(C) 77aa",
+        "t7": "h(D′) 6af1"
+      },
+      "flows": [
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "response",
+          "label": "rehash"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "response",
+          "label": "rehash"
+        }
+      ],
+      "metrics": {
+        "hashes": "log n re-hashed",
+        "data": "—",
+        "cost": "O(log n) update"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Prove one block without sending them all",
+      "body": [
+        "A client trusts only a **root hash** (signed, or published). It downloads block **B** from an untrusted mirror. How can it check that B is genuine without fetching the whole dataset?"
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "trusted",
+        "t2": "",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "root 9f2c",
+        "t2": "h(A‖B) 51e0",
+        "t3": "h(C‖D) a7d4",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "h(C) 77aa",
+        "t7": "h(D) e412"
+      },
+      "metrics": {
+        "hashes": "?",
+        "data": "block B only",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "Which hashes does the client need, besides block B itself?",
+        "options": [
+          {
+            "text": "The siblings along B's path: h(A) and h(C‖D)",
+            "correct": true,
+            "why": "Right — hash B, combine with h(A), then with h(C‖D), and compare to the trusted root. log₂ n hashes."
+          },
+          {
+            "text": "All four leaf hashes",
+            "why": "Works, but that's O(n) — the sibling path is enough."
+          },
+          {
+            "text": "Only the root",
+            "why": "The client can't connect B to the root without the intermediate siblings."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Inclusion proof: log n sibling hashes",
+      "body": [
+        "The server sends B plus the **audit path** `[h(A), h(C‖D)]`. The client computes `h(B)` → `h(h(A) ‖ h(B))` → `h(that ‖ h(C‖D))` and checks it equals the trusted root. Any tampering changes the result.",
+        "A million blocks → **20 hashes** (640 bytes) of proof. This is how BitTorrent/IPFS verify pieces, how Certificate Transparency proves a certificate is in the public log, and how light clients verify blockchain transactions."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t5",
+        "t4",
+        "t3"
+      ],
+      "dim": [
+        "t6",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "compare ✓",
+        "t2": "",
+        "t3": "proof [1]",
+        "t4": "proof [0]",
+        "t5": "downloaded",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "root 9f2c",
+        "t2": "h(A‖B) 51e0",
+        "t3": "h(C‖D) a7d4",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "h(C) 77aa",
+        "t7": "h(D) e412"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "t5",
+          "kind": "response",
+          "label": "h(B)"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "response",
+          "label": "+ sibling"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "response",
+          "label": "+ sibling = root ✓"
+        }
+      ],
+      "metrics": {
+        "hashes": "log₂ n = 2",
+        "data": "block + 64 B",
+        "cost": "O(log n) verify"
+      },
+      "code": {
+        "title": "Verify an inclusion proof",
+        "snippets": [
+          {
+            "lang": "ts",
+            "lines": [
+              "import { createHash } from \"node:crypto\";",
+              "",
+              "const sha256 = (...parts: Buffer[]) => createHash(\"sha256\").update(Buffer.concat(parts)).digest();",
+              "const LEAF = Buffer.from([0]);",
+              "const NODE = Buffer.from([1]);",
+              "",
+              "type ProofStep = { sibling: Buffer; siblingOnLeft: boolean };",
+              "",
+              "export function verifyInclusion(block: Buffer, proof: ProofStep[], trustedRoot: Buffer): boolean {",
+              "  let hash = sha256(LEAF, block);",
+              "  for (const { sibling, siblingOnLeft } of proof) {",
+              "    hash = siblingOnLeft ? sha256(NODE, sibling, hash) : sha256(NODE, hash, sibling);",
+              "  }",
+              "  return hash.equals(trustedRoot);   // constant-time compare if the root is secret-derived",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Merkle structures you already use",
+      "body": [
+        "**Git**: every file is a blob addressed by its hash, every directory a tree of hashes, every commit points at a root tree — a Merkle DAG. That's why a commit id pins the *entire* project state and why `git fetch` only transfers missing objects.",
+        "Also: **ZFS/Btrfs** checksum trees catch silent disk corruption; **Cassandra/DynamoDB-style** repair; **Certificate Transparency** logs; **IPFS** content addressing; **blockchains**; **Nix/Bazel** content-addressed build caches."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "c1a9…",
+        "t2": "tree 51e0",
+        "t3": "tree a7d4",
+        "t4": "blob 3b1f",
+        "t5": "blob c90e",
+        "t6": "blob 77aa",
+        "t7": "blob e412"
+      },
+      "nodeLabel": {
+        "t1": "commit → tree",
+        "t2": "src/",
+        "t3": "docs/",
+        "t4": "app.ts",
+        "t5": "util.ts",
+        "t6": "README",
+        "t7": "guide.md"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "request"
+        },
+        {
+          "from": "t2",
+          "to": "t5",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "hashes": "content ids",
+        "data": "only missing objects",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A **Merkle tree** hashes blocks, then pairs of hashes up to a **root** that summarises everything.",
+        "**Diff** replicas top-down: equal subtree hashes are skipped → O(d log n) instead of O(n).",
+        "**Inclusion proofs**: block + log n sibling hashes verify against a trusted root.",
+        "Updates re-hash one path (O(log n)). Seen in Git, Cassandra repair, ZFS, CT logs, IPFS and blockchains."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "keys 0–249",
+        "t5": "keys 250–499",
+        "t6": "keys 500–749",
+        "t7": "keys 750–999"
+      },
+      "nodeLabel": {
+        "t1": "root 9f2c",
+        "t2": "h(A‖B) 51e0",
+        "t3": "h(C‖D) a7d4",
+        "t4": "h(A) 3b1f",
+        "t5": "h(B) c90e",
+        "t6": "h(C) 77aa",
+        "t7": "h(D) e412"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "hit",
+          "label": "equal → skip"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "miss",
+          "label": "descend"
+        }
+      ],
+      "metrics": {
+        "hashes": "O(log n)",
+        "data": "minimal",
+        "cost": "O(d log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Sync a folder between laptop and cloud efficiently”",
+      "body": [
+        "Design how a file-sync client finds and uploads only what changed in a folder of 200k files."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t1",
+        "t3",
+        "t6"
+      ],
+      "nodeSub": {
+        "t1": "compare first",
+        "t2": "",
+        "t3": "changed",
+        "t4": "",
+        "t5": "",
+        "t6": "changed",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "folder hash",
+        "t2": "/photos",
+        "t3": "/work",
+        "t4": "2024/",
+        "t5": "2025/",
+        "t6": "notes.md",
+        "t7": "plan.xlsx"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "miss",
+          "label": "descend"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "miss",
+          "label": "upload chunks"
+        }
+      ],
+      "metrics": {
+        "hashes": "per changed path",
+        "data": "changed chunks",
+        "cost": "O(d log n)"
+      },
+      "answer": [
+        "Build a **Merkle tree of the directory**: file hash from its content chunks, directory hash from its children's (name, hash) pairs. Client and server compare the root, then descend only into differing directories.",
+        "Inside a changed file, split into **content-defined chunks** (rolling hash) and upload only chunks the server doesn't already have — dedup across files and users too.",
+        "Use filesystem change notifications plus mtime/size as a cheap pre-check, and hash only suspected changes.",
+        "Conflicts (both sides changed): keep both versions or merge by vector clocks/version ids — call it out."
+      ]
+    }
+  ]
+}

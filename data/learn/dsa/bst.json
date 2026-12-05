@@ -1,0 +1,830 @@
+{
+  "id": "bst",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "Binary Search Trees",
+  "subtitle": "“Show products between ₹400 and ₹650” scanned every product in a hash map, because hash maps have no order. A search tree keeps keys ordered and still finds any one in O(log n) — if it stays balanced.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "The BST rule: smaller left, larger right",
+      "step": 2
+    },
+    {
+      "text": "Search and insert in O(height)",
+      "step": 3
+    },
+    {
+      "text": "Deleting a node with two children",
+      "step": 6
+    },
+    {
+      "text": "Range queries, floor and ceiling",
+      "step": 7
+    },
+    {
+      "text": "Why sorted inserts ruin an unbalanced BST",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "key",
+      "label": "Key"
+    },
+    {
+      "id": "path",
+      "label": "Nodes visited"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "q",
+      "label": "Query",
+      "icon": "user",
+      "x": 130,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "out",
+      "label": "Result",
+      "icon": "book",
+      "x": 870,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 500,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 150,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 400,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 600,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "grid",
+      "x": 850,
+      "y": 400,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    },
+    {
+      "from": "q",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "t6",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "t5",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "t1",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Range queries on a hash map",
+      "body": [
+        "A catalogue keeps products in a `HashMap<price, product>`. Exact-price lookups are O(1), but the filter “**price between 400 and 650**” has to check **every** product — hashing scatters nearby keys across the table.",
+        "Sorting on every request is O(n log n); a sorted array makes inserts O(n)."
+      ],
+      "show": [
+        "q",
+        "out"
+      ],
+      "warn": [
+        "q"
+      ],
+      "nodeSub": {
+        "q": "hash map: full scan",
+        "out": "?"
+      },
+      "nodeLabel": {
+        "q": "400 ≤ price ≤ 650"
+      },
+      "metrics": {
+        "key": "range",
+        "path": "all n",
+        "cost": "O(n)"
+      },
+      "quiz": {
+        "question": "Which structure gives O(log n) inserts *and* ordered range scans?",
+        "options": [
+          {
+            "text": "A balanced binary search tree (TreeMap, std::map, B-tree)",
+            "correct": true,
+            "why": "Yes — keys stay ordered, and each operation follows one root-to-leaf path."
+          },
+          {
+            "text": "A bigger hash map",
+            "why": "Size doesn't add ordering."
+          },
+          {
+            "text": "A sorted array",
+            "why": "O(log n) search, but O(n) insert because elements shift."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The BST rule",
+      "body": [
+        "Every node's key is **greater than everything in its left subtree** and **smaller than everything in its right subtree** — for the whole subtree, not just the direct children.",
+        "So an **in-order traversal** reads keys in sorted order, and at every node you know which half the key you want lives in."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "root",
+        "t2": "< 50",
+        "t3": "> 50",
+        "t4": "< 30",
+        "t5": "30 … 50",
+        "t6": "50 … 70",
+        "t7": "> 70"
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "key": "—",
+        "path": "—",
+        "cost": "O(height)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Search: go left or right",
+      "body": [
+        "Find **60**: at 50, 60 is bigger → go right. At 70, 60 is smaller → go left. Found. Each comparison discards a whole subtree — binary search on a linked structure.",
+        "Cost is the **height**: ~log₂ n if the tree is balanced (20 steps for a million keys)."
+      ],
+      "show": [
+        "q",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1",
+        "t3",
+        "t6"
+      ],
+      "dim": [
+        "t2",
+        "t4",
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "60 > 50 → right",
+        "t2": "",
+        "t3": "60 < 70 → left",
+        "t4": "",
+        "t5": "",
+        "t6": "found ✓",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80",
+        "q": "find 60"
+      },
+      "flows": [
+        {
+          "from": "q",
+          "to": "t1",
+          "kind": "request"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request",
+          "label": "right"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "hit",
+          "label": "left"
+        }
+      ],
+      "metrics": {
+        "key": "60",
+        "path": "3",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Insert: search, then attach a leaf",
+      "body": [
+        "Insert **65**: walk as if searching (50 → 70 → 60), fall off at 60's empty right child, and **attach a new leaf** there. Nothing else moves.",
+        "The shape of the tree depends entirely on the **order of inserts** — keep that in mind for step 8."
+      ],
+      "show": [
+        "q",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t6"
+      ],
+      "nodeSub": {
+        "t1": "→ right",
+        "t2": "",
+        "t3": "→ left",
+        "t4": "",
+        "t5": "",
+        "t6": "65 attached right",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80",
+        "q": "insert 65"
+      },
+      "flows": [
+        {
+          "from": "q",
+          "to": "t1",
+          "kind": "request"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "request"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "t6",
+          "text": "new leaf: 65",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "key": "65",
+        "path": "3 + attach",
+        "cost": "O(height)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Search, insert and a pruned range query. In production you'd use `TreeMap`/`std::map`/`SortedDict`, which keep themselves balanced."
+      ],
+      "show": [
+        "q",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1"
+      ],
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "key": "—",
+        "path": "—",
+        "cost": "O(height)"
+      },
+      "code": {
+        "title": "A binary search tree",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class BST {",
+              "  root = null;",
+              "",
+              "  insert(key, value) {",
+              "    const node = { key, value, left: null, right: null };",
+              "    if (!this.root) { this.root = node; return; }",
+              "    let cur = this.root;",
+              "    for (;;) {",
+              "      if (key === cur.key) { cur.value = value; return; }          // update",
+              "      const side = key < cur.key ? \"left\" : \"right\";",
+              "      if (!cur[side]) { cur[side] = node; return; }                // attach leaf",
+              "      cur = cur[side];",
+              "    }",
+              "  }",
+              "",
+              "  get(key) {",
+              "    let cur = this.root;",
+              "    while (cur && cur.key !== key) cur = key < cur.key ? cur.left : cur.right;",
+              "    return cur?.value;",
+              "  }",
+              "",
+              "  // All entries with lo <= key <= hi, in order. Skips subtrees that can't match.",
+              "  *range(lo, hi, n = this.root) {",
+              "    if (!n) return;",
+              "    if (lo < n.key) yield* this.range(lo, hi, n.left);",
+              "    if (lo <= n.key && n.key <= hi) yield [n.key, n.value];",
+              "    if (n.key < hi) yield* this.range(lo, hi, n.right);",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// The library version: a red-black tree with ordered queries built in",
+              "TreeMap<Integer, Product> byPrice = new TreeMap<>();",
+              "byPrice.put(500, kettle);",
+              "byPrice.put(620, toaster);",
+              "",
+              "SortedMap<Integer, Product> inRange = byPrice.subMap(400, true, 650, true);  // O(log n + k)",
+              "Integer cheapestOver = byPrice.ceilingKey(450);    // smallest key >= 450",
+              "Integer priciestUnder = byPrice.floorKey(450);     // largest key <= 450",
+              "Map.Entry<Integer, Product> first = byPrice.firstEntry();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class Node:",
+              "    __slots__ = (\"key\", \"value\", \"left\", \"right\")",
+              "    def __init__(self, key, value):",
+              "        self.key, self.value, self.left, self.right = key, value, None, None",
+              "",
+              "class BST:",
+              "    def __init__(self):",
+              "        self.root = None",
+              "",
+              "    def insert(self, key, value):",
+              "        if self.root is None:",
+              "            self.root = Node(key, value); return",
+              "        cur = self.root",
+              "        while True:",
+              "            if key == cur.key:",
+              "                cur.value = value; return",
+              "            attr = \"left\" if key < cur.key else \"right\"",
+              "            nxt = getattr(cur, attr)",
+              "            if nxt is None:",
+              "                setattr(cur, attr, Node(key, value)); return",
+              "            cur = nxt",
+              "",
+              "    def range(self, lo, hi):",
+              "        yield from self._range(self.root, lo, hi)",
+              "",
+              "    def _range(self, n, lo, hi):",
+              "        if n is None:",
+              "            return",
+              "        if lo < n.key:                       # left subtree may hold matches",
+              "            yield from self._range(n.left, lo, hi)",
+              "        if lo <= n.key <= hi:",
+              "            yield n.key, n.value",
+              "        if n.key < hi:                       # right subtree may hold matches",
+              "            yield from self._range(n.right, lo, hi)"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::map<int, Product> byPrice;          // red-black tree",
+              "byPrice[500] = kettle;",
+              "byPrice[620] = toaster;",
+              "",
+              "// [400, 650]: lower_bound(400) .. upper_bound(650)",
+              "for (auto it = byPrice.lower_bound(400); it != byPrice.upper_bound(650); ++it) {",
+              "    show(it->second);                    // O(log n + k)",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Delete: three cases",
+      "body": [
+        "**Leaf** (20): just remove it. **One child**: link the parent straight to that child. **Two children** (70): replace its key with its **in-order successor** — the smallest key in its right subtree (80) — then delete that successor, which has at most one child.",
+        "The successor is the next key in sorted order, so the BST rule still holds everywhere."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t3",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "two children",
+        "t4": "leaf: just remove",
+        "t5": "",
+        "t6": "",
+        "t7": "successor"
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70 → 80",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "flows": [
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "request",
+          "label": "min of right subtree"
+        }
+      ],
+      "metrics": {
+        "key": "delete 70",
+        "path": "3",
+        "cost": "O(height)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Range queries, floor and ceiling",
+      "body": [
+        "For `400 ≤ price ≤ 650`, do an in-order walk but **skip subtrees** that can't contain matches. Cost is **O(height + k)** for k results.",
+        "The same descent answers **floor** (largest key ≤ x), **ceiling** (smallest key ≥ x), **predecessor/successor**, and **rank** queries (with subtree sizes). Calendar systems use ceiling to find the next free slot; schedulers use it for the next timer."
+      ],
+      "show": [
+        "q",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1",
+        "t5",
+        "t6"
+      ],
+      "dim": [
+        "t4",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "✓",
+        "t2": "go right only",
+        "t3": "go left only",
+        "t4": "skipped",
+        "t5": "✓",
+        "t6": "✓",
+        "t7": "skipped"
+      },
+      "nodeLabel": {
+        "t1": "500",
+        "t2": "300",
+        "t3": "700",
+        "t4": "200",
+        "t5": "420",
+        "t6": "610",
+        "t7": "800",
+        "q": "400…650",
+        "out": "420, 500, 610"
+      },
+      "flows": [
+        {
+          "from": "t5",
+          "to": "out",
+          "kind": "response"
+        },
+        {
+          "from": "t1",
+          "to": "out",
+          "kind": "response"
+        },
+        {
+          "from": "t6",
+          "to": "out",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "key": "400–650",
+        "path": "6",
+        "cost": "O(h + k)"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Sorted inserts make a linked list",
+      "body": [
+        "Keys arrive **in increasing order** — auto-increment ids, timestamps. Each new key is larger than everything so far, so it always becomes the **right child of the previous one**. The tree is a chain of height n: search, insert and delete are all **O(n)**.",
+        "Recursive code on it also hits stack overflows. A plain BST's performance depends on luck."
+      ],
+      "show": [
+        "q",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t1",
+        "t3",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "right of 1",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": "right of 2 … ×n"
+      },
+      "nodeLabel": {
+        "t1": "1",
+        "t2": "·",
+        "t3": "2",
+        "t4": "·",
+        "t5": "·",
+        "t6": "·",
+        "t7": "3"
+      },
+      "flows": [
+        {
+          "from": "q",
+          "to": "t1",
+          "kind": "miss",
+          "label": "insert 4"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "miss"
+        },
+        {
+          "from": "t3",
+          "to": "t7",
+          "kind": "miss"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "t7",
+          "text": "height = n",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "key": "1, 2, 3, …",
+        "path": "n",
+        "cost": "O(n)"
+      },
+      "quiz": {
+        "question": "How do TreeMap and std::map avoid this?",
+        "options": [
+          {
+            "text": "They rebalance with rotations after inserts and deletes (red-black trees)",
+            "correct": true,
+            "why": "Yes — the height stays ≤ 2·log₂(n+1) whatever the insert order."
+          },
+          {
+            "text": "They shuffle the keys before inserting",
+            "why": "They can't — keys arrive one at a time."
+          },
+          {
+            "text": "They hash the keys first",
+            "why": "That would destroy the ordering the tree exists to provide."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Left < node < right** for whole subtrees → in-order is sorted.",
+        "Search, insert, delete, floor/ceiling: **O(height)**; range: **O(height + k)**.",
+        "Delete with two children → swap in the **in-order successor**.",
+        "Unbalanced BSTs degrade to **O(n)** on sorted input — use **self-balancing** trees."
+      ],
+      "show": [
+        "q",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "40",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "key": "—",
+        "path": "log n (balanced)",
+        "cost": "O(log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Is this a valid BST?”",
+      "body": [
+        "A candidate checks `left.key < node.key < right.key` at every node. Why is that wrong, and what's correct?"
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t5"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "",
+        "t5": "55 > 50 but in left subtree",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "50",
+        "t2": "30",
+        "t3": "70",
+        "t4": "20",
+        "t5": "55",
+        "t6": "60",
+        "t7": "80"
+      },
+      "metrics": {
+        "key": "—",
+        "path": "n",
+        "cost": "O(n)"
+      },
+      "answer": [
+        "The local check passes for 55 under 30 (55 > 30), but 55 sits in 50's **left subtree** — the BST rule is about **whole subtrees**.",
+        "**Fix:** recurse with bounds: `valid(node, lo, hi)` requires `lo < node.key < hi`, then checks `valid(left, lo, node.key)` and `valid(right, node.key, hi)`. Start with (−∞, +∞).",
+        "**Alternative:** in-order traversal must be strictly increasing — track the previous key.",
+        "O(n) time, O(height) stack. Clarify duplicates (allowed on one side?) and integer bounds (use null/long, not INT_MIN)."
+      ]
+    }
+  ]
+}

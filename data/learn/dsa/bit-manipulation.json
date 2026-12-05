@@ -1,0 +1,891 @@
+{
+  "id": "bit-manipulation",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "Bit Manipulation",
+  "subtitle": "Every API call checked a user's permissions by scanning a list of strings loaded from JSON. Packing permissions into the bits of one integer made each check a single CPU instruction — and the same tricks hide inside hash maps, IP routing and analytics.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Flags as bits: set, clear, toggle, test",
+      "step": 2
+    },
+    {
+      "text": "Classic tricks: lowest bit, power of two, popcount",
+      "step": 4
+    },
+    {
+      "text": "Bitsets and bitmaps for huge sets",
+      "step": 6
+    },
+    {
+      "text": "Masks in hash maps, IP routing and hashing",
+      "step": 7
+    },
+    {
+      "text": "Pitfalls: signed shifts and 32-bit limits",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "value",
+      "label": "Value"
+    },
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "User mask",
+      "icon": "user",
+      "x": 300,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "need",
+      "label": "Required mask",
+      "icon": "shield",
+      "x": 700,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "b0",
+      "label": "·",
+      "sub": "bit 6",
+      "icon": "grid",
+      "x": 70,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b1",
+      "label": "·",
+      "sub": "bit 5",
+      "icon": "grid",
+      "x": 210,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b2",
+      "label": "·",
+      "sub": "bit 4",
+      "icon": "grid",
+      "x": 350,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b3",
+      "label": "·",
+      "sub": "bit 3",
+      "icon": "grid",
+      "x": 490,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b4",
+      "label": "·",
+      "sub": "bit 2",
+      "icon": "grid",
+      "x": 630,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b5",
+      "label": "·",
+      "sub": "bit 1",
+      "icon": "grid",
+      "x": 770,
+      "y": 360,
+      "tone": "violet"
+    },
+    {
+      "id": "b6",
+      "label": "·",
+      "sub": "bit 0",
+      "icon": "grid",
+      "x": 910,
+      "y": 360,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "b0",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b1",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b2",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b3",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b4",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b5",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "b6",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b0",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b1",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b2",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b3",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b4",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b5",
+      "optional": true
+    },
+    {
+      "from": "need",
+      "to": "b6",
+      "optional": true
+    },
+    {
+      "from": "user",
+      "to": "need",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Permission checks as string searches",
+      "body": [
+        "Each request loads the user's permissions as `[\"read\", \"comment\", \"write\", …]` and calls `includes()` for every required permission. At 50k requests/s that's millions of string comparisons — plus the JSON parsing and memory per session.",
+        "There are only **7 permissions**. Each is simply on or off."
+      ],
+      "show": [
+        "user",
+        "need"
+      ],
+      "warn": [
+        "user"
+      ],
+      "nodeLabel": {
+        "user": "[\"read\", \"write\", …]",
+        "need": "includes(\"delete\")?"
+      },
+      "metrics": {
+        "value": "array of strings",
+        "op": "includes()",
+        "cost": "O(k · len)"
+      },
+      "quiz": {
+        "question": "How can a set of 7 on/off flags be stored and checked fastest?",
+        "options": [
+          {
+            "text": "As 7 bits of one integer; check with a bitwise AND",
+            "correct": true,
+            "why": "Yes — one integer per user, one AND per check, trivially cacheable."
+          },
+          {
+            "text": "As a hash set of strings",
+            "why": "Better than a list, but still hashing strings per check."
+          },
+          {
+            "text": "As 7 boolean database columns, queried per request",
+            "why": "Adds a database round trip to every request."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "One bit per flag",
+      "body": [
+        "Give each permission a bit: read = 1 (bit 0), comment = 2, write = 4, delete = 8, admin = 16, billing = 32, export = 64. A user's permissions are the **OR** of their bits: read + comment + write = `0000111` = **7**.",
+        "**Set** a flag: `mask | BIT`. **Clear**: `mask & ~BIT`. **Toggle**: `mask ^ BIT`. **Test**: `(mask & BIT) != 0`. **Has all required**: `(mask & need) == need`."
+      ],
+      "show": [
+        "user",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "nodeSub": {
+        "b0": "export",
+        "b1": "billing",
+        "b2": "admin",
+        "b3": "delete",
+        "b4": "write",
+        "b5": "comment",
+        "b6": "read"
+      },
+      "nodeLabel": {
+        "b0": "0",
+        "b1": "0",
+        "b2": "0",
+        "b3": "0",
+        "b4": "1",
+        "b5": "1",
+        "b6": "1",
+        "user": "mask = 7"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "b6",
+          "kind": "hit"
+        },
+        {
+          "from": "user",
+          "to": "b5",
+          "kind": "hit"
+        },
+        {
+          "from": "user",
+          "to": "b4",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "value": "0b0000111 = 7",
+        "op": "OR to grant",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Check = one AND",
+      "body": [
+        "To delete a comment you need **write + delete** = `0001100` = 12. `7 & 12 = 4` ≠ 12 → **denied** (delete missing). Grant delete: `7 | 8 = 15`; now `15 & 12 = 12` → allowed.",
+        "Stored as one integer column, cached in the session or even inside a JWT claim."
+      ],
+      "show": [
+        "user",
+        "need",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b3",
+        "b4"
+      ],
+      "warn": [
+        "b3"
+      ],
+      "nodeSub": {
+        "b0": "export",
+        "b1": "billing",
+        "b2": "admin",
+        "b3": "delete: missing",
+        "b4": "write",
+        "b5": "comment",
+        "b6": "read"
+      },
+      "nodeLabel": {
+        "b0": "0",
+        "b1": "0",
+        "b2": "0",
+        "b3": "0",
+        "b4": "1",
+        "b5": "1",
+        "b6": "1",
+        "user": "mask = 7",
+        "need": "need = 12"
+      },
+      "flows": [
+        {
+          "from": "need",
+          "to": "b3",
+          "kind": "miss",
+          "label": "required"
+        },
+        {
+          "from": "need",
+          "to": "b4",
+          "kind": "hit",
+          "label": "required"
+        },
+        {
+          "from": "user",
+          "to": "need",
+          "kind": "request",
+          "label": "7 & 12 = 4"
+        }
+      ],
+      "metrics": {
+        "value": "7 & 12 = 4",
+        "op": "AND",
+        "cost": "1 instruction"
+      },
+      "code": {
+        "title": "Permission flags",
+        "snippets": [
+          {
+            "lang": "ts",
+            "lines": [
+              "export const enum Perm {",
+              "  Read = 1 << 0, Comment = 1 << 1, Write = 1 << 2, Delete = 1 << 3,",
+              "  Admin = 1 << 4, Billing = 1 << 5, Export = 1 << 6,",
+              "}",
+              "",
+              "const grant  = (mask: number, p: Perm) => mask | p;",
+              "const revoke = (mask: number, p: Perm) => mask & ~p;",
+              "const hasAll = (mask: number, need: number) => (mask & need) === need;",
+              "",
+              "let alice = Perm.Read | Perm.Comment | Perm.Write;     // 7",
+              "hasAll(alice, Perm.Write | Perm.Delete);              // false",
+              "alice = grant(alice, Perm.Delete);                    // 15",
+              "hasAll(alice, Perm.Write | Perm.Delete);              // true"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "// Idiomatic Java: EnumSet is a bit vector under the hood (one long for <= 64 constants)",
+              "enum Perm { READ, COMMENT, WRITE, DELETE, ADMIN, BILLING, EXPORT }",
+              "",
+              "EnumSet<Perm> alice = EnumSet.of(Perm.READ, Perm.COMMENT, Perm.WRITE);",
+              "boolean canDelete = alice.containsAll(EnumSet.of(Perm.WRITE, Perm.DELETE));   // false",
+              "alice.add(Perm.DELETE);",
+              "",
+              "// Raw bits when you need to persist it compactly:",
+              "long mask = 0;",
+              "for (Perm p : alice) mask |= 1L << p.ordinal();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from enum import IntFlag",
+              "",
+              "class Perm(IntFlag):",
+              "    READ = 1; COMMENT = 2; WRITE = 4; DELETE = 8; ADMIN = 16; BILLING = 32; EXPORT = 64",
+              "",
+              "alice = Perm.READ | Perm.COMMENT | Perm.WRITE",
+              "need = Perm.WRITE | Perm.DELETE",
+              "(alice & need) == need          # False",
+              "alice |= Perm.DELETE            # grant",
+              "alice &= ~Perm.ADMIN            # revoke (no-op here)"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "type Perm uint8",
+              "",
+              "const (",
+              "    Read Perm = 1 << iota",
+              "    Comment",
+              "    Write",
+              "    Delete",
+              "    Admin",
+              "    Billing",
+              "    Export",
+              ")",
+              "",
+              "func HasAll(mask, need Perm) bool { return mask&need == need }",
+              "",
+              "alice := Read | Comment | Write",
+              "alice |= Delete      // grant",
+              "alice &^= Admin      // revoke: Go's AND NOT operator"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Tricks worth knowing",
+      "body": [
+        "`x & (x − 1)` **clears the lowest set bit** → `x & (x − 1) == 0` tests **power of two** (x > 0). `x & −x` **isolates** the lowest set bit (the Fenwick tree step). **popcount** (number of set bits) is a single CPU instruction: `Integer.bitCount`, `bin(x).count(\"1\")` / `int.bit_count()`, `std::popcount`.",
+        "`x << k` multiplies by 2ᵏ, `x >> k` divides (rounding towards −∞ for signed values). **XOR** cancels pairs: `a ^ a = 0`, `a ^ 0 = a`."
+      ],
+      "show": [
+        "user",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b4"
+      ],
+      "nodeSub": {
+        "b0": "",
+        "b1": "",
+        "b2": "kept",
+        "b3": "",
+        "b4": "lowest set bit",
+        "b5": "",
+        "b6": ""
+      },
+      "nodeLabel": {
+        "b0": "0",
+        "b1": "0",
+        "b2": "1",
+        "b3": "0",
+        "b4": "1",
+        "b5": "0",
+        "b6": "0",
+        "user": "x = 20"
+      },
+      "metrics": {
+        "value": "20 & 19 = 16",
+        "op": "x & (x−1)",
+        "cost": "O(1)"
+      },
+      "code": {
+        "title": "Bit tricks",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "const isPowerOfTwo = (x) => x > 0 && (x & (x - 1)) === 0;",
+              "const lowestBit = (x) => x & -x;                  // 20 → 4",
+              "function popcount(x) {                            // Kernighan: one loop per set bit",
+              "  let n = 0;",
+              "  for (; x !== 0; x &= x - 1) n++;",
+              "  return n;",
+              "}",
+              "// Iterate over all subsets of a small set (n ≤ ~20):",
+              "for (let mask = 0; mask < 1 << n; mask++) { /* bit i set → item i chosen */ }"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "Integer.bitCount(x);              // popcount",
+              "Integer.lowestOneBit(x);          // x & -x",
+              "Integer.numberOfTrailingZeros(x); // index of lowest set bit",
+              "Integer.highestOneBit(x);         // largest power of two <= x"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "#include <bit>",
+              "bool isPow2 = std::has_single_bit(x);     // C++20",
+              "int ones    = std::popcount(x);",
+              "int lowIdx  = std::countr_zero(x);        // index of lowest set bit",
+              "auto nextP2 = std::bit_ceil(x);           // round up to a power of two"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "XOR magic",
+      "body": [
+        "XOR is its own inverse, which gives neat tricks: find the **one item without a partner** in a list of pairs (XOR everything — pairs cancel), compute **parity**, swap without a temp (cute, rarely useful).",
+        "In systems: **RAID-5 parity** (the XOR of data blocks rebuilds any one lost disk), **checksums**, simple **stream ciphers** and the mixing steps in hash functions."
+      ],
+      "show": [
+        "user",
+        "need",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "nodeSub": {
+        "b0": "",
+        "b1": "",
+        "b2": "",
+        "b3": "",
+        "b4": "",
+        "b5": "",
+        "b6": ""
+      },
+      "nodeLabel": {
+        "b0": "1",
+        "b1": "0",
+        "b2": "1",
+        "b3": "0",
+        "b4": "0",
+        "b5": "1",
+        "b6": "1",
+        "user": "disk A ^ disk B",
+        "need": "parity"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "need",
+          "kind": "request",
+          "label": "A ^ B = P"
+        },
+        {
+          "from": "need",
+          "to": "b0",
+          "kind": "response",
+          "label": "P ^ A = B (rebuild)"
+        }
+      ],
+      "metrics": {
+        "value": "a ^ a = 0",
+        "op": "XOR",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Bitsets and bitmaps: one bit per item",
+      "body": [
+        "Need to know which of 100 M users were active today? A **bitmap** with one bit per user id is **12.5 MB**. `SETBIT active:2026-12-05 <id> 1` in Redis; `BITCOUNT` gives daily actives; **AND** two days' bitmaps → users active on both.",
+        "**Database bitmap indexes** answer `status = 'paid' AND country = 'IN'` by ANDing bitmaps. **Roaring bitmaps** (Lucene, Druid, Pinot, ClickHouse) compress sparse ranges. **Bloom filters** are bit arrays too."
+      ],
+      "show": [
+        "user",
+        "need",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b1",
+        "b4"
+      ],
+      "nodeSub": {
+        "b0": "user 6",
+        "b1": "user 5 ✓",
+        "b2": "user 4",
+        "b3": "user 3",
+        "b4": "user 2 ✓",
+        "b5": "user 1",
+        "b6": "user 0"
+      },
+      "nodeLabel": {
+        "b0": "0",
+        "b1": "1",
+        "b2": "0",
+        "b3": "0",
+        "b4": "1",
+        "b5": "0",
+        "b6": "0",
+        "user": "Mon active",
+        "need": "Tue active"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "b1",
+          "kind": "hit"
+        },
+        {
+          "from": "need",
+          "to": "b1",
+          "kind": "hit",
+          "label": "both days"
+        },
+        {
+          "from": "user",
+          "to": "b4",
+          "kind": "hit"
+        },
+        {
+          "from": "need",
+          "to": "b4",
+          "kind": "hit",
+          "label": "both days"
+        }
+      ],
+      "metrics": {
+        "value": "Mon & Tue",
+        "op": "AND bitmaps",
+        "cost": "n/64 words"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Masks inside the systems you use",
+      "body": [
+        "**Hash maps** with power-of-two capacity compute the bucket as `hash & (n − 1)` instead of the slower `%`. **IP routing**: `ip & netmask == network` decides whether `10.1.2.7` is in `10.1.0.0/16`. **Feature flags and file permissions**: Unix `chmod 754` is three 3-bit groups (rwx).",
+        "**Hash functions** mix bits with shifts, XOR and multiplies (`h ^= h >>> 16` in Java's HashMap) so that nearby keys land in unrelated buckets."
+      ],
+      "show": [
+        "user",
+        "need",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "nodeSub": {
+        "b0": "mask",
+        "b1": "mask",
+        "b2": "mask",
+        "b3": "mask",
+        "b4": "host",
+        "b5": "host",
+        "b6": "host"
+      },
+      "nodeLabel": {
+        "b0": "1",
+        "b1": "1",
+        "b2": "1",
+        "b3": "1",
+        "b4": "0",
+        "b5": "0",
+        "b6": "0",
+        "user": "10.1.2.7",
+        "need": "/16 mask"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "need",
+          "kind": "request",
+          "label": "ip & mask == 10.1.0.0 ?"
+        }
+      ],
+      "metrics": {
+        "value": "ip & mask",
+        "op": "AND",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Pitfalls",
+      "body": [
+        "**JavaScript** bitwise operators work on **32-bit signed** integers: `1 << 31` is negative, and a 40-bit id silently loses bits — use `BigInt` beyond 32 bits. **Java** has `>>` (sign-extending) and `>>>` (zero-fill); `int` overflow wraps. **C/C++**: shifting by ≥ the width, or shifting negative values, is undefined behaviour.",
+        "And **readability**: name your masks, wrap them in helpers or `EnumSet`/`IntFlag`, and comment the non-obvious tricks."
+      ],
+      "show": [
+        "user",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "warn": [
+        "b0"
+      ],
+      "nodeSub": {
+        "b0": "sign bit!",
+        "b1": "",
+        "b2": "",
+        "b3": "",
+        "b4": "",
+        "b5": "",
+        "b6": ""
+      },
+      "nodeLabel": {
+        "b0": "1",
+        "b1": "0",
+        "b2": "0",
+        "b3": "0",
+        "b4": "0",
+        "b5": "0",
+        "b6": "0",
+        "user": "1 << 31 in JS"
+      },
+      "metrics": {
+        "value": "−2147483648",
+        "op": "<<",
+        "cost": "surprise"
+      },
+      "quiz": {
+        "question": "In JavaScript, a permission mask needs 40 flags. What should you use?",
+        "options": [
+          {
+            "text": "BigInt masks (or two 32-bit numbers / a small bitset class)",
+            "correct": true,
+            "why": "Right — JS bitwise ops truncate to 32 bits; BigInt supports &, |, ^, << on arbitrary widths."
+          },
+          {
+            "text": "Regular numbers — they're 64-bit floats",
+            "why": "Bitwise operators convert them to 32-bit ints first, dropping the high bits."
+          },
+          {
+            "text": "Strings of '0' and '1'",
+            "why": "Works, but loses all the speed and simplicity."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Flags → bits: **OR** to set, **AND ~** to clear, **XOR** to toggle, **AND** to test.",
+        "Tricks: `x & (x−1)`, `x & −x`, popcount, XOR cancelling.",
+        "**Bitmaps** make huge set operations tiny and fast (Redis, Roaring, bitmap indexes).",
+        "Masks power hash buckets, subnets and hash mixing. Mind **signed shifts and 32-bit limits**."
+      ],
+      "show": [
+        "user",
+        "need",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "focus": [
+        "b3",
+        "b4"
+      ],
+      "nodeSub": {
+        "b0": "export",
+        "b1": "billing",
+        "b2": "admin",
+        "b3": "delete",
+        "b4": "write",
+        "b5": "comment",
+        "b6": "read"
+      },
+      "nodeLabel": {
+        "b0": "0",
+        "b1": "0",
+        "b2": "0",
+        "b3": "1",
+        "b4": "1",
+        "b5": "1",
+        "b6": "1",
+        "user": "mask = 15",
+        "need": "need = 12"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "need",
+          "kind": "hit",
+          "label": "15 & 12 = 12 ✓"
+        }
+      ],
+      "metrics": {
+        "value": "15 & 12 = 12",
+        "op": "AND",
+        "cost": "O(1)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Find the request id without a matching response”",
+      "body": [
+        "A log has request ids that each appear twice (request + response) — except one that appears once. Find it in O(n) time and O(1) memory."
+      ],
+      "show": [
+        "user",
+        "b0",
+        "b1",
+        "b2",
+        "b3",
+        "b4",
+        "b5",
+        "b6"
+      ],
+      "nodeSub": {
+        "b0": "",
+        "b1": "",
+        "b2": "cancels",
+        "b3": "",
+        "b4": "cancels",
+        "b5": "alone",
+        "b6": "cancels"
+      },
+      "nodeLabel": {
+        "b0": "17",
+        "b1": "42",
+        "b2": "17",
+        "b3": "8",
+        "b4": "42",
+        "b5": "99",
+        "b6": "8",
+        "user": "XOR all = 99"
+      },
+      "metrics": {
+        "value": "99",
+        "op": "XOR fold",
+        "cost": "O(n) / O(1)"
+      },
+      "answer": [
+        "XOR every id together: pairs cancel (`a ^ a = 0`), leaving the unmatched id (`0 ^ x = x`). One pass, one integer of state.",
+        "Two unmatched ids? XOR gives `x ^ y`; pick any set bit of it (`d & −d`) and split ids into two groups by that bit; XOR each group separately.",
+        "If ids appear three times except one: count each bit position modulo 3.",
+        "In production you'd use a hash map or set (clearer, and handles messy logs) — mention the trade-off."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,619 @@
+{
+  "id": "typeahead",
+  "kind": "case",
+  "track": "dsa",
+  "module": "Real-World Problems",
+  "title": "Search-As-You-Type",
+  "subtitle": "Every keystroke in a search box asks “what are the 10 best completions of this prefix?” — tens of thousands of times a second, within a few milliseconds. Tries with precomputed top-k lists, heap merges, streaming trend detection and edge caching make it feel instant.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "tries",
+    "heaps"
+  ],
+  "learn": [
+    {
+      "text": "Why collecting all completions per keystroke is too slow",
+      "step": 2
+    },
+    {
+      "text": "Top-k lists stored at every trie node",
+      "step": 3
+    },
+    {
+      "text": "Building the lists bottom-up with heap merges",
+      "step": 4
+    },
+    {
+      "text": "A streaming layer for trending queries",
+      "step": 6
+    },
+    {
+      "text": "Serving: sharding, caching, debouncing, typos",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "latency",
+      "label": "Server time"
+    },
+    {
+      "id": "work",
+      "label": "Work per keystroke"
+    },
+    {
+      "id": "fresh",
+      "label": "Freshness"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "Search box",
+      "sub": "keystrokes",
+      "icon": "user",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "edge",
+      "label": "Edge cache",
+      "sub": "short prefixes",
+      "icon": "cloud",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "svc",
+      "label": "Suggest service",
+      "icon": "server",
+      "x": 340,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "trie",
+      "label": "Prefix trie",
+      "sub": "top-10 per node",
+      "icon": "split",
+      "x": 600,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "trend",
+      "label": "Trending layer",
+      "sub": "last 10 minutes",
+      "icon": "bolt",
+      "x": 600,
+      "y": 440,
+      "tone": "amber"
+    },
+    {
+      "id": "build",
+      "label": "Offline builder",
+      "sub": "daily",
+      "icon": "flow",
+      "x": 870,
+      "y": 120,
+      "tone": "amber"
+    },
+    {
+      "id": "logs",
+      "label": "Query logs",
+      "sub": "billions / day",
+      "icon": "database",
+      "x": 870,
+      "y": 440,
+      "tone": "pink"
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "edge"
+    },
+    {
+      "from": "edge",
+      "to": "svc"
+    },
+    {
+      "from": "user",
+      "to": "svc",
+      "optional": true
+    },
+    {
+      "from": "svc",
+      "to": "trie"
+    },
+    {
+      "from": "svc",
+      "to": "trend"
+    },
+    {
+      "from": "logs",
+      "to": "build"
+    },
+    {
+      "from": "build",
+      "to": "trie"
+    },
+    {
+      "from": "logs",
+      "to": "trend"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "A search box shows **10 suggestions** as the user types, ranked by popularity (and freshness). Peak load: tens of thousands of suggestion requests per second; budget: **a few ms** on the server so the whole round trip stays under ~100 ms.",
+        "The tries lesson covers prefix search; this case is about making it fast, fresh and scalable. Numbers are illustrative."
+      ],
+      "show": [
+        "user",
+        "edge",
+        "svc",
+        "trie",
+        "trend",
+        "build",
+        "logs"
+      ],
+      "flows": [
+        {
+          "from": "user",
+          "to": "edge",
+          "kind": "request",
+          "label": "\"how t\""
+        },
+        {
+          "from": "edge",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "trend",
+          "kind": "request"
+        },
+        {
+          "from": "logs",
+          "to": "build",
+          "kind": "request",
+          "label": "daily"
+        },
+        {
+          "from": "build",
+          "to": "trie",
+          "kind": "response"
+        },
+        {
+          "from": "logs",
+          "to": "trend",
+          "kind": "request",
+          "label": "stream"
+        }
+      ],
+      "metrics": {
+        "latency": "target < 5 ms",
+        "work": "?",
+        "fresh": "?"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Short prefixes have millions of completions",
+      "body": [
+        "Walking the trie to the prefix node is O(p). But then the textbook approach **collects every word below it** and sorts by count. For `\"h\"` that's millions of queries — per keystroke.",
+        "And the shortest prefixes are exactly the most frequent requests."
+      ],
+      "show": [
+        "user",
+        "svc",
+        "trie"
+      ],
+      "warn": [
+        "trie"
+      ],
+      "nodeSub": {
+        "trie": "4.2 M completions to sort"
+      },
+      "nodeLabel": {
+        "trie": "prefix \"h\""
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "svc",
+          "kind": "request",
+          "label": "\"h\""
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "request",
+          "label": "collect + sort"
+        }
+      ],
+      "metrics": {
+        "latency": "≈ 800 ms",
+        "work": "O(subtree)",
+        "fresh": "—"
+      },
+      "quiz": {
+        "question": "How do you make “top 10 completions of a prefix” O(prefix length)?",
+        "options": [
+          {
+            "text": "Precompute and store the top 10 at every trie node",
+            "correct": true,
+            "why": "Yes — the query walks p nodes and returns a stored list. Memory goes up; latency becomes trivial."
+          },
+          {
+            "text": "Cache the full subtree in memory",
+            "why": "It's already in memory; the cost is visiting and sorting it."
+          },
+          {
+            "text": "Use a hash map from prefix to all completions",
+            "why": "Same size problem: sorting millions per request."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Top-k lists at every node",
+      "body": [
+        "Each trie node stores the **10 best completions** of its prefix (query ids + scores). A request walks to the node and returns the list: **O(p + k)**, microseconds.",
+        "Memory: up to k ids per node. Keep it small with a **radix tree** (compressed paths), ids instead of strings, and only prefixes up to ~20 characters."
+      ],
+      "show": [
+        "user",
+        "svc",
+        "trie"
+      ],
+      "focus": [
+        "trie"
+      ],
+      "nodeSub": {
+        "trie": "10 stored ids"
+      },
+      "nodeLabel": {
+        "trie": "\"how t\" → [how to tie a tie, …]"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "svc",
+          "kind": "request",
+          "label": "\"how t\""
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "hit",
+          "label": "walk 5 nodes, read list"
+        }
+      ],
+      "metrics": {
+        "latency": "< 1 ms",
+        "work": "O(p + k)",
+        "fresh": "daily"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Build bottom-up with heap merges",
+      "body": [
+        "Offline: aggregate query logs into **(query, score)** with time decay (yesterday counts more than last month). Insert every query into the trie. Then a **post-order** pass: a node's top-k = the best k among its own query and its children's top-k lists — a small **heap** merge per node.",
+        "Total O(nodes · k log k). Ship the finished trie as an **immutable snapshot**; servers load it and swap atomically."
+      ],
+      "show": [
+        "logs",
+        "build",
+        "trie"
+      ],
+      "focus": [
+        "build"
+      ],
+      "nodeSub": {
+        "build": "post-order + heap merge",
+        "trie": "snapshot v2026-12-05"
+      },
+      "flows": [
+        {
+          "from": "logs",
+          "to": "build",
+          "kind": "request",
+          "label": "aggregate + decay"
+        },
+        {
+          "from": "build",
+          "to": "trie",
+          "kind": "response",
+          "label": "swap snapshot"
+        }
+      ],
+      "metrics": {
+        "latency": "—",
+        "work": "O(nodes · k log k)",
+        "fresh": "daily"
+      },
+      "code": {
+        "title": "Building top-k lists",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "record Suggestion(String query, double score) {}",
+              "",
+              "static final int K = 10;",
+              "",
+              "static List<Suggestion> fillTopK(TrieNode node) {",
+              "    // Min-heap of size K keeps the best K seen so far.",
+              "    PriorityQueue<Suggestion> best = new PriorityQueue<>(Comparator.comparingDouble(Suggestion::score));",
+              "    if (node.query != null) best.add(new Suggestion(node.query, node.score));",
+              "    for (TrieNode child : node.children.values()) {",
+              "        for (Suggestion s : fillTopK(child)) {",
+              "            best.add(s);",
+              "            if (best.size() > K) best.poll();          // drop the weakest",
+              "        }",
+              "    }",
+              "    List<Suggestion> top = new ArrayList<>(best);",
+              "    top.sort(Comparator.comparingDouble(Suggestion::score).reversed());",
+              "    node.top = List.copyOf(top);",
+              "    return node.top;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "from dataclasses import dataclass, field",
+              "",
+              "K = 10",
+              "",
+              "@dataclass",
+              "class Node:",
+              "    children: dict[str, \"Node\"] = field(default_factory=dict)",
+              "    score: float = 0.0                     # > 0 if a query ends here",
+              "    query: str | None = None",
+              "    top: list[tuple[float, str]] = field(default_factory=list)",
+              "",
+              "def insert(root: Node, query: str, score: float) -> None:",
+              "    node = root",
+              "    for ch in query:",
+              "        node = node.children.setdefault(ch, Node())",
+              "    node.query, node.score = query, score",
+              "",
+              "def fill_top_k(node: Node) -> list[tuple[float, str]]:",
+              "    \"\"\"Post-order: each node keeps the K best (score, query) in its subtree.\"\"\"",
+              "    candidates = [(node.score, node.query)] if node.query else []",
+              "    for child in node.children.values():",
+              "        candidates.extend(fill_top_k(child))   # each child returns at most K",
+              "    node.top = heapq.nlargest(K, candidates)",
+              "    return node.top",
+              "",
+              "def suggest(root: Node, prefix: str) -> list[str]:",
+              "    node = root",
+              "    for ch in prefix:",
+              "        node = node.children.get(ch)",
+              "        if node is None:",
+              "            return []",
+              "    return [q for _, q in node.top]          # O(len(prefix) + K)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Breaking news isn't in yesterday's trie",
+      "body": [
+        "A storm gets a name at 10:00; by 10:05 thousands are searching for it. The daily snapshot won't know until tomorrow, and rebuilding the whole trie every few minutes is too expensive."
+      ],
+      "show": [
+        "user",
+        "svc",
+        "trie",
+        "logs"
+      ],
+      "warn": [
+        "trie"
+      ],
+      "nodeSub": {
+        "trie": "built yesterday",
+        "logs": "spike: \"cyclone …\""
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "svc",
+          "kind": "request",
+          "label": "\"cyc\""
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "miss",
+          "label": "not in snapshot"
+        }
+      ],
+      "metrics": {
+        "latency": "fast",
+        "work": "O(p + k)",
+        "fresh": "24 h stale"
+      },
+      "quiz": {
+        "question": "Cheapest way to surface trending queries within minutes?",
+        "options": [
+          {
+            "text": "A small streaming layer that tracks heavy hitters over the last few minutes, merged with the trie's list at query time",
+            "correct": true,
+            "why": "Yes — e.g. Count-Min sketch + top-k heap per time window; merge two short lists per request."
+          },
+          {
+            "text": "Rebuild the full trie every minute",
+            "why": "Hours of compute for each minute of freshness."
+          },
+          {
+            "text": "Insert every query into the live trie as it happens",
+            "why": "Every insert must update top-k lists up the path — under massive write load, with locks on a structure serving reads."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Two tiers: daily base + streaming trends",
+      "body": [
+        "A stream processor reads the query log and keeps **heavy hitters per 1-minute window** (Count-Min sketch + top-k heap, from the sketches lesson), indexed by prefix for the last ~10 minutes. It's small: only queries that are *spiking*.",
+        "At request time, merge the base list and the trending list (≤ 20 items) with a score that boosts recent growth. Fresh within a minute; the base trie still rebuilds daily."
+      ],
+      "show": [
+        "user",
+        "edge",
+        "svc",
+        "trie",
+        "trend",
+        "build",
+        "logs"
+      ],
+      "focus": [
+        "trend"
+      ],
+      "nodeSub": {
+        "trend": "\"cyclone …\" ×40 in 5 min"
+      },
+      "flows": [
+        {
+          "from": "logs",
+          "to": "trend",
+          "kind": "request",
+          "label": "stream"
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "hit",
+          "label": "base top 10"
+        },
+        {
+          "from": "svc",
+          "to": "trend",
+          "kind": "hit",
+          "label": "trending top 10"
+        },
+        {
+          "from": "edge",
+          "to": "svc",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "latency": "< 2 ms",
+        "work": "merge 2 lists",
+        "fresh": "≈ 1 min"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Serving at scale",
+      "body": [
+        "**Cache** one- and two-character prefixes at the edge/CDN and in the browser — few, hot, and identical for everyone. **Debounce** keystrokes (~100 ms) and reuse the previous list when the new prefix extends it. **Shard** the trie by prefix range when it outgrows one machine, with replicas for read load.",
+        "Quality: **personalisation** re-ranks the top ~50; **blocklists** filter offensive suggestions; **typo tolerance** uses edit distance (fuzzy trie walk within distance 1–2, or n-gram indexes)."
+      ],
+      "show": [
+        "user",
+        "edge",
+        "svc",
+        "trie",
+        "trend",
+        "build",
+        "logs"
+      ],
+      "focus": [
+        "edge"
+      ],
+      "nodeSub": {
+        "edge": "\"h\", \"ho\" cached 60 s",
+        "user": "debounce 100 ms"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "edge",
+          "kind": "request"
+        },
+        {
+          "from": "edge",
+          "to": "svc",
+          "kind": "request",
+          "label": "cache miss only"
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "latency": "edge hit ≈ 0 ms",
+        "work": "most requests cached",
+        "fresh": "≈ 1 min"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Search suggestions system”",
+      "body": [
+        "Given a product list and a search word typed letter by letter, return up to 3 lexicographically smallest products for each prefix."
+      ],
+      "show": [
+        "user",
+        "svc",
+        "trie"
+      ],
+      "nodeSub": {
+        "user": "m → mo → mou → …",
+        "trie": "binary search per prefix"
+      },
+      "nodeLabel": {
+        "trie": "sorted products"
+      },
+      "flows": [
+        {
+          "from": "user",
+          "to": "svc",
+          "kind": "request"
+        },
+        {
+          "from": "svc",
+          "to": "trie",
+          "kind": "hit",
+          "label": "lower_bound(prefix)"
+        }
+      ],
+      "metrics": {
+        "latency": "O(log n) / prefix",
+        "work": "binary search",
+        "fresh": "—"
+      },
+      "answer": [
+        "**Sort** the products once (O(n log n)). For each prefix, **binary search** the first product ≥ prefix and take up to 3 consecutive ones that start with it: O(log n) per prefix.",
+        "Alternative: a trie with the 3 smallest words stored at each node (insert in sorted order and keep the first 3) — same idea as the top-k lists in this case.",
+        "Compare: sorted array is simpler and memory-light; the trie wins with many queries over a changing set or when ranking isn't lexicographic.",
+        "Mention scaling: precompute for popular prefixes, cache at the edge, add popularity ranking with heaps."
+      ]
+    }
+  ]
+}

@@ -1,8 +1,11 @@
 import React from "react";
 
 // Inline formatter for lesson copy: **bold**, *italic*, `code`. Everything else is plain text.
-
-const TOKEN = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+// Markers must hug their text (no space inside) and can't sit mid-word, so a lone asterisk
+// as in "A* search" or "*123#" stays literal, and bold text may itself end in one ("**A***").
+const BOLD = String.raw`(?<!\w)\*\*(?=\S)(?:[^*]|\*(?!\*))*?(?:[^\s*]|\S\*)\*\*(?!\*)`;
+const ITALIC = String.raw`(?<![\w*])\*(?=[^\s*])[^*]+?(?<=[^\s*])\*(?![\w*])`;
+const TOKEN = new RegExp(`(${BOLD}|${ITALIC}|\`[^\`]+\`)`, "g");
 
 const renderToken = (part: string, key: number) => {
   if (part.startsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;

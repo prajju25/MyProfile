@@ -1,0 +1,855 @@
+{
+  "id": "quick-sort",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Quick Sort",
+  "subtitle": "A home-grown quicksort was fast in every benchmark — until a customer uploaded data that was already sorted. Pivot choice is the difference between n log n and n².",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Partition: everything smaller left, larger right",
+      "step": 2
+    },
+    {
+      "text": "Why quicksort is usually the fastest in-memory sort",
+      "step": 5
+    },
+    {
+      "text": "The O(n²) worst case and the inputs that trigger it",
+      "step": 6
+    },
+    {
+      "text": "Random pivots, three-way partitioning and introsort",
+      "step": 7
+    },
+    {
+      "text": "Quickselect: the k-th smallest in O(n)",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "pivot",
+      "label": "Pivot"
+    },
+    {
+      "id": "depth",
+      "label": "Recursion depth"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "algo",
+      "label": "Partition",
+      "icon": "split",
+      "x": 500,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 340,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "algo",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "algo",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a4",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Fast on random data, frozen on sorted data",
+      "body": [
+        "A reporting service ships its own quicksort that always picks the **last element as the pivot**. Benchmarks on random data look great.",
+        "A customer exports rows that are **already sorted**. Every partition peels off just one element: 100,000 rows → **5 billion comparisons** and 100,000 levels of recursion — then a stack overflow."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "pivot 91 = max"
+      },
+      "nodeLabel": {
+        "a0": "3",
+        "a1": "8",
+        "a2": "15",
+        "a3": "23",
+        "a4": "42",
+        "a5": "57",
+        "a6": "91",
+        "algo": "pivot = last"
+      },
+      "flows": [
+        {
+          "from": "algo",
+          "to": "a6",
+          "kind": "miss",
+          "label": "nothing is bigger"
+        }
+      ],
+      "metrics": {
+        "pivot": "always the max",
+        "depth": "n",
+        "cost": "O(n²)"
+      },
+      "quiz": {
+        "question": "Why does sorted input hurt this quicksort so much?",
+        "options": [
+          {
+            "text": "The pivot is always the largest value, so partitions are size n−1 and 0",
+            "correct": true,
+            "why": "Yes — no halving happens, so there are n levels of O(n) work."
+          },
+          {
+            "text": "Sorted data has more comparisons per element in general",
+            "why": "Merge sort, for instance, doesn't care whether the input is sorted."
+          },
+          {
+            "text": "Quicksort needs unique values",
+            "why": "Duplicates are a separate issue; these values are unique."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Partition around a pivot",
+      "body": [
+        "Pick a **pivot**. Walk the array keeping a boundary `i`: everything left of `i` is **smaller than the pivot**. When `j` finds a smaller element, swap it to the boundary and advance `i`.",
+        "Finally swap the pivot to position `i`. It's now in its **final sorted position** — smaller things left, larger things right — after one O(n) pass, **in place**."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a6",
+        "a1"
+      ],
+      "nodeSub": {
+        "a0": "< 19",
+        "a1": "< 19 · i",
+        "a2": "> 19",
+        "a3": "> 19 · j",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "pivot"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "42",
+        "a3": "31",
+        "a4": "4",
+        "a5": "26",
+        "a6": "19",
+        "algo": "pivot = 19"
+      },
+      "flows": [
+        {
+          "from": "a1",
+          "to": "a2",
+          "kind": "request",
+          "label": "boundary"
+        }
+      ],
+      "metrics": {
+        "pivot": "19",
+        "depth": "1",
+        "cost": "O(n) pass"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Pivot lands, then recurse",
+      "body": [
+        "After the pass: `[12, 7, 4 | 19 | 31, 26, 42]`. The pivot never moves again. Now **quicksort the left part and the right part** independently — no merge step needed.",
+        "With a good pivot each side is about half, giving **log₂ n levels** of O(n) work: **O(n log n)**."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "left part",
+        "a1": "left part",
+        "a2": "left part",
+        "a3": "final ✓",
+        "a4": "right part",
+        "a5": "right part",
+        "a6": "right part"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "4",
+        "a3": "19",
+        "a4": "31",
+        "a5": "26",
+        "a6": "42",
+        "algo": "recurse ×2"
+      },
+      "flows": [
+        {
+          "from": "a3",
+          "to": "a6",
+          "kind": "request",
+          "label": "pivot swapped in"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "a3",
+          "text": "never moves again",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "pivot": "19",
+        "depth": "2",
+        "cost": "O(n log n) avg"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "A **random pivot** makes the bad case astronomically unlikely for any input. Recursing into the **smaller** side first (and looping on the larger) caps the stack at O(log n)."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "random pivot"
+      },
+      "metrics": {
+        "pivot": "random",
+        "depth": "O(log n)",
+        "cost": "O(n log n) expected"
+      },
+      "code": {
+        "title": "Quicksort with a random pivot (Lomuto partition)",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function quickSort(a, lo = 0, hi = a.length - 1) {",
+              "  while (lo < hi) {",
+              "    const p = partition(a, lo, hi);",
+              "    // Recurse on the smaller side, loop on the larger: stack depth O(log n)",
+              "    if (p - lo < hi - p) { quickSort(a, lo, p - 1); lo = p + 1; }",
+              "    else { quickSort(a, p + 1, hi); hi = p - 1; }",
+              "  }",
+              "  return a;",
+              "}",
+              "",
+              "function partition(a, lo, hi) {",
+              "  const r = lo + Math.floor(Math.random() * (hi - lo + 1));",
+              "  [a[r], a[hi]] = [a[hi], a[r]];                 // random pivot moved to the end",
+              "  const pivot = a[hi];",
+              "  let i = lo;                                     // a[lo..i-1] < pivot",
+              "  for (let j = lo; j < hi; j++) {",
+              "    if (a[j] < pivot) { [a[i], a[j]] = [a[j], a[i]]; i++; }",
+              "  }",
+              "  [a[i], a[hi]] = [a[hi], a[i]];                  // pivot to its final place",
+              "  return i;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static void quickSort(int[] a, int lo, int hi) {",
+              "    while (lo < hi) {",
+              "        int p = partition(a, lo, hi);",
+              "        if (p - lo < hi - p) { quickSort(a, lo, p - 1); lo = p + 1; }",
+              "        else { quickSort(a, p + 1, hi); hi = p - 1; }",
+              "    }",
+              "}",
+              "",
+              "static int partition(int[] a, int lo, int hi) {",
+              "    swap(a, lo + ThreadLocalRandom.current().nextInt(hi - lo + 1), hi);",
+              "    int pivot = a[hi], i = lo;",
+              "    for (int j = lo; j < hi; j++) if (a[j] < pivot) swap(a, i++, j);",
+              "    swap(a, i, hi);",
+              "    return i;",
+              "}",
+              "",
+              "static void swap(int[] a, int i, int j) { int t = a[i]; a[i] = a[j]; a[j] = t; }"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import random",
+              "",
+              "def quick_sort(a, lo=0, hi=None):",
+              "    if hi is None:",
+              "        hi = len(a) - 1",
+              "    while lo < hi:",
+              "        p = partition(a, lo, hi)",
+              "        if p - lo < hi - p:                 # smaller side first",
+              "            quick_sort(a, lo, p - 1); lo = p + 1",
+              "        else:",
+              "            quick_sort(a, p + 1, hi); hi = p - 1",
+              "    return a",
+              "",
+              "def partition(a, lo, hi):",
+              "    r = random.randint(lo, hi)",
+              "    a[r], a[hi] = a[hi], a[r]",
+              "    pivot, i = a[hi], lo",
+              "    for j in range(lo, hi):",
+              "        if a[j] < pivot:",
+              "            a[i], a[j] = a[j], a[i]",
+              "            i += 1",
+              "    a[i], a[hi] = a[hi], a[i]",
+              "    return i"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "// In practice: std::sort is introsort (quicksort + heapsort fallback + insertion sort).",
+              "std::sort(v.begin(), v.end());",
+              "",
+              "// The partition step on its own is a library call too:",
+              "auto mid = std::partition(v.begin(), v.end(), [&](int x) { return x < pivot; });",
+              "// [begin, mid) < pivot <= [mid, end)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Why it's usually the fastest",
+      "body": [
+        "Quicksort does about **1.39 n log₂ n** comparisons on average — more than merge sort — yet usually wins: it works **in place** (no O(n) buffer), scans memory **sequentially**, and its inner loop is tiny.",
+        "Trade-offs: **not stable**, and the worst case is O(n²) unless guarded. That's why languages use it for **primitives** (where stability is meaningless) and merge-based Timsort for **objects**."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "in place"
+      },
+      "metrics": {
+        "pivot": "—",
+        "depth": "O(log n)",
+        "cost": "≈ 1.39 n log n"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The other trap: lots of duplicates",
+      "body": [
+        "Sorting 1 M orders by **status** (only 5 distinct values) with a two-way partition: everything equal to the pivot goes to one side, partitions stay lopsided, and it slides towards **O(n²)** again.",
+        "Adversaries can also craft inputs that defeat a *predictable* pivot rule (median-of-three included) — the “McIlroy killer”."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "pivot"
+      },
+      "nodeLabel": {
+        "a0": "PAID",
+        "a1": "PAID",
+        "a2": "PAID",
+        "a3": "PAID",
+        "a4": "PAID",
+        "a5": "PAID",
+        "a6": "PAID",
+        "algo": "pivot = PAID"
+      },
+      "metrics": {
+        "pivot": "duplicate",
+        "depth": "≈ n",
+        "cost": "O(n²)"
+      },
+      "quiz": {
+        "question": "Which change handles arrays with many duplicate keys well?",
+        "options": [
+          {
+            "text": "Three-way partitioning: < pivot, = pivot, > pivot",
+            "correct": true,
+            "why": "Yes — all copies of the pivot are finished in one pass; 5 distinct values → about 5 levels."
+          },
+          {
+            "text": "Always choose the first element as pivot",
+            "why": "Doesn't help with equal keys."
+          },
+          {
+            "text": "Switch to bubble sort when duplicates are detected",
+            "why": "That's O(n²) by design."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "How libraries defend",
+      "body": [
+        "**Random or median-of-three pivots** avoid sorted-input disasters. **Three-way partitioning** (Dijkstra's Dutch flag) handles duplicates. **Dual-pivot quicksort** (Java's primitives) splits into three parts per pass.",
+        "**Introsort** (C++ `std::sort`, .NET): track recursion depth; past ~2·log₂ n, switch that part to **heapsort** — guaranteed O(n log n). Small partitions go to **insertion sort**. Rust and Go use **pattern-defeating quicksort (pdqsort)**, which also detects already-sorted runs."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "algo"
+      ],
+      "nodeSub": {
+        "a0": "<",
+        "a1": "<",
+        "a2": "=",
+        "a3": "=",
+        "a4": "=",
+        "a5": ">",
+        "a6": ">"
+      },
+      "nodeLabel": {
+        "a0": "NEW",
+        "a1": "NEW",
+        "a2": "PAID",
+        "a3": "PAID",
+        "a4": "PAID",
+        "a5": "SENT",
+        "a6": "SENT",
+        "algo": "3-way partition"
+      },
+      "callouts": [
+        {
+          "node": "algo",
+          "text": "depth guard → heapsort",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "pivot": "random / median",
+        "depth": "≤ 2 log n",
+        "cost": "O(n log n) worst"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Quickselect: the k-th smallest in O(n)",
+      "body": [
+        "You need the **p99 latency** of 10 M samples, or the **median** price. Sorting is O(n log n), but you only need **one position**.",
+        "Partition once, then recurse into **only the side containing k**. Expected work n + n/2 + n/4 + … = **O(n)**. It's `std::nth_element` in C++ and `numpy.partition` in Python."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a5"
+      ],
+      "dim": [
+        "a0",
+        "a1",
+        "a2",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "pivot (rank 3)",
+        "a4": "[4]",
+        "a5": "k-th lives here",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "12",
+        "a1": "7",
+        "a2": "4",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "k = 5"
+      },
+      "flows": [
+        {
+          "from": "algo",
+          "to": "a5",
+          "kind": "request",
+          "label": "only recurse right"
+        }
+      ],
+      "metrics": {
+        "pivot": "19",
+        "depth": "one side only",
+        "cost": "O(n) expected"
+      },
+      "code": {
+        "title": "k-th smallest (0-based) with quickselect",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function quickSelect(a, k) {",
+              "  let lo = 0, hi = a.length - 1;",
+              "  while (lo < hi) {",
+              "    const p = partition(a, lo, hi);      // same random partition as quickSort",
+              "    if (p === k) break;",
+              "    if (k < p) hi = p - 1; else lo = p + 1;   // keep only the side with k",
+              "  }",
+              "  return a[k];",
+              "}",
+              "",
+              "// p99 of latency samples:",
+              "const p99 = quickSelect([...samples], Math.floor(samples.length * 0.99));"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import numpy as np",
+              "",
+              "samples = np.asarray(latencies_ms)",
+              "k = int(len(samples) * 0.99)",
+              "p99 = np.partition(samples, k)[k]     # introselect: O(n), no full sort"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::vector<double> s = latencies;",
+              "auto k = static_cast<size_t>(s.size() * 0.99);",
+              "std::nth_element(s.begin(), s.begin() + k, s.end());   // introselect, O(n) average",
+              "double p99 = s[k];"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Partition** puts the pivot in its final place in one in-place pass; recurse on both sides.",
+        "**O(n log n) expected**, in place, cache-friendly, **not stable**.",
+        "**Worst case O(n²)** from bad pivots or duplicates → random pivots, 3-way partitions, **introsort**/pdqsort.",
+        "**Quickselect** finds medians and percentiles in O(n)."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "sorted"
+      },
+      "metrics": {
+        "pivot": "random",
+        "depth": "O(log n)",
+        "cost": "O(n log n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Find the k largest items”",
+      "body": [
+        "Return the 100 most-viewed products out of 50 million. Compare approaches."
+      ],
+      "show": [
+        "algo",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "7",
+        "a2": "12",
+        "a3": "19",
+        "a4": "26",
+        "a5": "31",
+        "a6": "42",
+        "algo": "top k"
+      },
+      "metrics": {
+        "pivot": "—",
+        "depth": "—",
+        "cost": "O(n log k) or O(n)"
+      },
+      "answer": [
+        "**Sort everything:** O(n log n). Simple, wasteful for k ≪ n.",
+        "**Min-heap of size k:** keep the k largest seen; replace the root when something bigger arrives → **O(n log k)**, O(k) memory, works on **streams**.",
+        "**Quickselect** for position n−k, then take everything to its right → **O(n) expected**, but needs all data in memory and reorders it.",
+        "**Distributed:** each shard computes its local top k, a coordinator merges them (top-k of the union is within the union of top-ks).",
+        "If you also need them sorted, sort just the k results: O(k log k)."
+      ]
+    }
+  ]
+}

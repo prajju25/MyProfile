@@ -1,0 +1,746 @@
+{
+  "id": "backtracking",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "Backtracking",
+  "subtitle": "An exam timetable generator tried every possible assignment — more combinations than atoms in a teaspoon of water. Backtracking builds a solution one choice at a time and abandons a branch the moment it breaks a rule.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Choose, explore, un-choose",
+      "step": 2
+    },
+    {
+      "text": "Pruning: stop as soon as a partial solution is invalid",
+      "step": 3
+    },
+    {
+      "text": "Templates for subsets, permutations and combinations",
+      "step": 5
+    },
+    {
+      "text": "Ordering heuristics and when to use a real solver",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "depth",
+      "label": "Choices made"
+    },
+    {
+      "id": "pruned",
+      "label": "Branches pruned"
+    },
+    {
+      "id": "cost",
+      "label": "Search size"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rules",
+      "label": "Constraints",
+      "icon": "shield",
+      "x": 130,
+      "y": 100,
+      "tone": "red"
+    },
+    {
+      "id": "out",
+      "label": "Solutions",
+      "icon": "star",
+      "x": 870,
+      "y": 100,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 500,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "violet"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 150,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 400,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 600,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "t7",
+      "label": "·",
+      "icon": "grid",
+      "x": 850,
+      "y": 400,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t1",
+      "to": "t2"
+    },
+    {
+      "from": "t1",
+      "to": "t3"
+    },
+    {
+      "from": "t2",
+      "to": "t4"
+    },
+    {
+      "from": "t2",
+      "to": "t5"
+    },
+    {
+      "from": "t3",
+      "to": "t6"
+    },
+    {
+      "from": "t3",
+      "to": "t7"
+    },
+    {
+      "from": "rules",
+      "to": "t4",
+      "optional": true
+    },
+    {
+      "from": "rules",
+      "to": "t2",
+      "optional": true
+    },
+    {
+      "from": "t6",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "t5",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Trying every timetable",
+      "body": [
+        "40 exams, 20 time slots, rules: no student sits two exams at once, some rooms are too small, some professors are away. The first generator built **every** full assignment and checked it afterwards: 20⁴⁰ ≈ **10⁵²** candidates.",
+        "Most of them are broken by the **first two or three** choices — but brute force only notices at the end."
+      ],
+      "show": [
+        "rules",
+        "out"
+      ],
+      "warn": [
+        "out"
+      ],
+      "nodeSub": {
+        "rules": "check at the end"
+      },
+      "nodeLabel": {
+        "out": "never finishes"
+      },
+      "metrics": {
+        "depth": "40",
+        "pruned": "0",
+        "cost": "20⁴⁰"
+      },
+      "quiz": {
+        "question": "What's the key improvement?",
+        "options": [
+          {
+            "text": "Check constraints after each choice and abandon a partial timetable as soon as it breaks one",
+            "correct": true,
+            "why": "Yes — that's backtracking. One bad early choice eliminates 20³⁸ completions at once."
+          },
+          {
+            "text": "Generate assignments in random order",
+            "why": "Still checks complete assignments one by one."
+          },
+          {
+            "text": "Run on more machines",
+            "why": "Splitting 10⁵² candidates across a data centre doesn't help."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choose, explore, un-choose",
+      "body": [
+        "Backtracking is DFS over a tree of **partial solutions**. At each level: **choose** one option, **recurse** to make the next choice, then **un-choose** (undo) and try the next option.",
+        "N-Queens: place one queen per row so none attack each other. Row 0: try column 0 → row 1: try columns… Each node is a board with some rows filled."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t1",
+        "t2"
+      ],
+      "nodeLabel": {
+        "t1": "empty board",
+        "t2": "row0 = c0",
+        "t3": "row0 = c1",
+        "t4": "c0, c2",
+        "t5": "c0, c3",
+        "t6": "c1, c3",
+        "t7": "…"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "choose c0"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "request",
+          "label": "choose c2"
+        }
+      ],
+      "metrics": {
+        "depth": "2",
+        "pruned": "0",
+        "cost": "tree of partials"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Prune early",
+      "body": [
+        "Board `c0, c2` on 4×4: row 2 has **no safe column** — dead end. **Backtrack**: undo row 1, try `c0, c3`. That one fails a row later. Back up again: `c1, c3` leads to `c1, c3, c0, c2` — a solution.",
+        "Every pruned node removes **its entire subtree**. For 8-Queens, brute force over 8⁸ = 16.7 M placements becomes ~**2,000** node visits."
+      ],
+      "show": [
+        "rules",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t6"
+      ],
+      "warn": [
+        "t4",
+        "t5"
+      ],
+      "nodeLabel": {
+        "t1": "empty board",
+        "t2": "row0 = c0",
+        "t3": "row0 = c1",
+        "t4": "c0, c2 ✗",
+        "t5": "c0, c3 ✗",
+        "t6": "c1, c3 → ✓",
+        "t7": "…"
+      },
+      "flows": [
+        {
+          "from": "rules",
+          "to": "t4",
+          "kind": "miss",
+          "label": "no safe column"
+        },
+        {
+          "from": "t3",
+          "to": "t6",
+          "kind": "request"
+        },
+        {
+          "from": "t6",
+          "to": "out",
+          "kind": "hit",
+          "label": "c1 c3 c0 c2"
+        }
+      ],
+      "metrics": {
+        "depth": "4",
+        "pruned": "subtrees",
+        "cost": "≈ 2,000 (8×8)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The template",
+      "body": [
+        "Every backtracking solver has the same skeleton: a **state**, a check for “complete”, a loop over **choices**, a **feasibility check** before recursing, and an **undo** after.",
+        "Keeping fast lookup sets (used columns, used diagonals) makes each check O(1)."
+      ],
+      "show": [
+        "rules",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "empty board",
+        "t2": "row0 = c0",
+        "t3": "row0 = c1",
+        "t4": "c0, c2 ✗",
+        "t5": "c0, c3 ✗",
+        "t6": "c1, c3 → ✓",
+        "t7": "…"
+      },
+      "metrics": {
+        "depth": "n",
+        "pruned": "—",
+        "cost": "≪ nⁿ"
+      },
+      "code": {
+        "title": "N-Queens with O(1) safety checks",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function solveNQueens(n) {",
+              "  const cols = new Set(), d1 = new Set(), d2 = new Set();",
+              "  const board = [], solutions = [];",
+              "  const place = (row) => {",
+              "    if (row === n) { solutions.push([...board]); return; }",
+              "    for (let col = 0; col < n; col++) {",
+              "      if (cols.has(col) || d1.has(row - col) || d2.has(row + col)) continue;   // prune",
+              "      cols.add(col); d1.add(row - col); d2.add(row + col); board.push(col);    // choose",
+              "      place(row + 1);                                                          // explore",
+              "      cols.delete(col); d1.delete(row - col); d2.delete(row + col); board.pop(); // undo",
+              "    }",
+              "  };",
+              "  place(0);",
+              "  return solutions;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static void place(int row, int n, boolean[] col, boolean[] d1, boolean[] d2,",
+              "                  int[] board, List<int[]> out) {",
+              "    if (row == n) { out.add(board.clone()); return; }",
+              "    for (int c = 0; c < n; c++) {",
+              "        if (col[c] || d1[row - c + n - 1] || d2[row + c]) continue;     // prune",
+              "        col[c] = d1[row - c + n - 1] = d2[row + c] = true;              // choose",
+              "        board[row] = c;",
+              "        place(row + 1, n, col, d1, d2, board, out);                     // explore",
+              "        col[c] = d1[row - c + n - 1] = d2[row + c] = false;             // undo",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def solve_n_queens(n):",
+              "    cols, diag1, diag2 = set(), set(), set()     # columns and both diagonals in use",
+              "    board, solutions = [], []",
+              "",
+              "    def place(row):",
+              "        if row == n:                                # complete",
+              "            solutions.append(board[:])",
+              "            return",
+              "        for col in range(n):                        # choices",
+              "            if col in cols or row - col in diag1 or row + col in diag2:",
+              "                continue                            # prune: attacked square",
+              "            cols.add(col); diag1.add(row - col); diag2.add(row + col); board.append(col)   # choose",
+              "            place(row + 1)                          # explore",
+              "            cols.remove(col); diag1.remove(row - col); diag2.remove(row + col); board.pop() # un-choose",
+              "",
+              "    place(0)",
+              "    return solutions",
+              "",
+              "len(solve_n_queens(8))   # 92"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Subsets, permutations, combinations",
+      "body": [
+        "Three shapes cover most problems. **Subsets** (2ⁿ): for each item, include it or not — feature-flag combinations to test. **Permutations** (n!): pick an unused item for each position — orderings, routes. **Combinations** (C(n, k)): pick k items in increasing index order so each set appears once — teams, bundles.",
+        "Add a constraint check before recursing and you get **combination sum**, **word search**, **sudoku**, **valid parentheses** — all the same skeleton."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "",
+        "t3": "",
+        "t4": "{A, B}",
+        "t5": "{A}",
+        "t6": "{B}",
+        "t7": "{}"
+      },
+      "nodeLabel": {
+        "t1": "{}",
+        "t2": "+A",
+        "t3": "−A",
+        "t4": "+A +B",
+        "t5": "+A −B",
+        "t6": "−A +B",
+        "t7": "−A −B"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "take A"
+        },
+        {
+          "from": "t1",
+          "to": "t3",
+          "kind": "request",
+          "label": "skip A"
+        }
+      ],
+      "metrics": {
+        "depth": "n",
+        "pruned": "—",
+        "cost": "2ⁿ · n! · C(n,k)"
+      },
+      "code": {
+        "title": "Combinations of size k",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function* permutations(items, used = new Array(items.length).fill(false), current = []) {",
+              "  if (current.length === items.length) { yield [...current]; return; }",
+              "  for (let i = 0; i < items.length; i++) {",
+              "    if (used[i]) continue;",
+              "    used[i] = true; current.push(items[i]);       // choose",
+              "    yield* permutations(items, used, current);    // explore",
+              "    used[i] = false; current.pop();               // un-choose",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def combinations(items, k):",
+              "    out, current = [], []",
+              "",
+              "    def pick(start):",
+              "        if len(current) == k:",
+              "            out.append(current[:])",
+              "            return",
+              "        # Prune: not enough items left to fill the remaining slots",
+              "        for i in range(start, len(items) - (k - len(current)) + 1):",
+              "            current.append(items[i])     # choose",
+              "            pick(i + 1)                  # only later items -> no duplicates",
+              "            current.pop()                # un-choose",
+              "",
+              "    pick(0)",
+              "    return out"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choose the hardest decision first",
+      "body": [
+        "The order of choices matters enormously. **Most constrained variable first** (MRV): schedule the exam with the fewest legal slots before the easy ones — failures surface near the root, where pruning removes the most.",
+        "**Forward checking**: after each choice, remove now-illegal options from the remaining variables; if any variable has none left, backtrack immediately. Sudoku solvers with these two rules solve most puzzles in milliseconds."
+      ],
+      "show": [
+        "rules",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t2"
+      ],
+      "nodeSub": {
+        "t1": "",
+        "t2": "decide first",
+        "t3": "decide later",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "nodeLabel": {
+        "t1": "timetable",
+        "t2": "Physics (2 slots)",
+        "t3": "Art (19 slots)",
+        "t4": "",
+        "t5": "",
+        "t6": "",
+        "t7": ""
+      },
+      "flows": [
+        {
+          "from": "rules",
+          "to": "t2",
+          "kind": "request",
+          "label": "fewest options"
+        }
+      ],
+      "metrics": {
+        "depth": "—",
+        "pruned": "near the root",
+        "cost": "orders of magnitude less"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Still exponential",
+      "body": [
+        "Pruning helps, but the worst case remains exponential. A timetable with 5,000 exams and soft preferences (“avoid back-to-back exams”) won't be solved by hand-written backtracking.",
+        "Know when to switch: **overlapping subproblems** → dynamic programming; **large constraint problems** → a **CP-SAT / SAT / ILP solver** (OR-Tools, Gurobi, OptaPlanner/Timefold) that combines backtracking with clause learning and bounds; **good enough** answers → local search or greedy."
+      ],
+      "show": [
+        "rules",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "warn": [
+        "t1"
+      ],
+      "nodeLabel": {
+        "t1": "5,000 exams",
+        "t2": "…",
+        "t3": "…",
+        "t4": "…",
+        "t5": "…",
+        "t6": "…",
+        "t7": "…"
+      },
+      "metrics": {
+        "depth": "5,000",
+        "pruned": "not enough",
+        "cost": "exponential"
+      },
+      "quiz": {
+        "question": "Your dependency resolver backtracks over package versions and sometimes takes minutes. What do mature package managers do?",
+        "options": [
+          {
+            "text": "Use smarter search: SAT-style solving with conflict learning (e.g. PubGrub in Dart/uv/Cargo-like tools)",
+            "correct": true,
+            "why": "Yes — learning *why* a branch failed avoids repeating it elsewhere in the tree."
+          },
+          {
+            "text": "Remove version constraints",
+            "why": "Then installs break at runtime."
+          },
+          {
+            "text": "Always pick the oldest versions",
+            "why": "Avoids nothing; conflicts still require search."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Backtracking in real software",
+      "body": [
+        "**Regex engines** (Perl, Python, Java, JavaScript) backtrack over alternatives — which is how a bad pattern hangs a server (see the regex lesson). **Dependency resolvers** (pip, Bundler, Cargo, uv) search version combinations. **Prolog** and logic programming are backtracking built into the language.",
+        "Also: sudoku and puzzle generators, crossword fillers, test-input generators, parsers for ambiguous grammars, and configuration tools that find a valid combination of options."
+      ],
+      "show": [
+        "rules",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "focus": [
+        "t5"
+      ],
+      "warn": [
+        "t4"
+      ],
+      "nodeLabel": {
+        "t1": "requests==?",
+        "t2": "2.32",
+        "t3": "2.31",
+        "t4": "urllib3 2.x ✗",
+        "t5": "urllib3 1.x ✓",
+        "t6": "…",
+        "t7": "…"
+      },
+      "flows": [
+        {
+          "from": "t1",
+          "to": "t2",
+          "kind": "request",
+          "label": "try newest"
+        },
+        {
+          "from": "t2",
+          "to": "t4",
+          "kind": "miss",
+          "label": "conflict → backtrack"
+        },
+        {
+          "from": "t2",
+          "to": "t5",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "depth": "packages",
+        "pruned": "conflicts",
+        "cost": "usually fast"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Backtracking = **DFS over partial solutions**: choose → explore → un-choose.",
+        "**Prune** the moment a partial solution is invalid — whole subtrees disappear.",
+        "Templates: **subsets, permutations, combinations**.",
+        "**Most constrained first** + forward checking; for big problems use **SAT/CP/ILP** solvers."
+      ],
+      "show": [
+        "rules",
+        "out",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "empty board",
+        "t2": "row0 = c0",
+        "t3": "row0 = c1",
+        "t4": "c0, c2 ✗",
+        "t5": "c0, c3 ✗",
+        "t6": "c1, c3 → ✓",
+        "t7": "…"
+      },
+      "metrics": {
+        "depth": "n",
+        "pruned": "early",
+        "cost": "exponential worst"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Combination sum”",
+      "body": [
+        "Given coupon values [2, 3, 6, 7] (each usable many times), list every combination that adds up exactly to 7."
+      ],
+      "show": [
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "t7"
+      ],
+      "nodeLabel": {
+        "t1": "7 left",
+        "t2": "use 2 → 5",
+        "t3": "use 7 → 0 ✓",
+        "t4": "2,2 → 3",
+        "t5": "2,3 → 2",
+        "t6": "",
+        "t7": ""
+      },
+      "metrics": {
+        "depth": "≤ target / min",
+        "pruned": "sorted break",
+        "cost": "output-sensitive"
+      },
+      "answer": [
+        "Sort the values. Recurse with (start index, remaining). For each value from `start`: if it exceeds `remaining`, **break** (sorted → all later ones too). Otherwise choose it, recurse with the **same index** (reuse allowed) and `remaining − value`, then un-choose.",
+        "Starting from the current index (not 0) prevents duplicates like [2,2,3] vs [3,2,2].",
+        "Result: [[2, 2, 3], [7]].",
+        "If you only need the **count** of ways, that's dynamic programming (coin change) — O(n · target), no enumeration."
+      ]
+    }
+  ]
+}

@@ -49,8 +49,9 @@ export class NodeActor {
     this.group.add(this.label.object);
   }
 
-  setState(state: NodeState, subtitle: string) {
+  setState(state: NodeState, title: string, subtitle: string) {
     this.state = state;
+    this.label.setTitle(title);
     this.label.setSubtitle(subtitle);
   }
 

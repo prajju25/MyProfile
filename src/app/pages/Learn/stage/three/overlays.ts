@@ -5,6 +5,7 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 
 export type NodeLabel = {
   object: CSS2DObject;
+  setTitle: (text: string) => void;
   setSubtitle: (text: string) => void;
   setState: (opts: { opacity: number; focus: boolean; warn: boolean }) => void;
 };
@@ -26,6 +27,9 @@ export const createNodeLabel = (title: string): NodeLabel => {
 
   return {
     object: anchored(box, "above"),
+    setTitle: (text) => {
+      if (strong.textContent !== text) strong.textContent = text;
+    },
     setSubtitle: (text) => {
       if (sub.textContent !== text) sub.textContent = text;
     },

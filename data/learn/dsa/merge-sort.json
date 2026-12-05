@@ -1,0 +1,916 @@
+{
+  "id": "merge-sort",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Merge Sort",
+  "subtitle": "A 200 GB log had to be sorted on a machine with 16 GB of RAM. Merge sort doesn't need everything in memory — only the fronts of already-sorted pieces.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Divide until pieces are trivially sorted",
+      "step": 2
+    },
+    {
+      "text": "Merge two sorted lists with two pointers",
+      "step": 3
+    },
+    {
+      "text": "Why it's always O(n log n) — and costs O(n) memory",
+      "step": 5
+    },
+    {
+      "text": "External sorting: data bigger than RAM",
+      "step": 6
+    },
+    {
+      "text": "Merging in databases, storage engines and APIs",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "level",
+      "label": "Level"
+    },
+    {
+      "id": "work",
+      "label": "Work"
+    },
+    {
+      "id": "memory",
+      "label": "Extra memory"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "disk",
+      "label": "Sorted runs",
+      "sub": "on disk",
+      "icon": "database",
+      "x": 150,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "heap",
+      "label": "Min-heap",
+      "sub": "front of each run",
+      "icon": "split",
+      "x": 500,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "outfile",
+      "label": "Output",
+      "sub": "fully sorted",
+      "icon": "database",
+      "x": 850,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 150,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 290,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 430,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 570,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 710,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 850,
+      "y": 240,
+      "tone": "cyan"
+    },
+    {
+      "id": "m0",
+      "label": "·",
+      "sub": "out[0]",
+      "icon": "grid",
+      "x": 150,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "m1",
+      "label": "·",
+      "sub": "out[1]",
+      "icon": "grid",
+      "x": 290,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "m2",
+      "label": "·",
+      "sub": "out[2]",
+      "icon": "grid",
+      "x": 430,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "m3",
+      "label": "·",
+      "sub": "out[3]",
+      "icon": "grid",
+      "x": 570,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "m4",
+      "label": "·",
+      "sub": "out[4]",
+      "icon": "grid",
+      "x": 710,
+      "y": 420,
+      "tone": "green"
+    },
+    {
+      "id": "m5",
+      "label": "·",
+      "sub": "out[5]",
+      "icon": "grid",
+      "x": 850,
+      "y": 420,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "disk",
+      "to": "heap",
+      "optional": true
+    },
+    {
+      "from": "heap",
+      "to": "outfile",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "m0",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "m1",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "m2",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "m3",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "m4",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "m5",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "m1",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "m0",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "m1",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "m2",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "m2",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "m3",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "m4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "m3",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "m2",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "m1",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "200 GB of logs, 16 GB of RAM",
+      "body": [
+        "A compliance export needs a year of access logs **sorted by timestamp**: 200 GB, on a machine with 16 GB of memory. Loading it all to call `sort()` fails immediately."
+      ],
+      "show": [
+        "disk",
+        "outfile"
+      ],
+      "warn": [
+        "disk"
+      ],
+      "nodeSub": {
+        "disk": "unsorted",
+        "outfile": "?"
+      },
+      "nodeLabel": {
+        "disk": "200 GB log"
+      },
+      "metrics": {
+        "level": "—",
+        "work": "—",
+        "memory": "16 GB limit"
+      },
+      "quiz": {
+        "question": "What's the standard way to sort data that's much larger than memory?",
+        "options": [
+          {
+            "text": "Sort RAM-sized chunks, write each as a sorted run, then merge the runs",
+            "correct": true,
+            "why": "Yes — external merge sort. Merging only needs the front of each run in memory."
+          },
+          {
+            "text": "Use swap space and sort normally",
+            "why": "Random access into swap makes an in-memory sort crawl for days."
+          },
+          {
+            "text": "Binary search each line into place in the output file",
+            "why": "Inserting into a file is O(n) per line — O(n²) overall."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Divide",
+      "body": [
+        "Merge sort's idea: **a list of one element is already sorted**. Split the array in half, and halve again, until every piece is a single element — log₂ n levels of splitting.",
+        "Then sort by **merging** pieces back together, pairwise, level by level."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5"
+      ],
+      "focus": [
+        "a0",
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "left half",
+        "a1": "left half",
+        "a2": "left half",
+        "a3": "right half",
+        "a4": "right half",
+        "a5": "right half"
+      },
+      "nodeLabel": {
+        "a0": "38",
+        "a1": "27",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82"
+      },
+      "metrics": {
+        "level": "split ×log n",
+        "work": "O(1) per split",
+        "memory": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Merge two sorted halves",
+      "body": [
+        "Suppose both halves are already sorted: `[27, 38, 43]` and `[3, 9, 82]`. Point at the front of each, **copy the smaller** into the output, advance that pointer. Repeat.",
+        "Each comparison places one element, so merging n elements is **O(n)**. On ties, take from the **left** half first — that's what makes merge sort **stable**."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "focus": [
+        "a1",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "done",
+        "a1": "L →",
+        "a2": "",
+        "a3": "done",
+        "a4": "done",
+        "a5": "R →"
+      },
+      "nodeLabel": {
+        "a0": "27",
+        "a1": "38",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82",
+        "m0": "3",
+        "m1": "9",
+        "m2": "27",
+        "m3": "·",
+        "m4": "·",
+        "m5": "·"
+      },
+      "flows": [
+        {
+          "from": "a3",
+          "to": "m0",
+          "kind": "request",
+          "label": "3"
+        },
+        {
+          "from": "a4",
+          "to": "m1",
+          "kind": "request",
+          "label": "9"
+        },
+        {
+          "from": "a0",
+          "to": "m2",
+          "kind": "request",
+          "label": "27"
+        }
+      ],
+      "metrics": {
+        "level": "top merge",
+        "work": "n compares",
+        "memory": "n buffer"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Recursively sort each half, then merge. The recurrence `T(n) = 2T(n/2) + n` gives **O(n log n)**."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "focus": [
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "nodeLabel": {
+        "a0": "27",
+        "a1": "38",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82",
+        "m0": "3",
+        "m1": "9",
+        "m2": "27",
+        "m3": "38",
+        "m4": "43",
+        "m5": "82"
+      },
+      "flows": [
+        {
+          "from": "a1",
+          "to": "m3",
+          "kind": "request",
+          "label": "38"
+        },
+        {
+          "from": "a2",
+          "to": "m4",
+          "kind": "request",
+          "label": "43"
+        },
+        {
+          "from": "a5",
+          "to": "m5",
+          "kind": "request",
+          "label": "82"
+        }
+      ],
+      "metrics": {
+        "level": "done",
+        "work": "O(n log n)",
+        "memory": "O(n)"
+      },
+      "code": {
+        "title": "Top-down merge sort",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function mergeSort(arr) {",
+              "  if (arr.length <= 1) return arr;                // base case",
+              "  const mid = arr.length >> 1;",
+              "  return merge(mergeSort(arr.slice(0, mid)), mergeSort(arr.slice(mid)));",
+              "}",
+              "",
+              "function merge(left, right) {",
+              "  const out = [];",
+              "  let i = 0, j = 0;",
+              "  while (i < left.length && j < right.length) {",
+              "    // <= keeps equal elements in original order (stable)",
+              "    out.push(left[i] <= right[j] ? left[i++] : right[j++]);",
+              "  }",
+              "  return out.concat(left.slice(i), right.slice(j));   // leftovers",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static void mergeSort(int[] a, int[] buf, int lo, int hi) {   // sorts a[lo, hi)",
+              "    if (hi - lo <= 1) return;",
+              "    int mid = (lo + hi) >>> 1;",
+              "    mergeSort(a, buf, lo, mid);",
+              "    mergeSort(a, buf, mid, hi);",
+              "    int i = lo, j = mid, k = lo;",
+              "    while (i < mid && j < hi) buf[k++] = a[i] <= a[j] ? a[i++] : a[j++];",
+              "    while (i < mid) buf[k++] = a[i++];",
+              "    while (j < hi) buf[k++] = a[j++];",
+              "    System.arraycopy(buf, lo, a, lo, hi - lo);                  // one shared buffer",
+              "}",
+              "// call: mergeSort(a, new int[a.length], 0, a.length);"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def merge_sort(arr):",
+              "    if len(arr) <= 1:",
+              "        return arr",
+              "    mid = len(arr) // 2",
+              "    return merge(merge_sort(arr[:mid]), merge_sort(arr[mid:]))",
+              "",
+              "def merge(left, right):",
+              "    out, i, j = [], 0, 0",
+              "    while i < len(left) and j < len(right):",
+              "        if left[i] <= right[j]:          # stable",
+              "            out.append(left[i]); i += 1",
+              "        else:",
+              "            out.append(right[j]); j += 1",
+              "    out.extend(left[i:]); out.extend(right[j:])",
+              "    return out"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "template <typename It>",
+              "void mergeSort(It first, It last) {",
+              "    if (last - first <= 1) return;",
+              "    It mid = first + (last - first) / 2;",
+              "    mergeSort(first, mid);",
+              "    mergeSort(mid, last);",
+              "    std::inplace_merge(first, mid, last);   // stable; uses a buffer when it can get one",
+              "}",
+              "// Library: std::stable_sort is a tuned merge sort."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Always O(n log n) — at a memory price",
+      "body": [
+        "There are **log₂ n levels** of merging and each level touches all n elements: **O(n log n) in the best, average and worst case**. No bad pivots, no adversarial input.",
+        "The price is an **O(n) buffer** for merging arrays. Linked lists merge by relinking nodes, so for them merge sort needs no extra buffer — it's the standard way to sort a linked list.",
+        "It's **stable**, which is why it (via Timsort) is the default for sorting objects in Python, Java and JavaScript."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "focus": [
+        "m0",
+        "m5"
+      ],
+      "nodeLabel": {
+        "a0": "27",
+        "a1": "38",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82",
+        "m0": "3",
+        "m1": "9",
+        "m2": "27",
+        "m3": "38",
+        "m4": "43",
+        "m5": "82"
+      },
+      "metrics": {
+        "level": "log₂ n levels",
+        "work": "n per level",
+        "memory": "O(n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "External merge sort",
+      "body": [
+        "**Pass 1:** read 12 GB at a time, sort it in memory, write it out as a **sorted run** → 17 runs. **Pass 2:** open all 17 runs, put the **front line of each** into a **min-heap**, repeatedly pop the smallest to the output and refill from that run.",
+        "Memory needed in pass 2: one buffer per run. Disk access is purely **sequential** — what disks and SSDs do best. Two passes over 200 GB, done in well under an hour."
+      ],
+      "show": [
+        "disk",
+        "heap",
+        "outfile"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeSub": {
+        "heap": "17 entries",
+        "outfile": "streamed out"
+      },
+      "nodeLabel": {
+        "disk": "17 sorted runs"
+      },
+      "flows": [
+        {
+          "from": "disk",
+          "to": "heap",
+          "kind": "request",
+          "label": "front of each run"
+        },
+        {
+          "from": "heap",
+          "to": "outfile",
+          "kind": "response",
+          "label": "smallest next"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "heap",
+          "text": "k-way merge",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "level": "2 passes",
+        "work": "O(n log k) merge",
+        "memory": "k buffers"
+      },
+      "code": {
+        "title": "Sort a file bigger than memory",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// k-way merge of sorted runs with a PriorityQueue",
+              "record Head(String line, BufferedReader run) {}",
+              "",
+              "static void mergeRuns(List<BufferedReader> runs, BufferedWriter out) throws IOException {",
+              "    PriorityQueue<Head> heap = new PriorityQueue<>(Comparator.comparing(Head::line));",
+              "    for (BufferedReader r : runs) {",
+              "        String first = r.readLine();",
+              "        if (first != null) heap.add(new Head(first, r));",
+              "    }",
+              "    while (!heap.isEmpty()) {",
+              "        Head h = heap.poll();                 // smallest front line: O(log k)",
+              "        out.write(h.line()); out.newLine();",
+              "        String next = h.run().readLine();     // refill from the same run",
+              "        if (next != null) heap.add(new Head(next, h.run()));",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq, itertools, tempfile",
+              "",
+              "def external_sort(src_path, out_path, lines_per_run=50_000_000):",
+              "    runs = []",
+              "    with open(src_path) as src:",
+              "        while True:",
+              "            chunk = list(itertools.islice(src, lines_per_run))   # one RAM-sized piece",
+              "            if not chunk:",
+              "                break",
+              "            chunk.sort()                                         # in-memory sort",
+              "            run = tempfile.TemporaryFile(\"w+\")",
+              "            run.writelines(chunk)",
+              "            run.seek(0)",
+              "            runs.append(run)",
+              "",
+              "    with open(out_path, \"w\") as out:",
+              "        out.writelines(heapq.merge(*runs))   # k-way merge with a min-heap, streaming"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# GNU sort already is an external merge sort:",
+              "#   -S  memory to use per run, -T  where to put temporary runs, --parallel  threads",
+              "sort -S 12G -T /mnt/scratch --parallel=8 -k1,1 access.log > access.sorted.log"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Merging is everywhere",
+      "body": [
+        "**Databases**: a *sort-merge join* sorts both tables on the join key and merges them in one pass; `ORDER BY` on huge results spills sorted runs to disk and merges them.",
+        "**Storage engines**: LSM trees (RocksDB, Cassandra) *compact* by merging sorted files. **Search engines** merge sorted posting lists. **Distributed queries** merge sorted results from each shard for a global `ORDER BY … LIMIT`.",
+        "Whenever you hold several sorted streams, **merge — don't concatenate and re-sort**."
+      ],
+      "show": [
+        "disk",
+        "heap",
+        "outfile"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeSub": {
+        "disk": "each sorted by score",
+        "heap": "k-way",
+        "outfile": "global order"
+      },
+      "nodeLabel": {
+        "disk": "Shard results",
+        "heap": "Merge",
+        "outfile": "Top 50"
+      },
+      "flows": [
+        {
+          "from": "disk",
+          "to": "heap",
+          "kind": "request"
+        },
+        {
+          "from": "heap",
+          "to": "outfile",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "level": "—",
+        "work": "O(n log k)",
+        "memory": "O(k)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Counting inversions — a merge sort bonus",
+      "body": [
+        "How different are two rankings (yesterday's vs today's leaderboard, two recommenders)? Count **inversions**: pairs in the wrong relative order. Brute force is O(n²).",
+        "During the merge, whenever you take from the **right** half, it jumps ahead of every element still waiting in the left half — add `mid − i` to the count. Total: **O(n log n)**. This is the basis of the Kendall-tau distance between rankings."
+      ],
+      "show": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "focus": [
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "waiting",
+        "a1": "waiting",
+        "a2": "waiting",
+        "a3": "taken",
+        "a4": "",
+        "a5": "",
+        "m0": "+3 inversions"
+      },
+      "nodeLabel": {
+        "a0": "27",
+        "a1": "38",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82",
+        "m0": "3",
+        "m1": "·",
+        "m2": "·",
+        "m3": "·",
+        "m4": "·",
+        "m5": "·"
+      },
+      "flows": [
+        {
+          "from": "a3",
+          "to": "m0",
+          "kind": "request",
+          "label": "3 jumps 3 items"
+        }
+      ],
+      "metrics": {
+        "level": "top merge",
+        "work": "O(n log n)",
+        "memory": "O(n)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Split until trivial, merge with two pointers.**",
+        "**O(n log n) always**, stable, O(n) extra memory (O(1) for linked lists).",
+        "**External sort**: sorted runs + k-way merge with a heap — sequential I/O, any data size.",
+        "Merge joins, LSM compaction, shard results: **merge sorted streams instead of re-sorting**."
+      ],
+      "show": [
+        "disk",
+        "heap",
+        "outfile",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "m0",
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+        "m5"
+      ],
+      "dim": [
+        "disk",
+        "heap",
+        "outfile"
+      ],
+      "nodeLabel": {
+        "a0": "27",
+        "a1": "38",
+        "a2": "43",
+        "a3": "3",
+        "a4": "9",
+        "a5": "82",
+        "m0": "3",
+        "m1": "9",
+        "m2": "27",
+        "m3": "38",
+        "m4": "43",
+        "m5": "82"
+      },
+      "metrics": {
+        "level": "log n",
+        "work": "O(n log n)",
+        "memory": "O(n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Merge k sorted lists”",
+      "body": [
+        "You have k sorted lists with n elements in total. Merge them into one sorted list efficiently."
+      ],
+      "show": [
+        "disk",
+        "heap",
+        "outfile"
+      ],
+      "focus": [
+        "heap"
+      ],
+      "nodeLabel": {
+        "disk": "k sorted lists"
+      },
+      "metrics": {
+        "level": "—",
+        "work": "O(n log k)",
+        "memory": "O(k)"
+      },
+      "answer": [
+        "**Naive:** concatenate and sort — O(n log n), ignores the existing order.",
+        "**Pairwise merging, one list at a time:** O(n·k) — the merged list keeps getting re-scanned.",
+        "**Min-heap of size k** holding each list's current head: pop the smallest, push that list's next → **O(n log k)** time, O(k) extra space.",
+        "**Divide and conquer:** merge lists in pairs, then pairs of results (like merge sort's levels) → also O(n log k), no heap needed.",
+        "Mention streaming: the heap version works on unbounded streams and is exactly what external sort's second pass does."
+      ]
+    }
+  ]
+}

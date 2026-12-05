@@ -1,0 +1,685 @@
+{
+  "id": "live-leaderboard",
+  "kind": "case",
+  "track": "dsa",
+  "module": "Real-World Problems",
+  "title": "A Live Leaderboard for Millions",
+  "subtitle": "Ten million players, fifty thousand score updates a second, and every player wants their exact rank now. A database `COUNT(*)` per request collapses; sorted sets built on skip lists, sharded boards and heap-based merges keep every query logarithmic.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "skip-lists",
+    "heaps"
+  ],
+  "learn": [
+    {
+      "text": "Why COUNT(*) for rank doesn't scale",
+      "step": 2
+    },
+    {
+      "text": "Sorted sets: update, rank and range in O(log n)",
+      "step": 3
+    },
+    {
+      "text": "Boards per region and time window",
+      "step": 5
+    },
+    {
+      "text": "Global top-K by merging shards with a heap",
+      "step": 5
+    },
+    {
+      "text": "Ties, precision and approximate ranks",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "update",
+      "label": "Update"
+    },
+    {
+      "id": "rank",
+      "label": "Rank query"
+    },
+    {
+      "id": "top",
+      "label": "Top 100"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "players",
+      "label": "Game clients",
+      "sub": "10 M players",
+      "icon": "user",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "api",
+      "label": "Score API",
+      "icon": "server",
+      "x": 340,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "log",
+      "label": "Score events",
+      "sub": "source of truth",
+      "icon": "database",
+      "x": 110,
+      "y": 440,
+      "tone": "amber"
+    },
+    {
+      "id": "z1",
+      "label": "Global board",
+      "sub": "sorted set",
+      "icon": "grid",
+      "x": 600,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "z2",
+      "label": "Region · today",
+      "sub": "sorted set",
+      "icon": "grid",
+      "x": 600,
+      "y": 280,
+      "tone": "violet"
+    },
+    {
+      "id": "z3",
+      "label": "Weekly board",
+      "sub": "sorted set",
+      "icon": "grid",
+      "x": 600,
+      "y": 450,
+      "tone": "violet"
+    },
+    {
+      "id": "merge",
+      "label": "Top-K merge",
+      "sub": "heap",
+      "icon": "star",
+      "x": 870,
+      "y": 190,
+      "tone": "green"
+    },
+    {
+      "id": "rank",
+      "label": "My rank",
+      "sub": "± neighbours",
+      "icon": "pin",
+      "x": 870,
+      "y": 380,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "players",
+      "to": "api"
+    },
+    {
+      "from": "api",
+      "to": "log"
+    },
+    {
+      "from": "api",
+      "to": "z1"
+    },
+    {
+      "from": "api",
+      "to": "z2"
+    },
+    {
+      "from": "api",
+      "to": "z3"
+    },
+    {
+      "from": "z1",
+      "to": "merge",
+      "optional": true
+    },
+    {
+      "from": "z2",
+      "to": "merge",
+      "optional": true
+    },
+    {
+      "from": "z3",
+      "to": "merge",
+      "optional": true
+    },
+    {
+      "from": "z1",
+      "to": "rank",
+      "optional": true
+    },
+    {
+      "from": "z2",
+      "to": "rank",
+      "optional": true
+    },
+    {
+      "from": "z3",
+      "to": "rank",
+      "optional": true
+    },
+    {
+      "from": "log",
+      "to": "z1",
+      "optional": true
+    },
+    {
+      "from": "players",
+      "to": "merge",
+      "optional": true
+    },
+    {
+      "from": "players",
+      "to": "rank",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "A mobile game shows: the **global top 100**, **your exact rank**, the **players just above and below you**, plus daily boards per region and a weekly board. Scores change constantly — 50,000 updates per second at peak.",
+        "Numbers are illustrative; the techniques are the standard ones."
+      ],
+      "show": [
+        "players",
+        "api",
+        "log",
+        "z1",
+        "z2",
+        "z3",
+        "merge",
+        "rank"
+      ],
+      "flows": [
+        {
+          "from": "players",
+          "to": "api",
+          "kind": "request",
+          "label": "score +40"
+        },
+        {
+          "from": "api",
+          "to": "log",
+          "kind": "request",
+          "label": "append"
+        },
+        {
+          "from": "api",
+          "to": "z1",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "z2",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "z3",
+          "kind": "request"
+        },
+        {
+          "from": "z1",
+          "to": "merge",
+          "kind": "response",
+          "label": "top 100"
+        },
+        {
+          "from": "z1",
+          "to": "rank",
+          "kind": "response",
+          "label": "#18,204"
+        }
+      ],
+      "metrics": {
+        "update": "50k/s",
+        "rank": "< 10 ms",
+        "top": "< 10 ms"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Rank = counting everyone above you",
+      "body": [
+        "With scores in SQL, `ORDER BY score DESC LIMIT 100` is fine with an index. But **my rank** is `SELECT COUNT(*) FROM scores WHERE score > :mine` — the B-tree index finds the starting point, then **counts millions of entries**. Every player opening the screen does it.",
+        "Ordinary B-trees don't store subtree sizes, so they can't count in O(log n)."
+      ],
+      "show": [
+        "players",
+        "api",
+        "log"
+      ],
+      "warn": [
+        "log"
+      ],
+      "nodeSub": {
+        "log": "scans ~18 k – 10 M rows"
+      },
+      "nodeLabel": {
+        "log": "SQL: COUNT(*) WHERE score > 1,560"
+      },
+      "flows": [
+        {
+          "from": "players",
+          "to": "api",
+          "kind": "request",
+          "label": "my rank?"
+        },
+        {
+          "from": "api",
+          "to": "log",
+          "kind": "request",
+          "label": "COUNT(*)"
+        }
+      ],
+      "metrics": {
+        "update": "ok",
+        "rank": "O(n), seconds",
+        "top": "ok"
+      },
+      "quiz": {
+        "question": "What lets a sorted structure answer “how many items are above x?” in O(log n)?",
+        "options": [
+          {
+            "text": "Storing counts on links or subtrees (spans in a skip list, sizes in an order-statistic tree)",
+            "correct": true,
+            "why": "Yes — sum the counts along the search path. Redis sorted sets store spans on skip-list links."
+          },
+          {
+            "text": "A hash map from player to score",
+            "why": "Gives the score, not how many beat it."
+          },
+          {
+            "text": "A bigger database cache",
+            "why": "Still counts row by row."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "A sorted set per board",
+      "body": [
+        "Redis **sorted sets**: a hash map (member → score, O(1)) plus a **skip list with spans** (order + rank). `ZINCRBY` updates in **O(log n)**; `ZREVRANK` returns the rank in **O(log n)**; `ZREVRANGE 0 99` returns the top 100 in O(log n + 100). **Players around me**: get my rank r, then `ZREVRANGE r−5 r+5`.",
+        "10 M members ≈ about 1 GB of RAM — one node handles it, with replicas for reads."
+      ],
+      "show": [
+        "players",
+        "api",
+        "z1",
+        "merge",
+        "rank"
+      ],
+      "focus": [
+        "z1"
+      ],
+      "nodeSub": {
+        "z1": "skip list + hash",
+        "rank": "#18,204 ± 5"
+      },
+      "flows": [
+        {
+          "from": "players",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "z1",
+          "kind": "request",
+          "label": "ZINCRBY"
+        },
+        {
+          "from": "z1",
+          "to": "merge",
+          "kind": "response",
+          "label": "ZREVRANGE 0 99"
+        },
+        {
+          "from": "z1",
+          "to": "rank",
+          "kind": "response",
+          "label": "ZREVRANK"
+        }
+      ],
+      "metrics": {
+        "update": "O(log n)",
+        "rank": "O(log n)",
+        "top": "O(log n + k)"
+      },
+      "code": {
+        "title": "Leaderboard on Redis",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// Jedis: same commands, O(log n) each",
+              "try (Jedis redis = pool.getResource()) {",
+              "    redis.zincrby(\"lb:global\", 40, \"player:42\");",
+              "    Long rank = redis.zrevrank(\"lb:global\", \"player:42\");          // 0-based",
+              "    List<Tuple> top = redis.zrevrangeWithScores(\"lb:global\", 0, 99);",
+              "    List<Tuple> around = redis.zrevrangeWithScores(\"lb:global\",",
+              "        Math.max(0, rank - 5), rank + 5);",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "import { createClient } from \"redis\";",
+              "const redis = createClient();",
+              "await redis.connect();",
+              "",
+              "const today = new Date().toISOString().slice(0, 10);",
+              "const boards = (region) => [\"lb:global\", `lb:${region}:${today}`, `lb:week:${isoWeek()}`];",
+              "",
+              "export async function addScore(playerId, region, delta) {",
+              "  const multi = redis.multi();                        // one round trip for all boards",
+              "  for (const key of boards(region)) multi.zIncrBy(key, delta, playerId);",
+              "  multi.expire(`lb:${region}:${today}`, 3 * 86_400); // daily boards expire",
+              "  await multi.exec();",
+              "}",
+              "",
+              "export async function myRankWithNeighbours(playerId, key = \"lb:global\") {",
+              "  const rank = await redis.zRevRank(key, playerId);   // 0-based, highest first",
+              "  if (rank === null) return null;",
+              "  const around = await redis.zRangeWithScores(key, Math.max(0, rank - 5), rank + 5, { REV: true });",
+              "  return { rank: rank + 1, around };",
+              "}",
+              "",
+              "export const top100 = (key = \"lb:global\") => redis.zRangeWithScores(key, 0, 99, { REV: true });"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "One key, one hot shard",
+      "body": [
+        "Every update for the global board hits **one key on one Redis node**. At launch-event peaks, that node's CPU becomes the ceiling. And a weekly board built by `ZUNIONSTORE` over 7 daily boards of millions of members is slow."
+      ],
+      "show": [
+        "api",
+        "z1",
+        "z2",
+        "z3"
+      ],
+      "warn": [
+        "z1"
+      ],
+      "nodeSub": {
+        "z1": "single key · CPU 100%"
+      },
+      "flows": [
+        {
+          "from": "api",
+          "to": "z1",
+          "kind": "request",
+          "label": "all writes"
+        }
+      ],
+      "metrics": {
+        "update": "ceiling",
+        "rank": "slowing",
+        "top": "slowing"
+      },
+      "quiz": {
+        "question": "You split the global board into 16 shards by hash(playerId). How do you get the global top 100?",
+        "options": [
+          {
+            "text": "Take each shard's top 100 and merge them with a heap — the global top 100 must be among them",
+            "correct": true,
+            "why": "Yes — a k-way merge of 16 sorted lists, O(100 log 16)."
+          },
+          {
+            "text": "Ask every shard for all its members and sort",
+            "why": "Moves millions of entries per query."
+          },
+          {
+            "text": "Read only the busiest shard",
+            "why": "Top players are spread across all shards."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Shard, then merge with a heap",
+      "body": [
+        "Shard the global board into N keys by `hash(playerId) mod N` on different nodes. **Top 100** = each shard's top 100, merged with a **max-heap** (k-way merge) → exact. **Global rank** = Σ over shards of `ZCOUNT key (myScore +inf` → N calls of O(log n), done in parallel.",
+        "Write **directly to each window's key** (today, this week, this region) instead of unioning later; daily keys get a TTL. Cache the global top 100 for a second — everyone reads the same list."
+      ],
+      "show": [
+        "api",
+        "z1",
+        "z2",
+        "z3",
+        "merge",
+        "rank"
+      ],
+      "focus": [
+        "merge"
+      ],
+      "nodeSub": {
+        "z1": "top 100",
+        "z2": "top 100",
+        "z3": "top 100",
+        "merge": "max-heap of 16 heads",
+        "rank": "Σ ZCOUNT above me"
+      },
+      "nodeLabel": {
+        "z1": "shard 0 of 16",
+        "z2": "shard 1 of 16",
+        "z3": "shard 15 of 16"
+      },
+      "flows": [
+        {
+          "from": "z1",
+          "to": "merge",
+          "kind": "response"
+        },
+        {
+          "from": "z2",
+          "to": "merge",
+          "kind": "response"
+        },
+        {
+          "from": "z3",
+          "to": "merge",
+          "kind": "response",
+          "label": "k-way merge"
+        },
+        {
+          "from": "z1",
+          "to": "rank",
+          "kind": "response"
+        },
+        {
+          "from": "z3",
+          "to": "rank",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "update": "spread over 16",
+        "rank": "16 × O(log n)",
+        "top": "O(k log N)"
+      },
+      "code": {
+        "title": "Merging shard top lists",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import heapq",
+              "from itertools import islice",
+              "",
+              "def global_top(shard_tops: list[list[tuple[int, str]]], k: int = 100) -> list[tuple[int, str]]:",
+              "    \"\"\"Each shard_tops[i] is that shard's top-k as (score, player), highest first.\"\"\"",
+              "    merged = heapq.merge(*shard_tops, key=lambda e: e[0], reverse=True)   # k-way merge",
+              "    return list(islice(merged, k))",
+              "",
+              "def global_rank(redis, shards: list[str], my_score: float) -> int:",
+              "    pipe = redis.pipeline()",
+              "    for key in shards:",
+              "        pipe.zcount(key, f\"({my_score}\", \"+inf\")   # strictly higher scores, O(log n)",
+              "    return 1 + sum(pipe.execute())"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Ties, precision and fair ordering",
+      "body": [
+        "Equal scores sort by member name in Redis — not fair. Encode a tiebreak in the score: `score × 2²⁵ + (2²⁵ − 1 − secondsSinceSeasonStart)` (2²⁵ s ≈ 1 year) so **earlier achievers rank higher** — while the total stays below **2⁵³**, since scores are doubles (here: scores under 2²⁸). Or keep (score, time) in a composite string key with lexicographic ranges.",
+        "Ranks shown as “#18,204” jump around under heavy updates; many games show exact ranks only for the top N and **percentiles** (“top 3%”) for everyone else."
+      ],
+      "show": [
+        "z1",
+        "rank"
+      ],
+      "focus": [
+        "z1"
+      ],
+      "nodeSub": {
+        "z1": "score + tiebreak < 2⁵³",
+        "rank": "exact or percentile"
+      },
+      "nodeLabel": {
+        "z1": "1560 · 2²⁵ + time bonus"
+      },
+      "flows": [
+        {
+          "from": "z1",
+          "to": "rank",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "update": "O(log n)",
+        "rank": "stable ties",
+        "top": "fair"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The sorted set is a view, not the record",
+      "body": [
+        "Scores are first appended to a durable **event log or database** (with anti-cheat validation). The sorted sets are **derived views**: if a node is lost, rebuild from the log; if a cheater is banned, `ZREM` everywhere.",
+        "For the long tail, a **histogram of score buckets** gives an approximate rank cheaply: count of players in higher buckets + position inside your bucket."
+      ],
+      "show": [
+        "players",
+        "api",
+        "log",
+        "z1",
+        "z2",
+        "z3",
+        "merge",
+        "rank"
+      ],
+      "focus": [
+        "log"
+      ],
+      "flows": [
+        {
+          "from": "players",
+          "to": "api",
+          "kind": "request"
+        },
+        {
+          "from": "api",
+          "to": "log",
+          "kind": "request",
+          "label": "append first"
+        },
+        {
+          "from": "log",
+          "to": "z1",
+          "kind": "request",
+          "label": "rebuild / replay"
+        },
+        {
+          "from": "api",
+          "to": "z2",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "update": "durable",
+        "rank": "rebuildable",
+        "top": "cached"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Leaderboard of just my friends”",
+      "body": [
+        "Each player has up to 500 friends. Show my rank among friends, updated live."
+      ],
+      "show": [
+        "players",
+        "api",
+        "z1",
+        "rank"
+      ],
+      "nodeSub": {
+        "players": "friend list (500)",
+        "rank": "sort 500 scores"
+      },
+      "nodeLabel": {
+        "z1": "global board",
+        "rank": "friends ranking"
+      },
+      "flows": [
+        {
+          "from": "players",
+          "to": "api",
+          "kind": "request",
+          "label": "friends + me"
+        },
+        {
+          "from": "api",
+          "to": "z1",
+          "kind": "request",
+          "label": "ZMSCORE 501 ids"
+        },
+        {
+          "from": "z1",
+          "to": "rank",
+          "kind": "response",
+          "label": "sort client-side"
+        }
+      ],
+      "metrics": {
+        "update": "no fan-out",
+        "rank": "O(f log f)",
+        "top": "—"
+      },
+      "answer": [
+        "A sorted set **per player** of their friends would mean fanning out every score update to hundreds of sets — write amplification for heavy players.",
+        "Instead, fetch the friends' current scores in one call (`ZMSCORE` / pipeline) and **sort 500 numbers**: O(f log f), trivial. Cache the friend list.",
+        "For live updates, subscribe the screen to friends' score events (pub/sub) and re-sort locally.",
+        "If friend lists were huge (millions of followers), switch to a precomputed view or a top-k heap per user, updated asynchronously — call out the read/write trade-off."
+      ]
+    }
+  ]
+}

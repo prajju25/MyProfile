@@ -1,0 +1,1059 @@
+{
+  "id": "sketches",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "Probabilistic Sketches: HyperLogLog & Count-Min",
+  "subtitle": "Counting unique visitors per page meant keeping a set of every user id — gigabytes per day. Sketches trade a small, known error for tiny fixed memory: HyperLogLog counts billions of distinct items in 12 KB, and Count-Min estimates frequencies for heavy-hitter detection.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Exact counting doesn't scale; sketches trade accuracy for memory",
+      "step": 1
+    },
+    {
+      "text": "HyperLogLog: leading zeros estimate cardinality",
+      "step": 2
+    },
+    {
+      "text": "Registers, harmonic mean and mergeability",
+      "step": 3
+    },
+    {
+      "text": "Count-Min sketch: frequency with only overestimates",
+      "step": 6
+    },
+    {
+      "text": "Heavy hitters and where sketches run in production",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "memory",
+      "label": "Memory"
+    },
+    {
+      "id": "estimate",
+      "label": "Estimate"
+    },
+    {
+      "id": "error",
+      "label": "Error"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "stream",
+      "label": "Event stream",
+      "sub": "2 B events/day",
+      "icon": "flow",
+      "x": 110,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "hash",
+      "label": "Hash",
+      "sub": "64-bit",
+      "icon": "split",
+      "x": 110,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "est",
+      "label": "Estimate",
+      "icon": "star",
+      "x": 110,
+      "y": 450,
+      "tone": "green"
+    },
+    {
+      "id": "g00",
+      "label": "0",
+      "icon": "grid",
+      "x": 330,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "g01",
+      "label": "0",
+      "icon": "grid",
+      "x": 470,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "g02",
+      "label": "0",
+      "icon": "grid",
+      "x": 610,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "g03",
+      "label": "0",
+      "icon": "grid",
+      "x": 750,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "g04",
+      "label": "0",
+      "icon": "grid",
+      "x": 890,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "g10",
+      "label": "0",
+      "icon": "grid",
+      "x": 330,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "g11",
+      "label": "0",
+      "icon": "grid",
+      "x": 470,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "g12",
+      "label": "0",
+      "icon": "grid",
+      "x": 610,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "g13",
+      "label": "0",
+      "icon": "grid",
+      "x": 750,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "g14",
+      "label": "0",
+      "icon": "grid",
+      "x": 890,
+      "y": 230,
+      "tone": "violet"
+    },
+    {
+      "id": "g20",
+      "label": "0",
+      "icon": "grid",
+      "x": 330,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "g21",
+      "label": "0",
+      "icon": "grid",
+      "x": 470,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "g22",
+      "label": "0",
+      "icon": "grid",
+      "x": 610,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "g23",
+      "label": "0",
+      "icon": "grid",
+      "x": 750,
+      "y": 350,
+      "tone": "violet"
+    },
+    {
+      "id": "g24",
+      "label": "0",
+      "icon": "grid",
+      "x": 890,
+      "y": 350,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "stream",
+      "to": "hash"
+    },
+    {
+      "from": "hash",
+      "to": "g00",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g01",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g02",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g03",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g04",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g10",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g11",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g12",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g13",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g14",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g20",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g21",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g22",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g23",
+      "optional": true
+    },
+    {
+      "from": "hash",
+      "to": "g24",
+      "optional": true
+    },
+    {
+      "from": "g00",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g01",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g02",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g03",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g04",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g10",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g11",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g12",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g13",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g14",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g20",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g21",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g22",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g23",
+      "to": "est",
+      "optional": true
+    },
+    {
+      "from": "g24",
+      "to": "est",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Unique visitors, exactly, is expensive",
+      "body": [
+        "Analytics wants **distinct users per page per day** across 2 billion events. An exact answer needs a set of every user id seen — for popular pages, **millions of ids** each, times thousands of pages, times every day you keep. And combining days means unioning those sets.",
+        "Nobody needs “1,204,331” — “about 1.2 M ± 1%” is fine."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "est"
+      ],
+      "warn": [
+        "est"
+      ],
+      "nodeSub": {
+        "est": "≈ 40 GB / day"
+      },
+      "nodeLabel": {
+        "est": "HashSet<userId>"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "hash",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "memory": "GBs",
+        "estimate": "exact",
+        "error": "0%"
+      },
+      "quiz": {
+        "question": "What property of random hashes can estimate how many distinct values you've seen?",
+        "options": [
+          {
+            "text": "The longest run of leading zero bits observed — seeing k zeros suggests about 2ᵏ distinct values",
+            "correct": true,
+            "why": "Yes — rare patterns only show up when you've seen many distinct items. Duplicates hash identically, so they don't change it."
+          },
+          {
+            "text": "The sum of all hashes",
+            "why": "Duplicates would be counted every time."
+          },
+          {
+            "text": "The number of hash collisions",
+            "why": "Needs storing the hashes — back to O(n) memory."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "HyperLogLog: count leading zeros",
+      "body": [
+        "Hash each item to uniform random bits. A hash starting with `0001…` (3 zeros) happens with probability 1/16, so seeing it suggests you've seen around **16 distinct** items. Track only the **maximum** leading-zero count: duplicates hash to the same value and never change it.",
+        "One counter is very noisy (one lucky hash ruins it), so we split the stream."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "est"
+      ],
+      "focus": [
+        "g02"
+      ],
+      "nodeSub": {
+        "g00": "max zeros",
+        "g01": "",
+        "g02": "max zeros",
+        "g03": "",
+        "g04": ""
+      },
+      "nodeLabel": {
+        "g00": "1",
+        "g01": "0",
+        "g02": "4",
+        "g03": "2",
+        "g04": "1",
+        "hash": "0001 0110…"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "hash",
+          "kind": "request",
+          "label": "user 42"
+        },
+        {
+          "from": "hash",
+          "to": "g02",
+          "kind": "hit",
+          "label": "3 zeros → max = 4"
+        }
+      ],
+      "metrics": {
+        "memory": "bytes",
+        "estimate": "≈ 2ᵏ",
+        "error": "huge (one register)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Many registers, one harmonic mean",
+      "body": [
+        "Use the first **p bits** of the hash to pick one of **m = 2ᵖ registers**; the rest of the bits give the leading-zero count. Each register sees a random 1/m of the stream. Combine with a **harmonic mean** (robust to outliers) and a bias correction.",
+        "Standard error ≈ **1.04 / √m**. Redis uses m = 16,384 six-bit registers = **12 KB** for **0.81%** error — whether the true count is a thousand or a billion."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24",
+        "est"
+      ],
+      "focus": [
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24"
+      ],
+      "nodeLabel": {
+        "g00": "3",
+        "g01": "5",
+        "g02": "4",
+        "g03": "2",
+        "g04": "6",
+        "g10": "4",
+        "g11": "3",
+        "g12": "7",
+        "g13": "5",
+        "g14": "3",
+        "g20": "5",
+        "g21": "2",
+        "g22": "4",
+        "g23": "3",
+        "g24": "4",
+        "est": "≈ 1.2 M"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "hash",
+          "kind": "request"
+        },
+        {
+          "from": "hash",
+          "to": "g12",
+          "kind": "hit",
+          "label": "bucket = first bits"
+        },
+        {
+          "from": "g24",
+          "to": "est",
+          "kind": "response",
+          "label": "harmonic mean"
+        }
+      ],
+      "metrics": {
+        "memory": "12 KB",
+        "estimate": "≈ 1.2 M",
+        "error": "≈ 0.8%"
+      },
+      "code": {
+        "title": "HyperLogLog",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import hashlib, math",
+              "",
+              "class HyperLogLog:",
+              "    def __init__(self, p: int = 14):            # m = 2^14 = 16,384 registers",
+              "        self.p, self.m = p, 1 << p",
+              "        self.reg = bytearray(self.m)",
+              "",
+              "    def add(self, item: str) -> None:",
+              "        h = int.from_bytes(hashlib.blake2b(item.encode(), digest_size=8).digest(), \"big\")",
+              "        idx = h >> (64 - self.p)                 # first p bits choose the register",
+              "        rest = (h << self.p) & ((1 << 64) - 1)   # remaining bits",
+              "        rank = 64 - self.p + 1 if rest == 0 else (64 - rest.bit_length()) + 1",
+              "        self.reg[idx] = max(self.reg[idx], rank) # position of first 1-bit",
+              "",
+              "    def count(self) -> float:",
+              "        alpha = 0.7213 / (1 + 1.079 / self.m)",
+              "        est = alpha * self.m * self.m / sum(2.0 ** -r for r in self.reg)",
+              "        zeros = self.reg.count(0)",
+              "        if est <= 2.5 * self.m and zeros:        # small-range correction",
+              "            est = self.m * math.log(self.m / zeros)",
+              "        return est",
+              "",
+              "    def merge(self, other: \"HyperLogLog\") -> None:",
+              "        self.reg = bytearray(max(a, b) for a, b in zip(self.reg, other.reg))"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Redis has HLL built in: 12 KB per key, ~0.81% standard error",
+              "PFADD visitors:2026-12-05:/pricing user:42 user:77 user:42",
+              "PFCOUNT visitors:2026-12-05:/pricing                 # → 2",
+              "",
+              "# Weekly uniques = union of daily sketches (no double counting)",
+              "PFMERGE visitors:week49:/pricing visitors:2026-12-01:/pricing visitors:2026-12-02:/pricing",
+              "PFCOUNT visitors:week49:/pricing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Mergeable: union by taking the max",
+      "body": [
+        "Two HLLs with the same settings merge by taking the **register-wise max** — the result is exactly the sketch of the combined stream. So each server, shard or day keeps its own sketch, and weekly uniques across all servers is a cheap merge, **never double-counting**.",
+        "That's why it's everywhere: Redis `PFCOUNT`, BigQuery `APPROX_COUNT_DISTINCT`, Presto/Trino `approx_distinct`, Druid, ClickHouse `uniq`, Elasticsearch `cardinality`."
+      ],
+      "show": [
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24",
+        "est"
+      ],
+      "focus": [
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24"
+      ],
+      "nodeSub": {
+        "g00": "Mon",
+        "g10": "Tue",
+        "g20": "max(Mon, Tue)"
+      },
+      "nodeLabel": {
+        "g00": "3",
+        "g01": "5",
+        "g02": "4",
+        "g03": "2",
+        "g04": "6",
+        "g10": "4",
+        "g11": "3",
+        "g12": "7",
+        "g13": "5",
+        "g14": "3",
+        "g20": "4",
+        "g21": "5",
+        "g22": "7",
+        "g23": "5",
+        "g24": "6",
+        "est": "Mon ∪ Tue"
+      },
+      "flows": [
+        {
+          "from": "g24",
+          "to": "est",
+          "kind": "response",
+          "label": "union estimate"
+        }
+      ],
+      "metrics": {
+        "memory": "12 KB each",
+        "estimate": "union",
+        "error": "same ≈ 0.8%"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Which IPs are hammering the API?",
+      "body": [
+        "Rate-limit abusers: find IPs with more than 10,000 requests per minute among **millions of distinct IPs**. A hash map of IP → count per gateway node grows huge and must be merged across nodes.",
+        "HLL tells you *how many* IPs — not *how often* each one appears."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "est"
+      ],
+      "nodeLabel": {
+        "stream": "requests",
+        "est": "count(ip)?"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "hash",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "memory": "map of millions",
+        "estimate": "frequency?",
+        "error": "—"
+      },
+      "quiz": {
+        "question": "A small array of counters indexed by hash(ip) mod w — what's the problem, and the fix?",
+        "options": [
+          {
+            "text": "Collisions inflate counts; use several rows with independent hashes and take the minimum",
+            "correct": true,
+            "why": "Yes — that's the Count-Min sketch. Every row overestimates; the least-collided row is the best estimate."
+          },
+          {
+            "text": "Collisions make counts too low; take the maximum",
+            "why": "Collisions only add other items' counts, so they can only overestimate."
+          },
+          {
+            "text": "No problem: hashes never collide",
+            "why": "With w ≪ number of IPs, collisions are guaranteed."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Count-Min: d rows, take the min",
+      "body": [
+        "Keep **d rows × w counters**. To add `x`, increment one counter per row: `row[i][hᵢ(x) mod w]`. To query, read those d counters and return the **minimum**. Never underestimates; overestimates by at most **εN** with probability **1 − δ** when w = ⌈e/ε⌉ and d = ⌈ln 1/δ⌉.",
+        "`10.0.0.7` → row 0 col 1 (**9**), row 1 col 3 (**9**), row 2 col 0 (**9**) → estimate **9** (thousand requests/min). Sketches with the same shape **merge by adding** counters."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24",
+        "est"
+      ],
+      "focus": [
+        "g01",
+        "g13",
+        "g20"
+      ],
+      "nodeSub": {
+        "g01": "h₀",
+        "g13": "h₁",
+        "g20": "h₂"
+      },
+      "nodeLabel": {
+        "g00": "4",
+        "g01": "9",
+        "g02": "2",
+        "g03": "0",
+        "g04": "5",
+        "g10": "3",
+        "g11": "0",
+        "g12": "7",
+        "g13": "9",
+        "g14": "1",
+        "g20": "9",
+        "g21": "6",
+        "g22": "0",
+        "g23": "2",
+        "g24": "3",
+        "hash": "h₀ h₁ h₂ (10.0.0.7)",
+        "est": "min = 9"
+      },
+      "flows": [
+        {
+          "from": "hash",
+          "to": "g01",
+          "kind": "hit",
+          "label": "+1"
+        },
+        {
+          "from": "hash",
+          "to": "g13",
+          "kind": "hit",
+          "label": "+1"
+        },
+        {
+          "from": "hash",
+          "to": "g20",
+          "kind": "hit",
+          "label": "+1"
+        },
+        {
+          "from": "g20",
+          "to": "est",
+          "kind": "response",
+          "label": "min"
+        }
+      ],
+      "metrics": {
+        "memory": "d × w counters",
+        "estimate": "≈ 9k/min",
+        "error": "≤ εN, one-sided"
+      },
+      "code": {
+        "title": "Count-Min sketch",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "final class CountMinSketch {",
+              "    private final long[][] table;",
+              "    private final long[] seeds;",
+              "    private final int width;",
+              "",
+              "    CountMinSketch(double epsilon, double delta) {",
+              "        this.width = (int) Math.ceil(Math.E / epsilon);           // e.g. ε = 0.001 → 2,719",
+              "        int depth = (int) Math.ceil(Math.log(1 / delta));         // e.g. δ = 0.01 → 5",
+              "        this.table = new long[depth][width];",
+              "        this.seeds = new java.util.Random(42).longs(depth).toArray();",
+              "    }",
+              "",
+              "    private int bucket(String key, int row) {",
+              "        long h = key.hashCode() * 0x9E3779B97F4A7C15L ^ seeds[row];",
+              "        h ^= h >>> 33;                                            // mix bits",
+              "        return (int) Math.floorMod(h, (long) width);",
+              "    }",
+              "",
+              "    void add(String key, long count) {",
+              "        for (int r = 0; r < table.length; r++) table[r][bucket(key, r)] += count;",
+              "    }",
+              "",
+              "    long estimate(String key) {                                    // never below the true count",
+              "        long min = Long.MAX_VALUE;",
+              "        for (int r = 0; r < table.length; r++) min = Math.min(min, table[r][bucket(key, r)]);",
+              "        return min;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "type CountMin struct {",
+              "    width uint64",
+              "    rows  [][]uint64",
+              "}",
+              "",
+              "func NewCountMin(depth int, width uint64) *CountMin {",
+              "    rows := make([][]uint64, depth)",
+              "    for i := range rows {",
+              "        rows[i] = make([]uint64, width)",
+              "    }",
+              "    return &CountMin{width: width, rows: rows}",
+              "}",
+              "",
+              "func (c *CountMin) idx(key string, row int) uint64 {",
+              "    h := fnv.New64a()",
+              "    h.Write([]byte{byte(row)}) // seed per row",
+              "    h.Write([]byte(key))",
+              "    return h.Sum64() % c.width",
+              "}",
+              "",
+              "func (c *CountMin) Add(key string) {",
+              "    for r := range c.rows {",
+              "        c.rows[r][c.idx(key, r)]++",
+              "    }",
+              "}",
+              "",
+              "func (c *CountMin) Estimate(key string) uint64 {",
+              "    best := ^uint64(0)",
+              "    for r := range c.rows {",
+              "        best = min(best, c.rows[r][c.idx(key, r)])",
+              "    }",
+              "    return best",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Heavy hitters and other sketches",
+      "body": [
+        "**Top-k**: keep a Count-Min plus a small min-heap of the k largest estimates (or use **Misra-Gries / Space-Saving**, which track k candidates directly). Used for abusive IPs, trending hashtags, hot keys in a cache — and inside **W-TinyLFU**'s admission policy.",
+        "The family: **Bloom filters** (membership), **HLL** (distinct count), **Count-Min** (frequency), **t-digest / KLL** (percentiles like p99 latency, mergeable across hosts). All small, fixed-size and **mergeable** — ideal for distributed streaming."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24",
+        "est"
+      ],
+      "focus": [
+        "g01",
+        "g13",
+        "g20"
+      ],
+      "nodeSub": {
+        "est": "10.0.0.7 · 10.0.3.1 · …"
+      },
+      "nodeLabel": {
+        "g00": "4",
+        "g01": "9",
+        "g02": "2",
+        "g03": "0",
+        "g04": "5",
+        "g10": "3",
+        "g11": "0",
+        "g12": "7",
+        "g13": "9",
+        "g14": "1",
+        "g20": "9",
+        "g21": "6",
+        "g22": "0",
+        "g23": "2",
+        "g24": "3",
+        "est": "top-3 heap"
+      },
+      "flows": [
+        {
+          "from": "g20",
+          "to": "est",
+          "kind": "response",
+          "label": "update top-k"
+        }
+      ],
+      "metrics": {
+        "memory": "KBs",
+        "estimate": "top-k",
+        "error": "bounded"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Sketches give **approximate answers in fixed, tiny memory**, with known error bounds — and they **merge**.",
+        "**HyperLogLog**: leading zeros over m registers → distinct counts, ≈ 1.04/√m error; merge by max. 12 KB ≈ 0.8%.",
+        "**Count-Min**: d rows of w counters, query = min → frequencies that only overestimate; merge by adding.",
+        "Plus Bloom filters (membership) and t-digest (percentiles). Use them when “about right” is good enough."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "g10",
+        "g11",
+        "g12",
+        "g13",
+        "g14",
+        "g20",
+        "g21",
+        "g22",
+        "g23",
+        "g24",
+        "est"
+      ],
+      "nodeLabel": {
+        "g00": "4",
+        "g01": "9",
+        "g02": "2",
+        "g03": "0",
+        "g04": "5",
+        "g10": "3",
+        "g11": "0",
+        "g12": "7",
+        "g13": "9",
+        "g14": "1",
+        "g20": "9",
+        "g21": "6",
+        "g22": "0",
+        "g23": "2",
+        "g24": "3",
+        "est": "≈ answer"
+      },
+      "flows": [
+        {
+          "from": "stream",
+          "to": "hash",
+          "kind": "request"
+        },
+        {
+          "from": "hash",
+          "to": "g13",
+          "kind": "hit"
+        },
+        {
+          "from": "g13",
+          "to": "est",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "memory": "KBs",
+        "estimate": "± known ε",
+        "error": "bounded"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Top K frequent search queries from a huge stream”",
+      "body": [
+        "Billions of queries per day across many servers. Return the top 100 queries for the last hour."
+      ],
+      "show": [
+        "stream",
+        "hash",
+        "g00",
+        "g01",
+        "g02",
+        "g03",
+        "g04",
+        "est"
+      ],
+      "nodeSub": {
+        "g00": "“weather”",
+        "g01": "“news”",
+        "g02": "“cricket score”",
+        "g03": "“flights”",
+        "g04": "…"
+      },
+      "nodeLabel": {
+        "g00": "812",
+        "g01": "640",
+        "g02": "77",
+        "g03": "51",
+        "g04": "9",
+        "est": "top-100 heap"
+      },
+      "flows": [
+        {
+          "from": "g00",
+          "to": "est",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "memory": "KB per server",
+        "estimate": "top-100",
+        "error": "≤ εN"
+      },
+      "answer": [
+        "Exact (fits in memory): hash map of counts + **min-heap of size k** → O(n log k). Or bucket sort by count.",
+        "At scale: each server keeps a **Count-Min sketch + top-k heap** (or Space-Saving) per minute; an aggregator **merges** sketches (add counters) and heaps; sum 60 one-minute windows for the hour.",
+        "Error: Count-Min only overestimates; re-verify the final ~200 candidates with exact counts if needed.",
+        "Mention trade-offs: memory vs ε, sliding window via time buckets, and that MapReduce/Spark counting works for batch but not real time."
+      ]
+    }
+  ]
+}

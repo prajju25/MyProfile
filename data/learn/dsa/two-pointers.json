@@ -1,0 +1,1055 @@
+{
+  "id": "two-pointers",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Searching & Sorting",
+  "title": "Two Pointers & Sliding Window",
+  "subtitle": "Checking every pair, or re-summing every window, is O(n²). Two indices that only ever move forward turn both into a single pass.",
+  "minutes": 13,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Opposite-end pointers for pair problems on sorted data",
+      "step": 2
+    },
+    {
+      "text": "Read/write pointers for in-place filtering and merging",
+      "step": 4
+    },
+    {
+      "text": "Fixed-size sliding windows: add one, drop one",
+      "step": 6
+    },
+    {
+      "text": "Variable windows: grow right, shrink left",
+      "step": 7
+    },
+    {
+      "text": "When the window trick is valid — and when it isn't",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "window",
+      "label": "Window / pair"
+    },
+    {
+      "id": "state",
+      "label": "Running state"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "label": "Request",
+      "icon": "user",
+      "x": 140,
+      "y": 110,
+      "tone": "amber"
+    },
+    {
+      "id": "state",
+      "label": "Window state",
+      "icon": "grid",
+      "x": 500,
+      "y": 110,
+      "tone": "violet"
+    },
+    {
+      "id": "out",
+      "label": "Best so far",
+      "icon": "star",
+      "x": 860,
+      "y": 110,
+      "tone": "green"
+    },
+    {
+      "id": "a0",
+      "label": "·",
+      "sub": "[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a1",
+      "label": "·",
+      "sub": "[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a2",
+      "label": "·",
+      "sub": "[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a3",
+      "label": "·",
+      "sub": "[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a4",
+      "label": "·",
+      "sub": "[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a5",
+      "label": "·",
+      "sub": "[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 360,
+      "tone": "cyan"
+    },
+    {
+      "id": "a6",
+      "label": "·",
+      "sub": "[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 360,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "state",
+      "to": "a0",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "state",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "state"
+    },
+    {
+      "from": "state",
+      "to": "out",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a6",
+      "optional": true
+    },
+    {
+      "from": "a0",
+      "to": "a1",
+      "optional": true
+    },
+    {
+      "from": "a1",
+      "to": "a2",
+      "optional": true
+    },
+    {
+      "from": "a2",
+      "to": "a3",
+      "optional": true
+    },
+    {
+      "from": "a3",
+      "to": "a4",
+      "optional": true
+    },
+    {
+      "from": "a4",
+      "to": "a5",
+      "optional": true
+    },
+    {
+      "from": "a5",
+      "to": "a6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Two gifts that cost exactly 100",
+      "body": [
+        "A gift-card feature suggests **two items that add up to the card value**. Prices are sorted. The first version tries every pair: n(n−1)/2 checks — **50 billion** for a 316,000-item catalogue."
+      ],
+      "show": [
+        "input",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a0",
+        "a1"
+      ],
+      "nodeLabel": {
+        "a0": "10",
+        "a1": "25",
+        "a2": "35",
+        "a3": "45",
+        "a4": "60",
+        "a5": "75",
+        "a6": "90",
+        "input": "card = 100"
+      },
+      "flows": [
+        {
+          "from": "a0",
+          "to": "a1",
+          "kind": "miss",
+          "label": "10 + 25?"
+        },
+        {
+          "from": "a1",
+          "to": "a2",
+          "kind": "miss",
+          "label": "25 + 35?"
+        }
+      ],
+      "metrics": {
+        "window": "every pair",
+        "state": "—",
+        "cost": "O(n²)"
+      },
+      "quiz": {
+        "question": "Smallest + largest = 10 + 90 = 100. If it were 110 instead (too big), what could you safely discard?",
+        "options": [
+          {
+            "text": "The largest item — it's too big even with the smallest partner",
+            "correct": true,
+            "why": "Exactly. Each comparison rules out one item for good: O(n)."
+          },
+          {
+            "text": "The smallest item",
+            "why": "The smallest is the *best* partner for the big ones; dropping it loses answers."
+          },
+          {
+            "text": "Nothing; you still need to try all pairs",
+            "why": "Sortedness lets one comparison rule out a whole row of pairs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Pointers from both ends",
+      "body": [
+        "Put `L` at the cheapest item and `R` at the most expensive. Sum too small → **move L right** (need more). Too big → **move R left**. Equal → done.",
+        "Every step moves one pointer inward and never back, so there are at most **n steps**: O(n) time, O(1) memory."
+      ],
+      "show": [
+        "input",
+        "state",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a5"
+      ],
+      "dim": [
+        "a0",
+        "a6"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "L",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "R",
+        "a6": "[6]",
+        "state": "= 100 ✓"
+      },
+      "nodeLabel": {
+        "a0": "10",
+        "a1": "25",
+        "a2": "35",
+        "a3": "45",
+        "a4": "60",
+        "a5": "75",
+        "a6": "90",
+        "input": "card = 100",
+        "state": "25 + 75"
+      },
+      "flows": [
+        {
+          "from": "state",
+          "to": "a1",
+          "kind": "hit",
+          "label": "L"
+        },
+        {
+          "from": "state",
+          "to": "a5",
+          "kind": "hit",
+          "label": "R"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "state",
+          "text": "found in 3 steps",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "window": "L = 1, R = 5",
+        "state": "sum = 100",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "The same skeleton solves 3-sum (fix one, two-pointer the rest: O(n²) instead of O(n³)), **container with most water**, and checking palindromes."
+      ],
+      "show": [
+        "input",
+        "state",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "state"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "L",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "R",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "10",
+        "a1": "25",
+        "a2": "35",
+        "a3": "45",
+        "a4": "60",
+        "a5": "75",
+        "a6": "90",
+        "input": "card = 100",
+        "state": "25 + 75"
+      },
+      "metrics": {
+        "window": "—",
+        "state": "—",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Pair with a given sum (sorted input)",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function pairWithSum(prices, target) {",
+              "  let l = 0, r = prices.length - 1;",
+              "  while (l < r) {",
+              "    const sum = prices[l] + prices[r];",
+              "    if (sum === target) return [l, r];",
+              "    if (sum < target) l++;      // need a bigger sum: only L can increase it",
+              "    else r--;                   // need a smaller sum: only R can decrease it",
+              "  }",
+              "  return null;                  // no pair",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int[] pairWithSum(int[] prices, int target) {",
+              "    int l = 0, r = prices.length - 1;",
+              "    while (l < r) {",
+              "        int sum = prices[l] + prices[r];",
+              "        if (sum == target) return new int[] {l, r};",
+              "        if (sum < target) l++; else r--;",
+              "    }",
+              "    return null;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def pair_with_sum(prices, target):",
+              "    l, r = 0, len(prices) - 1",
+              "    while l < r:",
+              "        s = prices[l] + prices[r]",
+              "        if s == target:",
+              "            return l, r",
+              "        if s < target:",
+              "            l += 1",
+              "        else:",
+              "            r -= 1",
+              "    return None",
+              "",
+              "# Unsorted input? A hash set does it in O(n) without sorting:",
+              "def pair_with_sum_unsorted(prices, target):",
+              "    seen = {}",
+              "    for i, p in enumerate(prices):",
+              "        if target - p in seen:",
+              "            return seen[target - p], i",
+              "        seen[p] = i"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "std::optional<std::pair<int, int>> pairWithSum(const std::vector<int>& p, int target) {",
+              "    int l = 0, r = static_cast<int>(p.size()) - 1;",
+              "    while (l < r) {",
+              "        int sum = p[l] + p[r];",
+              "        if (sum == target) return std::pair{l, r};",
+              "        if (sum < target) ++l; else --r;",
+              "    }",
+              "    return std::nullopt;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Same direction: read and write pointers",
+      "body": [
+        "Both pointers can also move **forward together**. `read` scans every element; `write` marks where the next kept element goes. Removing duplicates from a sorted array, filtering in place, or compacting a log: **O(n), no extra array**.",
+        "Merging two sorted lists is the same idea with one pointer per list — the core of merge sort and of database **merge joins**."
+      ],
+      "show": [
+        "state",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a2",
+        "a4"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "write",
+        "a3": "[3]",
+        "a4": "read",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "10",
+        "a1": "25",
+        "a2": "35",
+        "a3": "35",
+        "a4": "45",
+        "a5": "45",
+        "a6": "60"
+      },
+      "flows": [
+        {
+          "from": "a4",
+          "to": "a3",
+          "kind": "request",
+          "label": "45 ≠ 35 → copy"
+        }
+      ],
+      "metrics": {
+        "window": "write ≤ read",
+        "state": "3 unique so far",
+        "cost": "O(n), O(1) space"
+      },
+      "code": {
+        "title": "Remove duplicates from a sorted array in place",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function dedupeSorted(arr) {",
+              "  if (arr.length === 0) return 0;",
+              "  let write = 1;                                // arr[0] is always kept",
+              "  for (let read = 1; read < arr.length; read++) {",
+              "    if (arr[read] !== arr[write - 1]) arr[write++] = arr[read];",
+              "  }",
+              "  return write;                                 // new logical length",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int dedupeSorted(int[] arr) {",
+              "    if (arr.length == 0) return 0;",
+              "    int write = 1;",
+              "    for (int read = 1; read < arr.length; read++) {",
+              "        if (arr[read] != arr[write - 1]) arr[write++] = arr[read];",
+              "    }",
+              "    return write;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def dedupe_sorted(arr):",
+              "    if not arr:",
+              "        return 0",
+              "    write = 1",
+              "    for read in range(1, len(arr)):",
+              "        if arr[read] != arr[write - 1]:",
+              "            arr[write] = arr[read]",
+              "            write += 1",
+              "    return write"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Re-adding the same numbers",
+      "body": [
+        "An alerting job needs the **errors in every 5-minute window** over a day of per-second counts (86,400 values). The first version sums 300 values for each of the 86,100 windows: **26 million additions**, repeated every few seconds.",
+        "Adjacent windows share 299 of their 300 values. Almost all that work is repeated."
+      ],
+      "show": [
+        "input",
+        "state",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "state"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "window",
+        "a2": "window",
+        "a3": "window",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "2",
+        "a1": "0",
+        "a2": "5",
+        "a3": "1",
+        "a4": "3",
+        "a5": "4",
+        "a6": "0",
+        "input": "k = 3",
+        "state": "re-sum"
+      },
+      "flows": [
+        {
+          "from": "state",
+          "to": "a1",
+          "kind": "miss",
+          "label": "add"
+        },
+        {
+          "from": "state",
+          "to": "a2",
+          "kind": "miss",
+          "label": "add"
+        },
+        {
+          "from": "state",
+          "to": "a3",
+          "kind": "miss",
+          "label": "add"
+        }
+      ],
+      "metrics": {
+        "window": "k = 300",
+        "state": "sum from scratch",
+        "cost": "O(n·k)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Slide: add one, drop one",
+      "body": [
+        "Keep a **running sum**. To move the window right by one: **add the new element, subtract the one that fell off**. Two operations per step regardless of k → **O(n)**.",
+        "Works for anything you can update incrementally: sums, counts, averages, character frequencies. For a sliding **max/min**, use the monotonic deque from the stacks lesson."
+      ],
+      "show": [
+        "input",
+        "state",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a4"
+      ],
+      "dim": [
+        "a1"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "− 0 (left out)",
+        "a2": "window",
+        "a3": "window",
+        "a4": "+ 3 (new)",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "2",
+        "a1": "0",
+        "a2": "5",
+        "a3": "1",
+        "a4": "3",
+        "a5": "4",
+        "a6": "0",
+        "input": "k = 3",
+        "state": "sum = 9",
+        "out": "max = 9"
+      },
+      "flows": [
+        {
+          "from": "state",
+          "to": "a4",
+          "kind": "hit",
+          "label": "+3"
+        },
+        {
+          "from": "state",
+          "to": "a1",
+          "kind": "response",
+          "label": "−0"
+        },
+        {
+          "from": "state",
+          "to": "out",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "window": "[2..4]",
+        "state": "6 + 3 − 0 = 9",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Fixed-size window sums",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function windowSums(values, k) {",
+              "  const out = [];",
+              "  let sum = 0;",
+              "  for (let i = 0; i < values.length; i++) {",
+              "    sum += values[i];                         // new element enters",
+              "    if (i >= k) sum -= values[i - k];         // oldest element leaves",
+              "    if (i >= k - 1) out.push(sum);            // window is full",
+              "  }",
+              "  return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static long[] windowSums(int[] values, int k) {",
+              "    long[] out = new long[Math.max(0, values.length - k + 1)];",
+              "    long sum = 0;",
+              "    for (int i = 0; i < values.length; i++) {",
+              "        sum += values[i];",
+              "        if (i >= k) sum -= values[i - k];",
+              "        if (i >= k - 1) out[i - k + 1] = sum;",
+              "    }",
+              "    return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def window_sums(values, k):",
+              "    out, total = [], 0",
+              "    for i, v in enumerate(values):",
+              "        total += v                             # enters",
+              "        if i >= k:",
+              "            total -= values[i - k]             # leaves",
+              "        if i >= k - 1:",
+              "            out.append(total)",
+              "    return out"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func WindowSums(values []int, k int) []int {",
+              "    out := make([]int, 0, max(0, len(values)-k+1))",
+              "    sum := 0",
+              "    for i, v := range values {",
+              "        sum += v",
+              "        if i >= k {",
+              "            sum -= values[i-k]",
+              "        }",
+              "        if i >= k-1 {",
+              "            out = append(out, sum)",
+              "        }",
+              "    }",
+              "    return out",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Variable windows: grow right, shrink left",
+      "body": [
+        "Some windows have no fixed size: “**longest run of requests with no repeated user id**”, “**shortest stretch whose bytes exceed 1 MB**”. Move `R` forward to grow; while the window breaks the rule, move `L` forward to shrink.",
+        "Each pointer moves at most n times → **O(n)** total, even with the inner `while`."
+      ],
+      "show": [
+        "state",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a2",
+        "a5"
+      ],
+      "warn": [
+        "a1"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "u7 again → drop",
+        "a2": "L",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "R",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "u1",
+        "a1": "u7",
+        "a2": "u3",
+        "a3": "u9",
+        "a4": "u4",
+        "a5": "u7",
+        "a6": "u2",
+        "state": "{u3,u9,u4,u7}",
+        "out": "best = 4"
+      },
+      "flows": [
+        {
+          "from": "state",
+          "to": "a5",
+          "kind": "request",
+          "label": "add u7"
+        },
+        {
+          "from": "state",
+          "to": "a1",
+          "kind": "miss",
+          "label": "shrink past old u7"
+        }
+      ],
+      "metrics": {
+        "window": "[2..5]",
+        "state": "no repeats",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Longest stretch with no repeated id",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function longestUnique(ids) {",
+              "  const lastSeen = new Map();       // id → last index",
+              "  let left = 0, best = 0;",
+              "  ids.forEach((id, right) => {",
+              "    if (lastSeen.has(id) && lastSeen.get(id) >= left) {",
+              "      left = lastSeen.get(id) + 1;  // jump past the previous copy",
+              "    }",
+              "    lastSeen.set(id, right);",
+              "    best = Math.max(best, right - left + 1);",
+              "  });",
+              "  return best;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int longestUnique(String[] ids) {",
+              "    Map<String, Integer> lastSeen = new HashMap<>();",
+              "    int left = 0, best = 0;",
+              "    for (int right = 0; right < ids.length; right++) {",
+              "        Integer prev = lastSeen.put(ids[right], right);",
+              "        if (prev != null && prev >= left) left = prev + 1;",
+              "        best = Math.max(best, right - left + 1);",
+              "    }",
+              "    return best;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def longest_unique(ids):",
+              "    last_seen, left, best = {}, 0, 0",
+              "    for right, x in enumerate(ids):",
+              "        if last_seen.get(x, -1) >= left:",
+              "            left = last_seen[x] + 1          # shrink past the previous copy",
+              "        last_seen[x] = right",
+              "        best = max(best, right - left + 1)",
+              "    return best"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "When the window trick is valid",
+      "body": [
+        "Shrinking from the left is only safe if the condition is **monotonic**: making the window smaller never turns a valid window invalid in the “wrong” direction. Sums of **non-negative** numbers qualify; a sum with **negative numbers** does not — dropping a negative makes the sum bigger.",
+        "For “subarray with sum = k” with negatives, use **prefix sums + a hash map** of earlier prefix values instead: still O(n).",
+        "Production cousins: **sliding-window rate limiters**, rolling averages in metrics, TCP's sliding window, and stream processing windows (Flink, Kafka Streams)."
+      ],
+      "show": [
+        "state",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "warn": [
+        "a3"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "[1]",
+        "a2": "[2]",
+        "a3": "negative breaks shrink",
+        "a4": "[4]",
+        "a5": "[5]",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "4",
+        "a1": "-2",
+        "a2": "3",
+        "a3": "-6",
+        "a4": "5",
+        "a5": "1",
+        "a6": "2",
+        "state": "prefix sums"
+      },
+      "metrics": {
+        "window": "—",
+        "state": "monotonic?",
+        "cost": "else prefix sums"
+      },
+      "quiz": {
+        "question": "Find the shortest subarray with sum ≥ 10 in an array of non-negative byte counts. Valid sliding window?",
+        "options": [
+          {
+            "text": "Yes — with non-negative values, shrinking only ever lowers the sum",
+            "correct": true,
+            "why": "Correct. Grow until ≥ 10, then shrink while it stays ≥ 10, tracking the shortest."
+          },
+          {
+            "text": "No — you must try every start and end",
+            "why": "Monotonicity is exactly what makes the window valid here."
+          },
+          {
+            "text": "Only if the array is sorted",
+            "why": "Sliding windows don't need sorted data; opposite-end pairs do."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Opposite ends** on sorted data: pair sums, 3-sum, palindromes.",
+        "**Read/write** pointers: in-place filter, dedupe, merge.",
+        "**Fixed window**: add the new, drop the old → O(n).",
+        "**Variable window**: grow R, shrink L while invalid — needs a **monotonic** condition; otherwise prefix sums + hash map."
+      ],
+      "show": [
+        "input",
+        "state",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "a1",
+        "a5"
+      ],
+      "nodeSub": {
+        "a0": "[0]",
+        "a1": "L",
+        "a2": "[2]",
+        "a3": "[3]",
+        "a4": "[4]",
+        "a5": "R",
+        "a6": "[6]"
+      },
+      "nodeLabel": {
+        "a0": "10",
+        "a1": "25",
+        "a2": "35",
+        "a3": "45",
+        "a4": "60",
+        "a5": "75",
+        "a6": "90",
+        "input": "card = 100",
+        "state": "25 + 75",
+        "out": "found"
+      },
+      "metrics": {
+        "window": "one pass",
+        "state": "O(1)",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Minimum window containing all tags”",
+      "body": [
+        "Given a stream of log lines with tags, find the shortest contiguous stretch that contains every tag in a required set."
+      ],
+      "show": [
+        "state",
+        "out",
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6"
+      ],
+      "focus": [
+        "state"
+      ],
+      "nodeLabel": {
+        "a0": "db",
+        "a1": "api",
+        "a2": "db",
+        "a3": "auth",
+        "a4": "api",
+        "a5": "cache",
+        "a6": "db",
+        "state": "need: db, auth, cache"
+      },
+      "metrics": {
+        "window": "variable",
+        "state": "counts",
+        "cost": "O(n)"
+      },
+      "answer": [
+        "Keep `need` counts for required tags and `have` = how many are fully satisfied.",
+        "Move `R` right, updating counts; when `have == required`, **shrink L** while the window stays valid, recording the shortest.",
+        "Each index enters and leaves once → **O(n + m)** time, O(tags) space.",
+        "Edge cases: duplicates in the required set (need counts, not a set), no valid window, very long streams (it's online — works on a stream with a bounded buffer)."
+      ]
+    }
+  ]
+}

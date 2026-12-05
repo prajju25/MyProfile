@@ -1,0 +1,753 @@
+{
+  "id": "b-trees",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "B-Trees & B+ Trees",
+  "subtitle": "A binary search tree on disk needs ~30 random reads to find one row among a billion. A B-tree packs hundreds of keys into each disk page, so the same lookup touches three or four pages — and the top ones are already in memory.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why disks want wide, shallow trees",
+      "step": 2
+    },
+    {
+      "text": "Search: binary search inside a page, then descend",
+      "step": 3
+    },
+    {
+      "text": "Insert and page splits: growing from the top",
+      "step": 4
+    },
+    {
+      "text": "B+ trees: data in linked leaves for range scans",
+      "step": 5
+    },
+    {
+      "text": "Key choice: random UUIDs vs sequential ids",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "height",
+      "label": "Tree height"
+    },
+    {
+      "id": "reads",
+      "label": "Page reads"
+    },
+    {
+      "id": "cost",
+      "label": "Latency"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "query",
+      "label": "Query",
+      "icon": "user",
+      "x": 130,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "root",
+      "label": "30 | 60",
+      "sub": "root page",
+      "icon": "database",
+      "x": 500,
+      "y": 100,
+      "tone": "violet"
+    },
+    {
+      "id": "i1",
+      "label": "10 | 20",
+      "sub": "internal",
+      "icon": "database",
+      "x": 200,
+      "y": 260,
+      "tone": "violet"
+    },
+    {
+      "id": "i2",
+      "label": "40 | 50",
+      "sub": "internal",
+      "icon": "database",
+      "x": 500,
+      "y": 260,
+      "tone": "violet"
+    },
+    {
+      "id": "i3",
+      "label": "70 | 80",
+      "sub": "internal",
+      "icon": "database",
+      "x": 800,
+      "y": 260,
+      "tone": "violet"
+    },
+    {
+      "id": "la",
+      "label": "20 21 25",
+      "sub": "leaf",
+      "icon": "grid",
+      "x": 200,
+      "y": 430,
+      "tone": "cyan"
+    },
+    {
+      "id": "lb",
+      "label": "40 42 47",
+      "sub": "leaf",
+      "icon": "grid",
+      "x": 420,
+      "y": 430,
+      "tone": "cyan"
+    },
+    {
+      "id": "lc",
+      "label": "50 53 58",
+      "sub": "leaf",
+      "icon": "grid",
+      "x": 580,
+      "y": 430,
+      "tone": "cyan"
+    },
+    {
+      "id": "ld",
+      "label": "80 85 90",
+      "sub": "leaf",
+      "icon": "grid",
+      "x": 800,
+      "y": 430,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "query",
+      "to": "root",
+      "optional": true
+    },
+    {
+      "from": "root",
+      "to": "i1"
+    },
+    {
+      "from": "root",
+      "to": "i2"
+    },
+    {
+      "from": "root",
+      "to": "i3"
+    },
+    {
+      "from": "i1",
+      "to": "la"
+    },
+    {
+      "from": "i2",
+      "to": "lb"
+    },
+    {
+      "from": "i2",
+      "to": "lc"
+    },
+    {
+      "from": "i3",
+      "to": "ld"
+    },
+    {
+      "from": "la",
+      "to": "lb",
+      "optional": true
+    },
+    {
+      "from": "lb",
+      "to": "lc",
+      "optional": true
+    },
+    {
+      "from": "lc",
+      "to": "ld",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "30 disk reads per lookup",
+      "body": [
+        "Store a billion rows in a balanced **binary** tree on disk: height ≈ log₂ 10⁹ ≈ **30**. Each node sits in a different place on disk, so each step is a random read — 30 × ~0.1 ms on SSD, 30 × ~10 ms on a spinning disk.",
+        "Disks read whole **pages** (4–16 KB) at a time. A binary node uses a few bytes of each page it costs."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "la"
+      ],
+      "warn": [
+        "la"
+      ],
+      "nodeSub": {
+        "root": "1 key / page",
+        "i1": "1 key / page",
+        "la": "random read each"
+      },
+      "nodeLabel": {
+        "root": "key 50",
+        "i1": "key 25",
+        "la": "… 28 more levels"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i1",
+          "kind": "miss",
+          "label": "read"
+        },
+        {
+          "from": "i1",
+          "to": "la",
+          "kind": "miss",
+          "label": "read"
+        }
+      ],
+      "metrics": {
+        "height": "30",
+        "reads": "30",
+        "cost": "3 ms SSD · 300 ms HDD"
+      },
+      "quiz": {
+        "question": "How do you make a disk-based search tree much shorter?",
+        "options": [
+          {
+            "text": "Put hundreds of keys in each node, so each node has hundreds of children",
+            "correct": true,
+            "why": "Yes — fan-out 500 makes height log₅₀₀(n): 4 levels for a billion keys."
+          },
+          {
+            "text": "Use a hash index",
+            "why": "Great for equality, but no ordering or range scans."
+          },
+          {
+            "text": "Cache the whole tree in RAM",
+            "why": "A billion-key index is tens of GB; the goal is to need very few uncached reads."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "One node = one page, hundreds of keys",
+      "body": [
+        "A **B-tree** node fills a disk page (InnoDB: 16 KB, PostgreSQL: 8 KB) with **sorted keys and child pointers**. With 8-byte keys, a node holds ~500 keys → **fan-out ~500**.",
+        "Height for 1 billion keys: log₅₀₀ 10⁹ ≈ **3.3**. The root and second level (~500 pages, a few MB) stay in the buffer pool, so a lookup usually costs **one or two real disk reads**.",
+        "Invariant: every node (except the root) is at least **half full**, and all leaves are at the **same depth** — always balanced."
+      ],
+      "show": [
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "root",
+        "i1",
+        "i2",
+        "i3"
+      ],
+      "nodeSub": {
+        "root": "≈ 500 keys",
+        "i1": "≈ 500 keys",
+        "i2": "≈ 500 keys",
+        "i3": "≈ 500 keys"
+      },
+      "metrics": {
+        "height": "3–4",
+        "reads": "1–2 uncached",
+        "cost": "≈ 0.2 ms SSD"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Search: binary search in the page, then descend",
+      "body": [
+        "Find **47**: in the root `[30 | 60]`, 47 falls between 30 and 60 → follow the middle pointer. In `[40 | 50]` it's between 40 and 50 → middle pointer again. In the leaf, binary search finds 47.",
+        "Each level costs one page read plus an in-memory binary search over a few hundred keys — microseconds."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "root",
+        "i2",
+        "lb"
+      ],
+      "dim": [
+        "i1",
+        "i3",
+        "la",
+        "ld"
+      ],
+      "nodeSub": {
+        "root": "30 < 47 < 60",
+        "i2": "40 < 47 < 50",
+        "lb": "found 47 ✓"
+      },
+      "nodeLabel": {
+        "query": "WHERE id = 47"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i2",
+          "kind": "request",
+          "label": "middle child"
+        },
+        {
+          "from": "i2",
+          "to": "lb",
+          "kind": "hit",
+          "label": "leaf"
+        }
+      ],
+      "metrics": {
+        "height": "3",
+        "reads": "3 pages",
+        "cost": "O(log_B n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Insert: split full pages, grow at the top",
+      "body": [
+        "Insert into the right leaf. If the leaf is **full**, **split** it into two half-full pages and push the middle key up into the parent. If the parent fills, it splits too — possibly all the way up.",
+        "Only when the **root** splits does the tree get one level taller — so a B-tree grows **from the top**, and every leaf stays at the same depth. Deletes do the reverse: merge or borrow from siblings when a page falls below half full."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "lc",
+        "i2"
+      ],
+      "warn": [
+        "lc"
+      ],
+      "nodeSub": {
+        "lc": "full → split",
+        "i2": "gets separator 55"
+      },
+      "nodeLabel": {
+        "query": "INSERT 55",
+        "lc": "50 53 | 55 58",
+        "i2": "40 | 50 | 55"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i2",
+          "kind": "request"
+        },
+        {
+          "from": "i2",
+          "to": "lc",
+          "kind": "request",
+          "label": "split, push 55 up"
+        }
+      ],
+      "metrics": {
+        "height": "3",
+        "reads": "3 + writes",
+        "cost": "O(log_B n)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "B+ trees: data in linked leaves",
+      "body": [
+        "Databases almost always use the **B+ tree** variant: internal pages hold only **separator keys** (so they fit even more per page), all **rows or row pointers live in the leaves**, and leaves are **linked left to right**.",
+        "A range query `WHERE id BETWEEN 40 AND 85` descends once to the first leaf, then **walks the leaf chain** — sequential reads, no going back up.",
+        "MySQL InnoDB stores the whole table in the primary-key B+ tree (a **clustered index**); secondary indexes store the primary key. PostgreSQL's B-tree indexes point at heap tuples."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "nodeLabel": {
+        "query": "id BETWEEN 40 AND 85"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i2",
+          "kind": "request"
+        },
+        {
+          "from": "i2",
+          "to": "lb",
+          "kind": "request"
+        },
+        {
+          "from": "lb",
+          "to": "lc",
+          "kind": "hit",
+          "label": "next leaf"
+        },
+        {
+          "from": "lc",
+          "to": "ld",
+          "kind": "hit",
+          "label": "next leaf"
+        }
+      ],
+      "metrics": {
+        "height": "3",
+        "reads": "3 + leaves",
+        "cost": "O(log_B n + k/B)"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Random UUID keys shred the index",
+      "body": [
+        "A team switches primary keys from auto-increment to **random UUIDv4**. Insert throughput drops sharply and the index doubles in size.",
+        "Sequential keys always append to the **rightmost leaf**, which stays hot in memory and fills completely. Random keys land on **random leaves**: each insert may need a page that isn't cached, and pages split at random, leaving them ~half empty."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "warn": [
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "nodeSub": {
+        "la": "split",
+        "lb": "cache miss",
+        "lc": "split",
+        "ld": "cache miss"
+      },
+      "nodeLabel": {
+        "query": "INSERT uuid v4"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i1",
+          "kind": "miss"
+        },
+        {
+          "from": "root",
+          "to": "i3",
+          "kind": "miss"
+        }
+      ],
+      "metrics": {
+        "height": "grows",
+        "reads": "random",
+        "cost": "slow inserts"
+      },
+      "quiz": {
+        "question": "You need globally unique ids but want B-tree-friendly inserts. What do you use?",
+        "options": [
+          {
+            "text": "Time-ordered ids: UUIDv7, ULID or Snowflake-style ids",
+            "correct": true,
+            "why": "Yes — unique, but roughly increasing, so inserts append near the right edge."
+          },
+          {
+            "text": "UUIDv4 with a bigger page size",
+            "why": "Inserts still scatter across the tree."
+          },
+          {
+            "text": "Hash the UUID first",
+            "why": "Hashed keys are just as random."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Composite indexes and the leftmost prefix",
+      "body": [
+        "An index on `(customer_id, created_at)` is a B+ tree sorted by customer, then by date within each customer. It serves `WHERE customer_id = ?`, and `WHERE customer_id = ? AND created_at > ?`, and `ORDER BY created_at` for one customer — **without sorting**.",
+        "It can't serve `WHERE created_at > ?` alone: the dates are only sorted **within** each customer. Put **equality** columns first, then the **range/sort** column.",
+        "A **covering index** includes every column the query reads, so the leaf alone answers it — no trip to the table."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "lb"
+      ],
+      "nodeLabel": {
+        "root": "cust 300 | 600",
+        "i2": "cust 400 | 500",
+        "lb": "c=420: Jan … Dec",
+        "query": "cust 420, last 30 days"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i2",
+          "kind": "request"
+        },
+        {
+          "from": "i2",
+          "to": "lb",
+          "kind": "hit",
+          "label": "range within customer"
+        }
+      ],
+      "metrics": {
+        "height": "3",
+        "reads": "3 + k",
+        "cost": "no sort needed"
+      },
+      "code": {
+        "title": "Indexes that match the query",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "import bisect",
+              "",
+              "# What happens inside one B-tree page: keys are sorted; binary search picks the child.",
+              "class InternalPage:",
+              "    def __init__(self, keys, children):",
+              "        self.keys = keys            # e.g. [30, 60]",
+              "        self.children = children    # len(keys) + 1 child page ids",
+              "",
+              "    def child_for(self, key):",
+              "        return self.children[bisect.bisect_right(self.keys, key)]",
+              "",
+              "def lookup(pager, root_id, key):",
+              "    page = pager.read(root_id)              # usually cached",
+              "    while isinstance(page, InternalPage):",
+              "        page = pager.read(page.child_for(key))",
+              "    return page.get(key)                    # leaf: binary search the rows"
+            ]
+          },
+          {
+            "lang": "sql",
+            "lines": [
+              "-- Serves: one customer's orders, newest first, with a date filter.",
+              "CREATE INDEX idx_orders_customer_created",
+              "    ON orders (customer_id, created_at DESC)",
+              "    INCLUDE (status, total);            -- PostgreSQL 11+: covering, index-only scan",
+              "",
+              "EXPLAIN ANALYZE",
+              "SELECT status, total, created_at",
+              "FROM orders",
+              "WHERE customer_id = 420",
+              "  AND created_at > now() - interval '30 days'",
+              "ORDER BY created_at DESC",
+              "LIMIT 20;",
+              "-- Expect: Index Only Scan using idx_orders_customer_created (no Sort node)",
+              "",
+              "-- Does NOT use the index efficiently (leading column missing):",
+              "SELECT * FROM orders WHERE created_at > now() - interval '1 day';"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Write costs and alternatives",
+      "body": [
+        "Every B-tree write updates a page **in place** (plus a write-ahead log entry). Small random writes → **write amplification**: changing one 100-byte row rewrites a 16 KB page.",
+        "For write-heavy workloads, **LSM trees** (RocksDB, Cassandra) buffer writes and merge sorted files instead — faster writes, slower reads. **Hash indexes** do equality only. B+ trees remain the default for read-heavy, range-heavy OLTP: PostgreSQL, MySQL, SQL Server, Oracle, SQLite, and file systems like NTFS, ext4 directories, Btrfs and APFS."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "nodeSub": {
+        "root": "page",
+        "i1": "page",
+        "i2": "page",
+        "i3": "page",
+        "la": "WAL + page write",
+        "lb": "",
+        "lc": "",
+        "ld": ""
+      },
+      "metrics": {
+        "height": "3–4",
+        "reads": "1–2",
+        "cost": "writes: page-sized"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Node = page**, hundreds of sorted keys, fan-out ~100–1000 → **height 3–4** for billions of rows.",
+        "Search = binary search per page + descend; **splits** keep it balanced, growing from the top.",
+        "**B+ trees**: data in **linked leaves** → fast range scans; clustered vs secondary indexes.",
+        "Prefer **sequential/time-ordered keys**; design composite indexes as equality columns, then range/sort."
+      ],
+      "show": [
+        "query",
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "focus": [
+        "root",
+        "i2",
+        "lb"
+      ],
+      "nodeLabel": {
+        "query": "WHERE id = 47"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "i2",
+          "kind": "request"
+        },
+        {
+          "from": "i2",
+          "to": "lb",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "height": "3",
+        "reads": "1–2 uncached",
+        "cost": "≈ 0.2 ms"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “B-tree, LSM tree or hash index?”",
+      "body": [
+        "You're designing storage for (a) a user-profile service, (b) an IoT ingestion pipeline at 500k writes/s, (c) a session store. Which index structure for each?"
+      ],
+      "show": [
+        "root",
+        "i1",
+        "i2",
+        "i3",
+        "la",
+        "lb",
+        "lc",
+        "ld"
+      ],
+      "metrics": {
+        "height": "—",
+        "reads": "—",
+        "cost": "workload-driven"
+      },
+      "answer": [
+        "**(a) Profiles — B+ tree:** read-heavy, point lookups plus range/secondary queries, transactions. Standard relational database.",
+        "**(b) IoT ingestion — LSM tree:** writes are appended to a memtable and flushed as sorted files; sequential I/O sustains huge write rates. Reads check several levels (Bloom filters help). Cassandra, ScyllaDB, RocksDB-based stores.",
+        "**(c) Sessions — hash index:** equality lookups by session id only, no ranges; in-memory hash (Redis) with TTLs.",
+        "Mention the trade-off triangle: **read amplification vs write amplification vs space amplification** — B-trees favour reads, LSM favours writes."
+      ]
+    }
+  ]
+}

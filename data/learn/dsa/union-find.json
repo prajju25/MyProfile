@@ -1,0 +1,699 @@
+{
+  "id": "union-find",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Union-Find",
+  "subtitle": "A fraud team links accounts that share a card, device or phone, and asks “are these two in the same ring?” millions of times a day. Union-Find answers it in practically constant time — while links keep streaming in.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Sets as trees of parent pointers",
+      "step": 2
+    },
+    {
+      "text": "find and union",
+      "step": 3
+    },
+    {
+      "text": "Union by size and path compression",
+      "step": 5
+    },
+    {
+      "text": "Where Union-Find shows up: Kruskal, cycles, merging",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "sets",
+      "label": "Groups"
+    },
+    {
+      "id": "op",
+      "label": "Operation"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "x1",
+      "label": "acct 1",
+      "icon": "user",
+      "x": 150,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "x2",
+      "label": "acct 2",
+      "icon": "user",
+      "x": 150,
+      "y": 410,
+      "tone": "cyan"
+    },
+    {
+      "id": "x3",
+      "label": "acct 3",
+      "icon": "user",
+      "x": 390,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "x4",
+      "label": "acct 4",
+      "icon": "user",
+      "x": 390,
+      "y": 410,
+      "tone": "cyan"
+    },
+    {
+      "id": "x5",
+      "label": "acct 5",
+      "icon": "user",
+      "x": 630,
+      "y": 130,
+      "tone": "cyan"
+    },
+    {
+      "id": "x6",
+      "label": "acct 6",
+      "icon": "user",
+      "x": 630,
+      "y": 410,
+      "tone": "cyan"
+    },
+    {
+      "id": "x7",
+      "label": "acct 7",
+      "icon": "user",
+      "x": 860,
+      "y": 270,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "x2",
+      "to": "x1",
+      "optional": true
+    },
+    {
+      "from": "x4",
+      "to": "x3",
+      "optional": true
+    },
+    {
+      "from": "x3",
+      "to": "x1",
+      "optional": true
+    },
+    {
+      "from": "x6",
+      "to": "x5",
+      "optional": true
+    },
+    {
+      "from": "x4",
+      "to": "x1",
+      "optional": true
+    },
+    {
+      "from": "x7",
+      "to": "x5",
+      "optional": true
+    },
+    {
+      "from": "x5",
+      "to": "x1",
+      "optional": true
+    },
+    {
+      "from": "x6",
+      "to": "x1",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Are these accounts in the same ring?",
+      "body": [
+        "Every few milliseconds a new link arrives: *account 2 used the same card as account 1*, *account 4 shares a device with 3*. The risk engine asks, per transaction: **is this account connected to a known fraudster?**",
+        "Running BFS over the link graph per question is O(V + E) — far too slow at millions of accounts and constant updates."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "warn": [
+        "x6"
+      ],
+      "nodeSub": {
+        "x1": "known fraud",
+        "x6": "paying now: linked?"
+      },
+      "metrics": {
+        "sets": "7",
+        "op": "connected(6, 1)?",
+        "cost": "BFS: O(V + E)"
+      },
+      "quiz": {
+        "question": "What operations do you actually need?",
+        "options": [
+          {
+            "text": "Merge two groups, and ask whether two items are in the same group",
+            "correct": true,
+            "why": "Exactly — the disjoint-set (Union-Find) interface: union and find."
+          },
+          {
+            "text": "Shortest path between two accounts",
+            "why": "We only care whether they're connected, not how."
+          },
+          {
+            "text": "Sorting accounts by risk score",
+            "why": "Ordering doesn't answer connectivity."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Each group is a tree of parent pointers",
+      "body": [
+        "Every item has a `parent`. Initially each item is its own parent: seven groups of one. A group is identified by its **root** — the item that is its own parent.",
+        "**find(x)**: follow parents up to the root. Two items are connected iff they have the **same root**."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "nodeSub": {
+        "x1": "root",
+        "x2": "root",
+        "x3": "root",
+        "x4": "root",
+        "x5": "root",
+        "x6": "root",
+        "x7": "root"
+      },
+      "metrics": {
+        "sets": "7",
+        "op": "make-set",
+        "cost": "O(1) each"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "union: hang one root under the other",
+      "body": [
+        "Link 2–1: `find(2)` = 2, `find(1)` = 1 → set `parent[2] = 1`. Link 4–3: `parent[4] = 3`. Link 6–5 and 7–5. Link 3–1: roots 3 and 1 → `parent[3] = 1`.",
+        "Now `find(4)` walks 4 → 3 → 1. Accounts 1–4 are one ring; 5–7 another."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "focus": [
+        "x1",
+        "x5"
+      ],
+      "nodeSub": {
+        "x1": "root A",
+        "x2": "→ 1",
+        "x3": "→ 1",
+        "x4": "→ 3",
+        "x5": "root B",
+        "x6": "→ 5",
+        "x7": "→ 5"
+      },
+      "flows": [
+        {
+          "from": "x2",
+          "to": "x1",
+          "kind": "request",
+          "label": "union"
+        },
+        {
+          "from": "x4",
+          "to": "x3",
+          "kind": "request",
+          "label": "union"
+        },
+        {
+          "from": "x3",
+          "to": "x1",
+          "kind": "request",
+          "label": "union"
+        },
+        {
+          "from": "x6",
+          "to": "x5",
+          "kind": "request",
+          "label": "union"
+        },
+        {
+          "from": "x7",
+          "to": "x5",
+          "kind": "request",
+          "label": "union"
+        }
+      ],
+      "metrics": {
+        "sets": "2",
+        "op": "union",
+        "cost": "2 finds + 1 write"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Trees that turn into chains",
+      "body": [
+        "Always hanging the **first** root under the second can build a long chain: union(1,2), union(2,3), union(3,4)… makes `find(1)` walk n steps. Same failure as an unbalanced BST: **O(n) per operation**."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "warn": [
+        "x4"
+      ],
+      "nodeSub": {
+        "x1": "→ 2",
+        "x2": "→ 3",
+        "x3": "→ 4",
+        "x4": "→ 5 …",
+        "x5": "→ 6",
+        "x6": "→ 7",
+        "x7": "root"
+      },
+      "metrics": {
+        "sets": "1",
+        "op": "find(1)",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Union by size + path compression",
+      "body": [
+        "**Union by size**: always hang the **smaller** tree under the **larger** root. Tree height stays ≤ log₂ n.",
+        "**Path compression**: during `find`, point every visited node **directly at the root**. The next find on any of them is one step.",
+        "Together, the amortised cost per operation is **O(α(n))** — the inverse Ackermann function, which is **≤ 4 for any n you'll ever see**. Effectively constant."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "focus": [
+        "x1"
+      ],
+      "nodeSub": {
+        "x1": "root (size 7)",
+        "x2": "→ 1",
+        "x3": "→ 1",
+        "x4": "→ 1 (compressed)",
+        "x5": "→ 1",
+        "x6": "→ 1 (compressed)",
+        "x7": "→ 5"
+      },
+      "flows": [
+        {
+          "from": "x4",
+          "to": "x1",
+          "kind": "hit",
+          "label": "direct"
+        },
+        {
+          "from": "x6",
+          "to": "x1",
+          "kind": "hit",
+          "label": "direct"
+        },
+        {
+          "from": "x5",
+          "to": "x1",
+          "kind": "request",
+          "label": "small under big"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "x1",
+          "text": "connected(6, 1) ✓",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "sets": "1",
+        "op": "find",
+        "cost": "O(α(n)) ≈ O(1)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Two arrays and two short functions. This is one of the best effort-to-power ratios in all of algorithms."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "focus": [
+        "x1"
+      ],
+      "nodeSub": {
+        "x1": "root"
+      },
+      "metrics": {
+        "sets": "—",
+        "op": "find / union",
+        "cost": "≈ O(1)"
+      },
+      "code": {
+        "title": "Disjoint-set union",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class UnionFind {",
+              "  constructor(n) {",
+              "    this.parent = Int32Array.from({ length: n }, (_, i) => i);",
+              "    this.size = new Int32Array(n).fill(1);",
+              "    this.groups = n;",
+              "  }",
+              "",
+              "  find(x) {",
+              "    while (this.parent[x] !== x) {",
+              "      this.parent[x] = this.parent[this.parent[x]];   // path halving: skip a level",
+              "      x = this.parent[x];",
+              "    }",
+              "    return x;",
+              "  }",
+              "",
+              "  union(a, b) {",
+              "    let ra = this.find(a), rb = this.find(b);",
+              "    if (ra === rb) return false;                       // already connected",
+              "    if (this.size[ra] < this.size[rb]) [ra, rb] = [rb, ra];",
+              "    this.parent[rb] = ra;                              // smaller under larger",
+              "    this.size[ra] += this.size[rb];",
+              "    this.groups--;",
+              "    return true;",
+              "  }",
+              "",
+              "  connected(a, b) { return this.find(a) === this.find(b); }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "final class UnionFind {",
+              "    private final int[] parent, size;",
+              "",
+              "    UnionFind(int n) {",
+              "        parent = new int[n];",
+              "        size = new int[n];",
+              "        for (int i = 0; i < n; i++) { parent[i] = i; size[i] = 1; }",
+              "    }",
+              "",
+              "    int find(int x) {",
+              "        while (parent[x] != x) {",
+              "            parent[x] = parent[parent[x]];   // path halving",
+              "            x = parent[x];",
+              "        }",
+              "        return x;",
+              "    }",
+              "",
+              "    boolean union(int a, int b) {",
+              "        int ra = find(a), rb = find(b);",
+              "        if (ra == rb) return false;",
+              "        if (size[ra] < size[rb]) { int t = ra; ra = rb; rb = t; }",
+              "        parent[rb] = ra;",
+              "        size[ra] += size[rb];",
+              "        return true;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class UnionFind:",
+              "    def __init__(self, n):",
+              "        self.parent = list(range(n))",
+              "        self.size = [1] * n",
+              "",
+              "    def find(self, x):",
+              "        root = x",
+              "        while self.parent[root] != root:",
+              "            root = self.parent[root]",
+              "        while self.parent[x] != root:          # full path compression",
+              "            self.parent[x], x = root, self.parent[x]",
+              "        return root",
+              "",
+              "    def union(self, a, b):",
+              "        ra, rb = self.find(a), self.find(b)",
+              "        if ra == rb:",
+              "            return False",
+              "        if self.size[ra] < self.size[rb]:",
+              "            ra, rb = rb, ra",
+              "        self.parent[rb] = ra",
+              "        self.size[ra] += self.size[rb]",
+              "        return True"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "struct UnionFind {",
+              "    std::vector<int> parent, size;",
+              "    explicit UnionFind(int n) : parent(n), size(n, 1) { std::iota(parent.begin(), parent.end(), 0); }",
+              "",
+              "    int find(int x) {",
+              "        while (parent[x] != x) x = parent[x] = parent[parent[x]];   // path halving",
+              "        return x;",
+              "    }",
+              "",
+              "    bool unite(int a, int b) {",
+              "        a = find(a); b = find(b);",
+              "        if (a == b) return false;",
+              "        if (size[a] < size[b]) std::swap(a, b);",
+              "        parent[b] = a;",
+              "        size[a] += size[b];",
+              "        return true;",
+              "    }",
+              "};"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where it shows up",
+      "body": [
+        "**Kruskal's minimum spanning tree**: add the cheapest edges that don't form a cycle — `union` returning false *is* the cycle check. **Redundant link detection** in networks. **Image segmentation** and connected-component labelling. **Percolation** and grid connectivity in games.",
+        "**Entity resolution**: merge customer records that share an email or phone. **Compilers**: type inference (unification) merges type variables. **Distributed**: connected components in Spark/GraphFrames use the same idea at scale."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "nodeSub": {
+        "x1": "root",
+        "x2": "",
+        "x3": "",
+        "x4": "",
+        "x5": "root",
+        "x6": "",
+        "x7": ""
+      },
+      "nodeLabel": {
+        "x1": "cust#1",
+        "x2": "a@x.io",
+        "x3": "cust#2",
+        "x4": "+91 98…",
+        "x5": "cust#3",
+        "x6": "b@y.io",
+        "x7": "cust#4"
+      },
+      "flows": [
+        {
+          "from": "x2",
+          "to": "x1",
+          "kind": "request",
+          "label": "same email"
+        },
+        {
+          "from": "x4",
+          "to": "x3",
+          "kind": "request",
+          "label": "same phone"
+        },
+        {
+          "from": "x3",
+          "to": "x1",
+          "kind": "request",
+          "label": "merge"
+        }
+      ],
+      "metrics": {
+        "sets": "2 customers",
+        "op": "merge records",
+        "cost": "≈ O(1)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What it can't do",
+      "body": [
+        "Union-Find only **merges**. It can't split a group when a link is removed (a card is unlinked) — you'd rebuild periodically, or use heavier dynamic-connectivity structures.",
+        "It also doesn't tell you the **path** between two items; keep the edges separately if you need to explain *why* accounts are linked (fraud teams usually do)."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "warn": [
+        "x3"
+      ],
+      "nodeSub": {
+        "x3": "unlink? can't split",
+        "x1": "root"
+      },
+      "metrics": {
+        "sets": "—",
+        "op": "delete link",
+        "cost": "rebuild"
+      },
+      "quiz": {
+        "question": "Links are removed often (users unlink devices). What's a reasonable approach?",
+        "options": [
+          {
+            "text": "Rebuild the structure from current links periodically (it's O(E α(n)))",
+            "correct": true,
+            "why": "Yes — rebuilds are cheap and fast; apply deletions at the next rebuild."
+          },
+          {
+            "text": "Set parent[x] = x for the unlinked account",
+            "why": "That orphans x but leaves everything that pointed through x in a broken state."
+          },
+          {
+            "text": "Union-Find supports deletion natively",
+            "why": "It doesn't; that's its main limitation."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Groups are **trees of parent pointers**; the root names the group.",
+        "**find** walks to the root; **union** links roots.",
+        "**Union by size + path compression** → **O(α(n))**, effectively constant.",
+        "Uses: Kruskal, cycle checks, record merging, image components. Limitation: **no splits**."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "focus": [
+        "x1"
+      ],
+      "nodeSub": {
+        "x1": "root",
+        "x2": "→ 1",
+        "x3": "→ 1",
+        "x4": "→ 1",
+        "x5": "→ 1",
+        "x6": "→ 1",
+        "x7": "→ 5"
+      },
+      "metrics": {
+        "sets": "1",
+        "op": "any",
+        "cost": "≈ O(1)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Merge accounts that share an email”",
+      "body": [
+        "Each account is a name plus a list of emails. Two accounts belong to the same person if they share any email. Return the merged accounts."
+      ],
+      "show": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7"
+      ],
+      "metrics": {
+        "sets": "people",
+        "op": "union by email",
+        "cost": "≈ O(E)"
+      },
+      "answer": [
+        "Give each account an index. Map **email → first account index that had it**. For each email seen again, `union(current, firstOwner)`.",
+        "Then group emails by `find(owner)`, sort each group's emails, and attach the name.",
+        "O(E · α(n)) for unions plus O(E log E) for sorting emails. BFS/DFS over an email graph also works; Union-Find is shorter and handles streaming input.",
+        "Edge cases: same name but no shared email ⇒ different people; very large inputs ⇒ process in a stream with a persistent email index."
+      ]
+    }
+  ]
+}

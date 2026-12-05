@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { Lesson, LessonStep } from "../model/learnTypes";
-import { activeFlows, edgeView, flowLabels, nodeState, nodeSubtitle } from "../model/stageModel";
+import { activeFlows, edgeView, flowLabels, nodeState, nodeSubtitle, nodeTitle } from "../model/stageModel";
 import { StageHandle, StageProps } from "./stageHandle";
 import { createSceneKit, SceneKit } from "./three/sceneKit";
 import { EdgeActor, NodeActor } from "./three/actors";
@@ -71,7 +71,7 @@ const placeOverlays = (world: World, lesson: Lesson, step: LessonStep) => {
 
 const applyStep = (world: World, lesson: Lesson, step: LessonStep) => {
   const flows = activeFlows(step);
-  world.nodes.forEach((actor, id) => actor.setState(nodeState(step, id), nodeSubtitle(lesson, step, id)));
+  world.nodes.forEach((actor, id) => actor.setState(nodeState(step, id), nodeTitle(lesson, step, id), nodeSubtitle(lesson, step, id)));
   world.edges.forEach((e) => {
     const view = edgeView(e.edge, step, flows);
     e.setTarget(view.visible, view.active);

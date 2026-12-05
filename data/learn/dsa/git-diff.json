@@ -1,0 +1,612 @@
+{
+  "id": "git-diff",
+  "kind": "case",
+  "track": "dsa",
+  "module": "Real-World Problems",
+  "title": "How git diff Finds Changes",
+  "subtitle": "Every code review shows a diff, computed in milliseconds even for huge files. Under the hood: lines hashed to integers, Myers' O(ND) shortest-edit-script search, and patience/histogram heuristics that make the output readable to humans.",
+  "minutes": 13,
+  "level": "Advanced",
+  "lessonIds": [
+    "edit-distance"
+  ],
+  "learn": [
+    {
+      "text": "Why the textbook LCS table is too slow",
+      "step": 2
+    },
+    {
+      "text": "Hash lines, trim common ends",
+      "step": 3
+    },
+    {
+      "text": "The edit graph and diagonals",
+      "step": 4
+    },
+    {
+      "text": "Myers: O((N+M)·D) greedy search",
+      "step": 5
+    },
+    {
+      "text": "Patience and histogram diff for readable output",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "work",
+      "label": "Work"
+    },
+    {
+      "id": "d",
+      "label": "Edits (D)"
+    },
+    {
+      "id": "output",
+      "label": "Output"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "oldf",
+      "label": "Old file",
+      "sub": "a/server.ts",
+      "icon": "book",
+      "x": 110,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "newf",
+      "label": "New file",
+      "sub": "b/server.ts",
+      "icon": "book",
+      "x": 110,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "intern",
+      "label": "Line hashing",
+      "sub": "line → integer id",
+      "icon": "split",
+      "x": 340,
+      "y": 280,
+      "tone": "amber"
+    },
+    {
+      "id": "myers",
+      "label": "Myers search",
+      "sub": "furthest reach per diagonal",
+      "icon": "flow",
+      "x": 600,
+      "y": 120,
+      "tone": "violet"
+    },
+    {
+      "id": "anchors",
+      "label": "Unique-line anchors",
+      "sub": "patience · histogram",
+      "icon": "pin",
+      "x": 600,
+      "y": 440,
+      "tone": "violet"
+    },
+    {
+      "id": "hunks",
+      "label": "Hunks",
+      "sub": "@@ -12,7 +12,8 @@",
+      "icon": "book",
+      "x": 870,
+      "y": 280,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "oldf",
+      "to": "intern"
+    },
+    {
+      "from": "newf",
+      "to": "intern"
+    },
+    {
+      "from": "intern",
+      "to": "myers"
+    },
+    {
+      "from": "intern",
+      "to": "anchors"
+    },
+    {
+      "from": "anchors",
+      "to": "myers"
+    },
+    {
+      "from": "myers",
+      "to": "hunks"
+    },
+    {
+      "from": "anchors",
+      "to": "hunks",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "brief",
+      "title": "The brief",
+      "body": [
+        "`git diff`, code-review tools and `diff -u` must answer: *what's the smallest set of line insertions and deletions that turns the old file into the new one?* — the **shortest edit script**, which is the complement of the longest common subsequence (LCS).",
+        "It must be instant on 20,000-line files and still read naturally to a reviewer. Numbers below are illustrative."
+      ],
+      "show": [
+        "oldf",
+        "newf",
+        "intern",
+        "myers",
+        "anchors",
+        "hunks"
+      ],
+      "flows": [
+        {
+          "from": "oldf",
+          "to": "intern",
+          "kind": "request"
+        },
+        {
+          "from": "newf",
+          "to": "intern",
+          "kind": "request"
+        },
+        {
+          "from": "intern",
+          "to": "myers",
+          "kind": "request"
+        },
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "work": "—",
+        "d": "—",
+        "output": "unified diff"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The textbook table is too big",
+      "body": [
+        "The edit-distance lesson's DP fills an **N × M** table. Two 20,000-line versions → **400 million cells**: seconds of CPU and hundreds of MB, for a change that touched 6 lines.",
+        "Real edits are small relative to file size. The algorithm should cost about *how much changed*, not *how big the file is*."
+      ],
+      "show": [
+        "oldf",
+        "newf",
+        "intern",
+        "myers"
+      ],
+      "warn": [
+        "myers"
+      ],
+      "nodeSub": {
+        "myers": "400 M cells",
+        "oldf": "20,000 lines",
+        "newf": "20,004 lines"
+      },
+      "nodeLabel": {
+        "myers": "N × M table"
+      },
+      "flows": [
+        {
+          "from": "oldf",
+          "to": "intern",
+          "kind": "request"
+        },
+        {
+          "from": "newf",
+          "to": "intern",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "work": "400 M cells",
+        "d": "6",
+        "output": "—"
+      },
+      "quiz": {
+        "question": "If only D lines differ, what should a good diff algorithm's cost depend on?",
+        "options": [
+          {
+            "text": "Mostly on D — about (N + M) · D, tiny when files are similar",
+            "correct": true,
+            "why": "Yes — that's Myers' bound: O((N+M)·D) time, linear space."
+          },
+          {
+            "text": "Always N · M",
+            "why": "That's the full table, wasteful for similar files."
+          },
+          {
+            "text": "Only on N",
+            "why": "You still need to find where the differences are."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cheap wins first: hash lines, trim the ends",
+      "body": [
+        "Map every distinct line to an **integer id** with a hash table, so comparisons are int equality instead of string compares. (Git's xdiff also ignores lines that occur in only one file when searching — they can never match.)",
+        "Strip the **common prefix and suffix**: in a typical edit, thousands of identical lines at the start and end vanish, leaving a small middle to diff."
+      ],
+      "show": [
+        "oldf",
+        "newf",
+        "intern"
+      ],
+      "focus": [
+        "intern"
+      ],
+      "nodeSub": {
+        "oldf": "lines 1–11 same",
+        "newf": "last 19,980 same"
+      },
+      "nodeLabel": {
+        "intern": "\"}\" → 7, \"return x;\" → 12…"
+      },
+      "flows": [
+        {
+          "from": "oldf",
+          "to": "intern",
+          "kind": "request",
+          "label": "ids"
+        },
+        {
+          "from": "newf",
+          "to": "intern",
+          "kind": "request",
+          "label": "ids"
+        }
+      ],
+      "metrics": {
+        "work": "O(N + M) hashing",
+        "d": "6",
+        "output": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The edit graph",
+      "body": [
+        "Lay the old file along x and the new file along y. From point (x, y): **right** = delete old line x, **down** = insert new line y, **diagonal** = old[x] equals new[y], a free move. A run of diagonals is a **snake**.",
+        "The shortest edit script = the path from (0, 0) to (N, M) with the **fewest non-diagonal moves**. Number the diagonals k = x − y; after d edits you can only be on diagonals −d … d."
+      ],
+      "show": [
+        "intern",
+        "myers"
+      ],
+      "focus": [
+        "myers"
+      ],
+      "nodeSub": {
+        "myers": "→ delete · ↓ insert · ↘ match"
+      },
+      "nodeLabel": {
+        "myers": "edit graph"
+      },
+      "flows": [
+        {
+          "from": "intern",
+          "to": "myers",
+          "kind": "request",
+          "label": "int sequences"
+        }
+      ],
+      "metrics": {
+        "work": "—",
+        "d": "path cost",
+        "output": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Myers: furthest reach per diagonal",
+      "body": [
+        "For d = 0, 1, 2, …: for each diagonal k from −d to d (step 2), take one edit from the better neighbour diagonal (k−1 or k+1), then **slide down the snake** as far as lines match. Keep only `V[k]` = the furthest x reached. Stop when (N, M) is reached; that d is **D**.",
+        "Time **O((N+M)·D)**, space O(N+M); a divide-and-conquer “middle snake” version recovers the path in linear space. This is GNU diff's and git's default."
+      ],
+      "show": [
+        "intern",
+        "myers",
+        "hunks"
+      ],
+      "focus": [
+        "myers"
+      ],
+      "nodeSub": {
+        "myers": "d = 0 … 6",
+        "hunks": "2 hunks"
+      },
+      "flows": [
+        {
+          "from": "intern",
+          "to": "myers",
+          "kind": "request"
+        },
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "response",
+          "label": "edit script"
+        }
+      ],
+      "metrics": {
+        "work": "≈ 240 k steps",
+        "d": "6",
+        "output": "minimal"
+      },
+      "code": {
+        "title": "Myers' shortest edit distance",
+        "snippets": [
+          {
+            "lang": "ts",
+            "lines": [
+              "/** Myers' O((N+M)·D) edit distance (insertions + deletions only). */",
+              "export function myersDistance<T>(a: T[], b: T[]): number {",
+              "  const n = a.length, m = b.length, max = n + m;",
+              "  const v = new Map<number, number>([[1, 0]]);",
+              "  for (let d = 0; d <= max; d++) {",
+              "    for (let k = -d; k <= d; k += 2) {",
+              "      const down = k === -d || (k !== d && (v.get(k - 1) ?? -1) < (v.get(k + 1) ?? -1));",
+              "      let x = down ? v.get(k + 1)! : v.get(k - 1)! + 1;",
+              "      let y = x - k;",
+              "      while (x < n && y < m && a[x] === b[y]) { x++; y++; }   // snake",
+              "      v.set(k, x);",
+              "      if (x >= n && y >= m) return d;",
+              "    }",
+              "  }",
+              "  return max;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def myers_distance(a: list[int], b: list[int]) -> int:",
+              "    \"\"\"Number of insertions + deletions to turn a into b, in O((N+M)·D).\"\"\"",
+              "    n, m = len(a), len(b)",
+              "    offset = n + m",
+              "    v = [0] * (2 * offset + 2)       # v[k + offset] = furthest x on diagonal k = x - y",
+              "    for d in range(offset + 1):",
+              "        for k in range(-d, d + 1, 2):",
+              "            # Move down (insert) from diagonal k+1, or right (delete) from k-1.",
+              "            if k == -d or (k != d and v[k - 1 + offset] < v[k + 1 + offset]):",
+              "                x = v[k + 1 + offset]",
+              "            else:",
+              "                x = v[k - 1 + offset] + 1",
+              "            y = x - k",
+              "            while x < n and y < m and a[x] == b[y]:   # follow the snake (free matches)",
+              "                x, y = x + 1, y + 1",
+              "            v[k + offset] = x",
+              "            if x >= n and y >= m:",
+              "                return d",
+              "    return offset",
+              "",
+              "# To print the diff, keep a copy of v per d and walk back from (n, m)."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Minimal isn't always readable",
+      "body": [
+        "Many scripts are equally short. Myers may match a lone `}` or blank line from an unrelated function, so a moved function shows up as interleaved fragments of two functions — correct, minimal, and confusing in review."
+      ],
+      "show": [
+        "myers",
+        "hunks"
+      ],
+      "warn": [
+        "hunks"
+      ],
+      "nodeSub": {
+        "hunks": "matched on stray \"}\" lines"
+      },
+      "flows": [
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "miss",
+          "label": "minimal but confusing"
+        }
+      ],
+      "metrics": {
+        "work": "fast",
+        "d": "minimal",
+        "output": "hard to read"
+      },
+      "quiz": {
+        "question": "Which lines make the most trustworthy anchors for aligning two versions?",
+        "options": [
+          {
+            "text": "Lines that appear exactly once in each file",
+            "correct": true,
+            "why": "Yes — unique lines (a function signature, a distinctive statement) are unlikely to match by accident. That's patience diff."
+          },
+          {
+            "text": "Blank lines and braces",
+            "why": "They match everywhere — exactly the bad anchors."
+          },
+          {
+            "text": "The longest lines",
+            "why": "Long lines can still repeat; uniqueness is what matters."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Patience and histogram diff",
+      "body": [
+        "**Patience diff**: take lines that are unique in both files, find the **longest increasing subsequence** of their positions (patience sorting, O(n log n)) — those are anchors. Recurse between anchors; fall back to Myers in the gaps.",
+        "**Histogram diff** (git `--histogram`, from JGit) generalises it: prefer the *least frequent* common lines as anchors. Often both faster and more readable on code. Git also applies an **indent heuristic** to slide hunks to natural boundaries."
+      ],
+      "show": [
+        "intern",
+        "anchors",
+        "myers",
+        "hunks"
+      ],
+      "focus": [
+        "anchors"
+      ],
+      "nodeSub": {
+        "anchors": "unique: \"function parse(\"",
+        "hunks": "whole function moved"
+      },
+      "flows": [
+        {
+          "from": "intern",
+          "to": "anchors",
+          "kind": "request",
+          "label": "count occurrences"
+        },
+        {
+          "from": "anchors",
+          "to": "myers",
+          "kind": "request",
+          "label": "diff between anchors"
+        },
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "work": "≈ same",
+        "d": "≈ minimal",
+        "output": "readable"
+      },
+      "code": {
+        "title": "Choosing the algorithm",
+        "snippets": [
+          {
+            "lang": "shell",
+            "lines": [
+              "git diff --histogram            # or --patience, --minimal, --diff-algorithm=myers",
+              "git config --global diff.algorithm histogram",
+              "git diff --word-diff            # tokens instead of lines",
+              "git diff -M                     # detect renames by content similarity",
+              "git merge -s ort -X diff-algorithm=histogram feature"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Diffs power more than reviews",
+      "body": [
+        "**Three-way merge**: diff *base → ours* and *base → theirs*; non-overlapping hunks apply cleanly, overlapping ones become conflicts. **Rename detection** scores file pairs by shared hashed chunks. **Packfile deltas** store objects as copy/insert instructions against similar objects (rolling-hash matching, like rsync).",
+        "Same ideas elsewhere: DOM diffing in UI frameworks (with keys as anchors!), database schema migration tools, and snapshot tests."
+      ],
+      "show": [
+        "oldf",
+        "newf",
+        "intern",
+        "myers",
+        "anchors",
+        "hunks"
+      ],
+      "nodeLabel": {
+        "hunks": "merge · rename · delta"
+      },
+      "flows": [
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "response"
+        },
+        {
+          "from": "anchors",
+          "to": "hunks",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "work": "—",
+        "d": "—",
+        "output": "merges, deltas"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Diff two 50 GB exports of a users table”",
+      "body": [
+        "Yesterday's and today's CSV exports, keyed by user id. Report inserted, deleted and changed rows. Neither fits in memory."
+      ],
+      "show": [
+        "oldf",
+        "newf",
+        "intern",
+        "myers",
+        "anchors",
+        "hunks"
+      ],
+      "nodeSub": {
+        "oldf": "50 GB",
+        "newf": "50 GB",
+        "anchors": "row hash"
+      },
+      "nodeLabel": {
+        "oldf": "users_mon.csv",
+        "newf": "users_tue.csv",
+        "intern": "external sort by id",
+        "myers": "merge-join",
+        "hunks": "+ / − / ~ rows"
+      },
+      "flows": [
+        {
+          "from": "oldf",
+          "to": "intern",
+          "kind": "request"
+        },
+        {
+          "from": "newf",
+          "to": "intern",
+          "kind": "request"
+        },
+        {
+          "from": "intern",
+          "to": "myers",
+          "kind": "request",
+          "label": "sorted streams"
+        },
+        {
+          "from": "myers",
+          "to": "hunks",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "work": "O(n log n)",
+        "d": "changed rows",
+        "output": "change set"
+      },
+      "answer": [
+        "This isn't a sequence diff: rows have **keys**, so order doesn't matter. **External-sort** both files by id (or have the export sorted), then **merge-join** the two streams in one pass: id only on left → deleted, only on right → inserted, both with different row hash → changed. O(n log n) sort + O(n) merge, constant memory.",
+        "Alternative: partition both files by `hash(id) mod 256` into buckets that fit in memory, diff each bucket with a hash map.",
+        "Better upstream: capture changes as they happen (**CDC** from the database log) so you never diff full snapshots.",
+        "Contrast with Myers: use edit-script diffs when **order** matters (text, code); keyed joins when rows have identity."
+      ]
+    }
+  ]
+}

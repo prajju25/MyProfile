@@ -1,0 +1,707 @@
+{
+  "id": "max-flow",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Max Flow & Matching",
+  "subtitle": "How many parcels an hour can the network move from the warehouse to the city, given each route's capacity? Filling paths greedily gets stuck below the answer. Max-flow algorithms push flow — and take it back when needed.",
+  "minutes": 14,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Flow networks: capacities and conservation",
+      "step": 2
+    },
+    {
+      "text": "Augmenting paths and the residual graph",
+      "step": 3
+    },
+    {
+      "text": "Edmonds–Karp: BFS for augmenting paths",
+      "step": 6
+    },
+    {
+      "text": "Max-flow = min-cut: finding the bottleneck",
+      "step": 7
+    },
+    {
+      "text": "Bipartite matching as a flow problem",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "flow",
+      "label": "Total flow"
+    },
+    {
+      "id": "path",
+      "label": "Augmenting path"
+    },
+    {
+      "id": "note",
+      "label": "Note"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "s",
+      "label": "Warehouse",
+      "sub": "source",
+      "icon": "database",
+      "x": 100,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "a",
+      "label": "Hub A",
+      "icon": "server",
+      "x": 330,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "b",
+      "label": "Hub B",
+      "icon": "server",
+      "x": 330,
+      "y": 430,
+      "tone": "cyan"
+    },
+    {
+      "id": "c",
+      "label": "Depot C",
+      "icon": "server",
+      "x": 610,
+      "y": 110,
+      "tone": "cyan"
+    },
+    {
+      "id": "d",
+      "label": "Depot D",
+      "icon": "server",
+      "x": 610,
+      "y": 430,
+      "tone": "cyan"
+    },
+    {
+      "id": "t",
+      "label": "City",
+      "sub": "sink",
+      "icon": "home",
+      "x": 890,
+      "y": 270,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "s",
+      "to": "a"
+    },
+    {
+      "from": "s",
+      "to": "b"
+    },
+    {
+      "from": "a",
+      "to": "c"
+    },
+    {
+      "from": "a",
+      "to": "d"
+    },
+    {
+      "from": "b",
+      "to": "d"
+    },
+    {
+      "from": "c",
+      "to": "t"
+    },
+    {
+      "from": "d",
+      "to": "t"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "How much can the network carry?",
+      "body": [
+        "Parcels go from the warehouse through two hubs and two depots to the city. Each route has an hourly **capacity**. Planning asks: what's the **maximum throughput**, and which routes are the bottleneck?",
+        "A greedy planner fills one route at a time to capacity and declares the total. Depending on which routes it fills first, it can get stuck **below** the true maximum."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "request",
+          "label": "cap 10"
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "request",
+          "label": "cap 8"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "cap 6"
+        },
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "request",
+          "label": "cap 5"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "request",
+          "label": "cap 7"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "request",
+          "label": "cap 9"
+        },
+        {
+          "from": "d",
+          "to": "t",
+          "kind": "request",
+          "label": "cap 10"
+        }
+      ],
+      "metrics": {
+        "flow": "?",
+        "path": "—",
+        "note": "parcels / hour"
+      },
+      "quiz": {
+        "question": "Total capacity out of the warehouse is 18. Is 18 parcels/hour achievable?",
+        "options": [
+          {
+            "text": "Not necessarily — some other set of routes may cap it lower",
+            "correct": true,
+            "why": "Right — the true limit is the smallest “cut” separating warehouse from city; here it's 16."
+          },
+          {
+            "text": "Yes, the source capacity is always the answer",
+            "why": "Only if nothing downstream is narrower."
+          },
+          {
+            "text": "It's the sum of all capacities, 55",
+            "why": "Flow along one path uses several edges; capacities don't simply add."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Flow networks",
+      "body": [
+        "A **flow network**: directed edges with **capacities**, a **source** s and a **sink** t. A flow assigns each edge an amount ≤ its capacity, and every intermediate node **conserves** flow (in = out).",
+        "**Max flow**: the largest total amount leaving s. It models parcels, network bandwidth, pipeline throughput, or assignments."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "focus": [
+        "a",
+        "d"
+      ],
+      "nodeSub": {
+        "a": "in = out",
+        "d": "in = out"
+      },
+      "metrics": {
+        "flow": "0",
+        "path": "—",
+        "note": "capacity + conservation"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Augmenting paths",
+      "body": [
+        "Find any path from s to t with spare capacity on every edge, and push the **bottleneck** amount along it. Warehouse → A → C → City: min(10, 6, 9) = **6**.",
+        "Then Warehouse → B → D → City: min(8, 7, 10) = **7**. Total 13. Then Warehouse → A → D → City: A has 4 spare, A→D 5, D→City only 3 left → **3**. Total **16**."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "focus": [
+        "c",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "hit",
+          "label": "6 + 3"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit",
+          "label": "6/6 full"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "3"
+        },
+        {
+          "from": "d",
+          "to": "t",
+          "kind": "hit",
+          "label": "10/10 full"
+        }
+      ],
+      "metrics": {
+        "flow": "16",
+        "path": "3 paths",
+        "note": "no more s→t path with spare capacity"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The residual graph: flow you can take back",
+      "body": [
+        "Greedy can paint itself into a corner: if it had first pushed 5 along A → D → City, a later path might need that D → City capacity. The fix: after pushing f along u → v, add a **reverse residual edge** v → u with capacity f.",
+        "An augmenting path may then use a reverse edge — that **cancels** earlier flow and reroutes it. **Ford–Fulkerson**: keep finding augmenting paths in the residual graph until none exist. The result is a maximum flow."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "focus": [
+        "a",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "d",
+          "to": "a",
+          "kind": "response",
+          "label": "residual: undo up to 3"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "flow": "16",
+        "path": "may use reverse edges",
+        "note": "Ford–Fulkerson"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Choosing paths well",
+      "body": [
+        "With arbitrary path choices, Ford–Fulkerson can take as many iterations as the flow value (or not terminate with irrational capacities). **Edmonds–Karp** always picks the **shortest** augmenting path with BFS: **O(V · E²)**, regardless of capacities.",
+        "**Dinic's algorithm** (level graphs + blocking flows) is O(V² · E) and much faster in practice; push-relabel variants power industrial solvers. For most engineering problems, Edmonds–Karp or Dinic from a library is plenty."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "level 0",
+        "a": "level 1",
+        "b": "level 1",
+        "c": "level 2",
+        "d": "level 2",
+        "t": "level 3"
+      },
+      "metrics": {
+        "flow": "16",
+        "path": "BFS-shortest",
+        "note": "O(V·E²)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Edmonds–Karp in code",
+      "body": [
+        "Capacity matrix, BFS for a shortest path in the residual graph, push the bottleneck, repeat."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "hit"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "flow": "16",
+        "path": "—",
+        "note": "O(V·E²)"
+      },
+      "code": {
+        "title": "Edmonds–Karp maximum flow",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "static int maxFlow(int[][] cap, int s, int t) {",
+              "    int n = cap.length, flow = 0;",
+              "    int[] parent = new int[n];",
+              "    while (true) {",
+              "        Arrays.fill(parent, -1);",
+              "        parent[s] = s;",
+              "        Deque<Integer> q = new ArrayDeque<>(List.of(s));",
+              "        while (!q.isEmpty() && parent[t] == -1) {",
+              "            int u = q.poll();",
+              "            for (int v = 0; v < n; v++)",
+              "                if (parent[v] == -1 && cap[u][v] > 0) { parent[v] = u; q.add(v); }",
+              "        }",
+              "        if (parent[t] == -1) return flow;",
+              "        int push = Integer.MAX_VALUE;",
+              "        for (int v = t; v != s; v = parent[v]) push = Math.min(push, cap[parent[v]][v]);",
+              "        for (int v = t; v != s; v = parent[v]) { cap[parent[v]][v] -= push; cap[v][parent[v]] += push; }",
+              "        flow += push;",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import deque",
+              "",
+              "def max_flow(capacity, s, t):",
+              "    \"\"\"capacity: n x n matrix (modified in place into residual capacities).\"\"\"",
+              "    n = len(capacity)",
+              "    flow = 0",
+              "    while True:",
+              "        parent = [-1] * n",
+              "        parent[s] = s",
+              "        q = deque([s])",
+              "        while q and parent[t] == -1:                  # BFS: shortest augmenting path",
+              "            u = q.popleft()",
+              "            for v in range(n):",
+              "                if parent[v] == -1 and capacity[u][v] > 0:",
+              "                    parent[v] = u",
+              "                    q.append(v)",
+              "        if parent[t] == -1:",
+              "            return flow                               # no path left: flow is maximal",
+              "",
+              "        bottleneck, v = float(\"inf\"), t",
+              "        while v != s:                                 # smallest residual on the path",
+              "            bottleneck = min(bottleneck, capacity[parent[v]][v])",
+              "            v = parent[v]",
+              "        v = t",
+              "        while v != s:                                 # push flow, open reverse edges",
+              "            u = parent[v]",
+              "            capacity[u][v] -= bottleneck",
+              "            capacity[v][u] += bottleneck",
+              "            v = u",
+              "        flow += bottleneck"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Max-flow = min-cut: find the bottleneck",
+      "body": [
+        "A **cut** splits nodes into an s-side and a t-side; its capacity is the total of edges crossing from s-side to t-side. **Max-flow min-cut theorem**: the maximum flow equals the **minimum cut**.",
+        "Here the min cut is {A → C (6), D → City (10)} = **16**. Those two routes are the bottleneck — upgrading Warehouse → B (unsaturated) would gain nothing. After the algorithm, the s-side is everything still reachable from s in the residual graph."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "warn": [
+        "c",
+        "d"
+      ],
+      "flows": [
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "miss",
+          "label": "saturated 6"
+        },
+        {
+          "from": "d",
+          "to": "t",
+          "kind": "miss",
+          "label": "saturated 10"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "d",
+          "text": "min cut = 16",
+          "tone": "red"
+        }
+      ],
+      "metrics": {
+        "flow": "16",
+        "path": "—",
+        "note": "upgrade A→C or D→City"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Matching: assignment as flow",
+      "body": [
+        "**Bipartite matching**: drivers on one side, orders on the other, an edge where a driver can take an order. Add a source → every driver (capacity 1) and every order → sink (capacity 1). **Max flow = maximum number of assignments.**",
+        "Capacities generalise it: an interviewer can take 3 slots, a server can host 4 jobs. With **costs** (distance, price) it becomes **min-cost flow** or the **Hungarian algorithm** — used for ride-hailing dispatch batches, ad allocation, shift scheduling and kidney-exchange programmes. Graph cuts also power **image segmentation**."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "cap 1 each",
+        "a": "",
+        "b": "",
+        "c": "",
+        "d": "",
+        "t": ""
+      },
+      "nodeLabel": {
+        "s": "source",
+        "a": "Driver 1",
+        "b": "Driver 2",
+        "c": "Order X",
+        "d": "Order Y",
+        "t": "sink"
+      },
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "hit",
+          "label": "1"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit",
+          "label": "assign"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "hit"
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "hit",
+          "label": "1"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "hit",
+          "label": "assign"
+        },
+        {
+          "from": "d",
+          "to": "t",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "flow": "2 matches",
+        "path": "—",
+        "note": "max matching"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Flow networks: capacities, conservation, source → sink.",
+        "**Augmenting paths in the residual graph** (with reverse edges) reach the max flow; Edmonds–Karp uses BFS: O(V·E²); Dinic is faster.",
+        "**Max-flow = min-cut**: the saturated cut is your bottleneck.",
+        "Matching and assignment problems are flows with unit capacities; add costs for min-cost flow / Hungarian."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "flows": [
+        {
+          "from": "s",
+          "to": "a",
+          "kind": "hit",
+          "label": "9"
+        },
+        {
+          "from": "s",
+          "to": "b",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "a",
+          "to": "d",
+          "kind": "hit",
+          "label": "3"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "hit",
+          "label": "7"
+        },
+        {
+          "from": "c",
+          "to": "t",
+          "kind": "hit",
+          "label": "6"
+        },
+        {
+          "from": "d",
+          "to": "t",
+          "kind": "hit",
+          "label": "10"
+        }
+      ],
+      "metrics": {
+        "flow": "16",
+        "path": "—",
+        "note": "min cut A→C + D→City"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Assign interviewers to candidates”",
+      "body": [
+        "30 candidates, 12 interviewers. Each interviewer can do at most 3 interviews and only for skills they cover. Maximise the number of candidates interviewed."
+      ],
+      "show": [
+        "s",
+        "a",
+        "b",
+        "c",
+        "d",
+        "t"
+      ],
+      "nodeSub": {
+        "s": "cap 3 each",
+        "a": "",
+        "b": "",
+        "c": "cap 1",
+        "d": "cap 1",
+        "t": ""
+      },
+      "nodeLabel": {
+        "s": "source",
+        "a": "Interviewer",
+        "b": "Interviewer",
+        "c": "Candidate",
+        "d": "Candidate",
+        "t": "sink"
+      },
+      "metrics": {
+        "flow": "≤ 30",
+        "path": "—",
+        "note": "unit capacities"
+      },
+      "answer": [
+        "Model as flow: source → interviewer (capacity 3), interviewer → candidate if skills match (capacity 1), candidate → sink (capacity 1).",
+        "Max flow = maximum candidates interviewed; read assignments from edges carrying flow.",
+        "Graph is small (~45 nodes, ≤ 360 edges): Edmonds–Karp or Dinic is instant. For large unit-capacity bipartite graphs, Hopcroft–Karp runs in O(E√V).",
+        "Add preferences or travel time → min-cost max-flow. Add time slots → split each interviewer into slot nodes."
+      ]
+    }
+  ]
+}

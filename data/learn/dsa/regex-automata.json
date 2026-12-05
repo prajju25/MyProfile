@@ -1,0 +1,756 @@
+{
+  "id": "regex-automata",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Strings & Text",
+  "title": "Regex Engines: Automata & ReDoS",
+  "subtitle": "One innocent-looking validation regex pinned every CPU at 100% when a user pasted a long, almost-matching string. Understanding how regex engines run — finite automata versus backtracking — explains why, and how to make matching linear-time.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "A regex is a finite automaton",
+      "step": 1
+    },
+    {
+      "text": "DFA matching: one state, O(n)",
+      "step": 2
+    },
+    {
+      "text": "NFAs, Thompson simulation and lazy DFAs",
+      "step": 3
+    },
+    {
+      "text": "Backtracking engines and catastrophic backtracking",
+      "step": 4
+    },
+    {
+      "text": "Defending against ReDoS",
+      "step": 5
+    }
+  ],
+  "metrics": [
+    {
+      "id": "state",
+      "label": "State"
+    },
+    {
+      "id": "work",
+      "label": "Work"
+    },
+    {
+      "id": "cost",
+      "label": "Complexity"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input",
+      "label": "Input",
+      "icon": "book",
+      "x": 500,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "s0",
+      "label": "S0",
+      "sub": "start",
+      "icon": "flow",
+      "x": 150,
+      "y": 270,
+      "tone": "violet"
+    },
+    {
+      "id": "s1",
+      "label": "S1",
+      "sub": "seen a",
+      "icon": "flow",
+      "x": 380,
+      "y": 270,
+      "tone": "violet"
+    },
+    {
+      "id": "s2",
+      "label": "S2",
+      "sub": "seen ab",
+      "icon": "flow",
+      "x": 620,
+      "y": 270,
+      "tone": "violet"
+    },
+    {
+      "id": "s3",
+      "label": "S3",
+      "sub": "seen abb ✓",
+      "icon": "flow",
+      "x": 850,
+      "y": 270,
+      "tone": "green"
+    },
+    {
+      "id": "bt",
+      "label": "Backtracking engine",
+      "sub": "PCRE · Java · JS · Python",
+      "icon": "split",
+      "x": 300,
+      "y": 450,
+      "tone": "amber"
+    },
+    {
+      "id": "lin",
+      "label": "Automaton engine",
+      "sub": "RE2 · Go · Rust",
+      "icon": "bolt",
+      "x": 700,
+      "y": 450,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "input",
+      "to": "s0",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "s2",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "s3",
+      "optional": true
+    },
+    {
+      "from": "s0",
+      "to": "s1"
+    },
+    {
+      "from": "s1",
+      "to": "s2"
+    },
+    {
+      "from": "s2",
+      "to": "s3"
+    },
+    {
+      "from": "s2",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "s3",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "s3",
+      "to": "s0",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "bt",
+      "optional": true
+    },
+    {
+      "from": "input",
+      "to": "lin",
+      "optional": true
+    },
+    {
+      "from": "bt",
+      "to": "s0",
+      "optional": true
+    },
+    {
+      "from": "lin",
+      "to": "s0",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A regex that takes down a server",
+      "body": [
+        "A form validates names with `^([a-zA-Z]+ ?)+$`. Fine for `Ada Lovelace`. Then someone submits 30 letters followed by `!` — and one request burns a CPU core for **minutes**. A few of those and the service is down.",
+        "This is **ReDoS** (regular-expression denial of service), and it has caused real public outages."
+      ],
+      "show": [
+        "input",
+        "bt"
+      ],
+      "warn": [
+        "bt"
+      ],
+      "nodeLabel": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "bt",
+          "kind": "request",
+          "label": "match?"
+        }
+      ],
+      "metrics": {
+        "state": "—",
+        "work": "≈ 2³⁰ paths",
+        "cost": "exponential"
+      },
+      "quiz": {
+        "question": "Why is this pattern so slow on that input?",
+        "options": [
+          {
+            "text": "Nested quantifiers let the engine split the letters into runs in exponentially many ways, and it tries them all before failing",
+            "correct": true,
+            "why": "Exactly — `(x+)+` style nesting gives 2ⁿ ways to partition n characters, and a backtracking engine explores each one."
+          },
+          {
+            "text": "Regexes are always O(2ⁿ)",
+            "why": "No — matching a true regular expression can always be done in linear time."
+          },
+          {
+            "text": "The input is too long for the regex cache",
+            "why": "Length 31 is tiny; the problem is the search strategy."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "A regex is a little machine",
+      "body": [
+        "Every regular expression (concatenation, `|`, `*`) is equivalent to a **finite automaton**: states plus transitions on characters. `(a|b)*abb` becomes the 4-state **DFA** shown: each state remembers *how much of `abb` we've just seen*.",
+        "S0 → `a` → S1 → `b` → S2 → `b` → S3 (accept). Any other character sends us back to the right earlier state — like KMP's failure links."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "s3"
+      ],
+      "flows": [
+        {
+          "from": "s0",
+          "to": "s1",
+          "kind": "request",
+          "label": "a"
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "kind": "request",
+          "label": "b"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "kind": "request",
+          "label": "b"
+        }
+      ],
+      "metrics": {
+        "state": "4 states",
+        "work": "—",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Running a DFA: one lookup per character",
+      "body": [
+        "Matching `aabb`: S0 →a→ S1 →a→ S1 →b→ S2 →b→ **S3 ✓**. The machine is in exactly **one** state; each character is one table lookup. **O(n)**, no backtracking, no matter the pattern.",
+        "That's how lexers and tokenizers work (lex/flex, compiler front-ends, syntax highlighters)."
+      ],
+      "show": [
+        "input",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "s3"
+      ],
+      "nodeLabel": {
+        "input": "a a b b"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "s0",
+          "kind": "request",
+          "label": "start"
+        },
+        {
+          "from": "s0",
+          "to": "s1",
+          "kind": "hit",
+          "label": "a"
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "kind": "hit",
+          "label": "a, b"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "kind": "hit",
+          "label": "b ✓"
+        }
+      ],
+      "metrics": {
+        "state": "S3 (accept)",
+        "work": "4 lookups",
+        "cost": "O(n)"
+      },
+      "code": {
+        "title": "Table-driven DFA",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// (a|b)*abb as a transition table: state -> char -> next state",
+              "const DFA = {",
+              "  start: 0,",
+              "  accept: new Set([3]),",
+              "  next: [",
+              "    { a: 1, b: 0 },",
+              "    { a: 1, b: 2 },",
+              "    { a: 1, b: 3 },",
+              "    { a: 1, b: 0 },",
+              "  ],",
+              "};",
+              "",
+              "function matches(dfa, input) {",
+              "  let state = dfa.start;",
+              "  for (const ch of input) {",
+              "    state = dfa.next[state][ch];",
+              "    if (state === undefined) return false;   // character outside the alphabet",
+              "  }",
+              "  return dfa.accept.has(state);",
+              "}",
+              "",
+              "matches(DFA, \"aabb\");   // true  — 4 steps, one per character",
+              "matches(DFA, \"abab\");   // false"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "NEXT = [{\"a\": 1, \"b\": 0}, {\"a\": 1, \"b\": 2}, {\"a\": 1, \"b\": 3}, {\"a\": 1, \"b\": 0}]",
+              "ACCEPT = {3}",
+              "",
+              "def matches(text: str) -> bool:",
+              "    state = 0",
+              "    for ch in text:                 # exactly one transition per character: O(n)",
+              "        state = NEXT[state].get(ch)",
+              "        if state is None:",
+              "            return False",
+              "    return state in ACCEPT"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "var next = [4]map[rune]int{",
+              "    {'a': 1, 'b': 0},",
+              "    {'a': 1, 'b': 2},",
+              "    {'a': 1, 'b': 3},",
+              "    {'a': 1, 'b': 0},",
+              "}",
+              "",
+              "func Matches(s string) bool {",
+              "    state := 0",
+              "    for _, ch := range s {",
+              "        n, ok := next[state][ch]",
+              "        if !ok {",
+              "            return false",
+              "        }",
+              "        state = n",
+              "    }",
+              "    return state == 3",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "NFAs: being in several states at once",
+      "body": [
+        "Compiling a regex directly (**Thompson's construction**) gives an **NFA**: a state may have several next states for one character. Simulate it by tracking the **set** of active states — at most m of them — so matching is **O(n · m)**, still linear in the input.",
+        "Converting an NFA to a DFA can blow up exponentially in states, so engines like **RE2**, **Go's regexp** and **Rust's regex** build DFA states **lazily** as they're needed, with a cache and a fallback."
+      ],
+      "show": [
+        "input",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "lin"
+      ],
+      "focus": [
+        "s1",
+        "s2",
+        "lin"
+      ],
+      "nodeSub": {
+        "s1": "active",
+        "s2": "active"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "lin",
+          "kind": "request"
+        },
+        {
+          "from": "lin",
+          "to": "s0",
+          "kind": "request",
+          "label": "state set"
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "kind": "hit"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "state": "{S1, S2}",
+        "work": "set per char",
+        "cost": "O(n · m)"
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Backtracking engines guess, then undo",
+      "body": [
+        "Java, JavaScript, Python, PCRE, Ruby and .NET use **backtracking**: try one way to match, and on failure step back and try the next alternative. That's what enables **backreferences** (`(\\w+) \\1`) and **lookarounds** — features no finite automaton can do.",
+        "But with `(a+)+$` and `aaaa…!`, every way of splitting the a's is tried before giving up: **2ⁿ** paths. Same with `(a|a)*`, `(.*,)*`, `\\s*.*\\s*$` on long input."
+      ],
+      "show": [
+        "input",
+        "bt",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "warn": [
+        "bt"
+      ],
+      "nodeSub": {
+        "s0": "try",
+        "s1": "undo",
+        "s2": "try",
+        "s3": "never"
+      },
+      "nodeLabel": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "bt",
+          "kind": "request"
+        },
+        {
+          "from": "bt",
+          "to": "s0",
+          "kind": "miss",
+          "label": "backtrack ×2³⁰"
+        }
+      ],
+      "metrics": {
+        "state": "stack of choices",
+        "work": "2ⁿ",
+        "cost": "exponential"
+      },
+      "quiz": {
+        "question": "You must accept user-supplied input against a regex in a web service. Safest default?",
+        "options": [
+          {
+            "text": "Use a linear-time engine (RE2 / Go / Rust regex) or avoid nested quantifiers, and cap input length",
+            "correct": true,
+            "why": "Yes — linear engines rule out catastrophic backtracking entirely; length limits bound everything else."
+          },
+          {
+            "text": "Wrap the regex in try/catch",
+            "why": "Nothing is thrown — it just runs (almost) forever."
+          },
+          {
+            "text": "Compile the regex once and cache it",
+            "why": "Good for speed, but doesn't change the exponential matching."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Defending against ReDoS",
+      "body": [
+        "1) **Linear engines** for untrusted input: RE2 (C++, bindings for Java/Node/Python), Go `regexp`, Rust `regex`; .NET has `RegexOptions.NonBacktracking`, Java's is via re2j. 2) **Rewrite** patterns: no nested quantifiers over overlapping sets — `^[a-zA-Z]+( [a-zA-Z]+)*$` instead of `^([a-zA-Z]+ ?)+$`. 3) **Possessive / atomic** groups (`a++`, `(?>…)`) forbid backtracking into them.",
+        "4) **Timeouts** (.NET `matchTimeout`, a deadline in Node's worker) and **input length caps**. 5) Lint for vulnerable patterns in CI (e.g. *safe-regex*, CodeQL)."
+      ],
+      "show": [
+        "input",
+        "lin",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lin"
+      ],
+      "nodeLabel": {
+        "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "lin",
+          "kind": "request"
+        },
+        {
+          "from": "lin",
+          "to": "s0",
+          "kind": "hit",
+          "label": "O(n) — rejects fast"
+        }
+      ],
+      "metrics": {
+        "state": "set of states",
+        "work": "31 steps",
+        "cost": "linear"
+      },
+      "code": {
+        "title": "Safer regexes",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "// Vulnerable: nested quantifier over the same characters",
+              "Pattern bad  = Pattern.compile(\"^([a-zA-Z]+ ?)+$\");",
+              "// Rewritten: each character can be matched in only one way",
+              "Pattern good = Pattern.compile(\"^[a-zA-Z]+( [a-zA-Z]+)*$\");",
+              "// Possessive quantifier: never give back what it matched",
+              "Pattern poss = Pattern.compile(\"^[a-zA-Z]++( [a-zA-Z]++)*+$\");",
+              "",
+              "// Linear-time engine for untrusted patterns or input (com.google.re2j)",
+              "com.google.re2j.Pattern safe = com.google.re2j.Pattern.compile(\"^([a-zA-Z]+ ?)+$\");",
+              "boolean ok = input.length() <= 200 && safe.matcher(input).matches();"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import re",
+              "# Rewritten pattern: unambiguous, so backtracking stays linear here",
+              "NAME = re.compile(r\"[A-Za-z]+(?: [A-Za-z]+)*\")",
+              "def valid_name(s: str) -> bool:",
+              "    return len(s) <= 200 and NAME.fullmatch(s) is not None",
+              "# Python 3.11+ also supports possessive quantifiers and atomic groups: (?>...)",
+              "# For untrusted patterns: pip install google-re2"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "// Go's regexp package is RE2-based: guaranteed linear time",
+              "var name = regexp.MustCompile(`^([a-zA-Z]+ ?)+$`)",
+              "",
+              "func ValidName(s string) bool {",
+              "    return len(s) <= 200 && name.MatchString(s)",
+              "}"
+            ]
+          },
+          {
+            "lang": "node",
+            "lines": [
+              "// npm i re2 — RE2 bindings with the RegExp API",
+              "import RE2 from \"re2\";",
+              "",
+              "const name = new RE2(\"^([a-zA-Z]+ ?)+$\");      // linear-time, no ReDoS",
+              "const isValid = (s) => s.length <= 200 && name.test(s);",
+              "",
+              "// No lookbehind/backreferences in RE2 — that's the price of the guarantee."
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Where automata show up in your stack",
+      "body": [
+        "**Lexers and parsers** (compilers, SQL, JSON, template engines), **URL routers** (some compile routes into one automaton), **log pipelines** (Grok patterns in Logstash), **WAFs** and **IDS** rules (Hyperscan scans thousands of regexes at line rate with automata), **input validation**.",
+        "Public post-mortems — a WAF rule with `.*(?:.*=.*)` that took a CDN down, a whitespace-trimming regex that stalled a Q&A site — are worth reading: both were catastrophic backtracking."
+      ],
+      "show": [
+        "input",
+        "bt",
+        "lin",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "lin"
+      ],
+      "nodeSub": {
+        "input": "routes · logs · tokens",
+        "bt": "rich features",
+        "lin": "safe at scale"
+      },
+      "flows": [
+        {
+          "from": "input",
+          "to": "lin",
+          "kind": "request",
+          "label": "thousands of rules"
+        },
+        {
+          "from": "input",
+          "to": "bt",
+          "kind": "request",
+          "label": "few, trusted"
+        }
+      ],
+      "metrics": {
+        "state": "—",
+        "work": "—",
+        "cost": "choose the engine"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Regular expressions ≡ **finite automata**. A DFA matches in **O(n)**: one state, one lookup per character.",
+        "**NFA simulation** tracks a set of states → O(n·m); RE2, Go and Rust build DFA states lazily.",
+        "**Backtracking engines** add backreferences and lookarounds but can go **exponential** on nested quantifiers → **ReDoS**.",
+        "Defend: linear engines for untrusted input, unambiguous patterns, possessive/atomic groups, timeouts, length caps, linting."
+      ],
+      "show": [
+        "input",
+        "bt",
+        "lin",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "s3",
+        "lin"
+      ],
+      "warn": [
+        "bt"
+      ],
+      "nodeLabel": {
+        "input": "a a b b"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "s1",
+          "kind": "hit",
+          "label": "a"
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "kind": "hit",
+          "label": "b"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "kind": "hit",
+          "label": "b ✓"
+        }
+      ],
+      "metrics": {
+        "state": "S3",
+        "work": "1 per char",
+        "cost": "O(n)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Implement regex matching with . and *”",
+      "body": [
+        "`isMatch(s, p)` where `.` matches any char and `x*` matches zero or more of the previous element. E.g. `isMatch(\"aab\", \"c*a*b\") = true`."
+      ],
+      "show": [
+        "input",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "nodeSub": {
+        "s0": "c* → skip",
+        "s1": "a* → aa",
+        "s2": "b → b",
+        "s3": "✓"
+      },
+      "nodeLabel": {
+        "input": "aab vs c*a*b"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "s1",
+          "kind": "hit"
+        },
+        {
+          "from": "s1",
+          "to": "s2",
+          "kind": "hit"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "state": "dp[i][j]",
+        "work": "|s|·|p|",
+        "cost": "O(n·m)"
+      },
+      "answer": [
+        "Naive recursion backtracks exponentially — the same ReDoS issue. Use **DP**: `dp[i][j]` = does `s[i:]` match `p[j:]`.",
+        "`first = i < len(s) and p[j] in {s[i], '.'}`. If `p[j+1] == '*'`: `dp[i][j] = dp[i][j+2]` (use zero) `or (first and dp[i+1][j])` (use one more). Else `dp[i][j] = first and dp[i+1][j+1]`.",
+        "O(|s|·|p|) time and space (O(|p|) with a rolling row). Memoised recursion is equally fine.",
+        "Bonus: mention that real engines compile to an NFA instead, and that this DP is effectively an NFA simulation."
+      ]
+    }
+  ]
+}
