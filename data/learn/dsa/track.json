@@ -159,7 +159,9 @@
           "id": "tries",
           "title": "Tries",
           "summary": "Prefix trees for autocomplete, routers and IP lookups.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "b-trees",

@@ -1,0 +1,770 @@
+{
+  "id": "tries",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Trees",
+  "title": "Tries",
+  "subtitle": "Autocomplete ran `LIKE 'ca%'` against 5 million product names on every keystroke. A trie turns “what starts with ca?” into walking two nodes.",
+  "minutes": 12,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "A tree where each edge is a character",
+      "step": 2
+    },
+    {
+      "text": "Prefix lookups in O(prefix length)",
+      "step": 3
+    },
+    {
+      "text": "Ranking suggestions with per-node top-k",
+      "step": 6
+    },
+    {
+      "text": "Compressed tries in routers and IP tables",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "prefix",
+      "label": "Prefix"
+    },
+    {
+      "id": "steps",
+      "label": "Nodes walked"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "query",
+      "label": "Search box",
+      "icon": "user",
+      "x": 130,
+      "y": 90,
+      "tone": "amber"
+    },
+    {
+      "id": "out",
+      "label": "Suggestions",
+      "icon": "star",
+      "x": 870,
+      "y": 90,
+      "tone": "green"
+    },
+    {
+      "id": "root",
+      "label": "root",
+      "icon": "split",
+      "x": 500,
+      "y": 90,
+      "tone": "violet"
+    },
+    {
+      "id": "c",
+      "label": "c",
+      "icon": "grid",
+      "x": 300,
+      "y": 210,
+      "tone": "cyan"
+    },
+    {
+      "id": "d",
+      "label": "d",
+      "icon": "grid",
+      "x": 720,
+      "y": 210,
+      "tone": "cyan"
+    },
+    {
+      "id": "ca",
+      "label": "a",
+      "sub": "\"ca\"",
+      "icon": "grid",
+      "x": 300,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "do",
+      "label": "o",
+      "sub": "\"do\"",
+      "icon": "grid",
+      "x": 720,
+      "y": 340,
+      "tone": "cyan"
+    },
+    {
+      "id": "car",
+      "label": "r",
+      "sub": "car ●",
+      "icon": "grid",
+      "x": 160,
+      "y": 460,
+      "tone": "green"
+    },
+    {
+      "id": "cat",
+      "label": "t",
+      "sub": "cat ●",
+      "icon": "grid",
+      "x": 440,
+      "y": 460,
+      "tone": "green"
+    },
+    {
+      "id": "dog",
+      "label": "g",
+      "sub": "dog ●",
+      "icon": "grid",
+      "x": 720,
+      "y": 460,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "c"
+    },
+    {
+      "from": "root",
+      "to": "d"
+    },
+    {
+      "from": "c",
+      "to": "ca"
+    },
+    {
+      "from": "ca",
+      "to": "car"
+    },
+    {
+      "from": "ca",
+      "to": "cat"
+    },
+    {
+      "from": "d",
+      "to": "do"
+    },
+    {
+      "from": "do",
+      "to": "dog"
+    },
+    {
+      "from": "query",
+      "to": "root",
+      "optional": true
+    },
+    {
+      "from": "ca",
+      "to": "out",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "A database query per keystroke",
+      "body": [
+        "The search box calls `SELECT name FROM products WHERE name LIKE 'ca%' ORDER BY sales DESC LIMIT 5` on every keystroke. With 5 M products and thousands of typists, the database melts.",
+        "A B-tree index helps for a pure prefix, but each keystroke still means a round trip and a range scan sorted by sales."
+      ],
+      "show": [
+        "query",
+        "out"
+      ],
+      "warn": [
+        "query"
+      ],
+      "nodeSub": {
+        "query": "LIKE 'ca%' × every key",
+        "out": "?"
+      },
+      "nodeLabel": {
+        "query": "\"ca\""
+      },
+      "metrics": {
+        "prefix": "ca",
+        "steps": "range scan",
+        "cost": "DB round trip"
+      },
+      "quiz": {
+        "question": "Which in-memory structure answers “all words starting with ca” fastest?",
+        "options": [
+          {
+            "text": "A tree where each level is the next character (a trie)",
+            "correct": true,
+            "why": "Yes — follow c → a and everything below is a completion. Cost depends on the prefix length, not on 5 M."
+          },
+          {
+            "text": "A hash set of all names",
+            "why": "Hashing can only test whole names; prefixes need a scan."
+          },
+          {
+            "text": "A sorted array with binary search",
+            "why": "Works (lower bound of 'ca'), but you still collect and rank results; tries make ranking per prefix cheap."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "One character per edge",
+      "body": [
+        "A **trie** (from re*trie*val) stores strings by their characters: the root is the empty prefix, each edge adds one character, and a node is marked ● if a word **ends** there.",
+        "Words sharing a prefix share the path: car, cat and cart all go through c → a. Lookup cost is **O(length of the word)** — independent of how many words are stored."
+      ],
+      "show": [
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "car",
+        "cat",
+        "dog"
+      ],
+      "metrics": {
+        "prefix": "—",
+        "steps": "—",
+        "cost": "O(L)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Prefix search: walk, then collect",
+      "body": [
+        "Typing **“ca”**: walk root → c → a. **Two steps**. Every word in the subtree below “ca” is a valid completion: car, cat.",
+        "No match is just as fast: “cz” fails at the first missing child."
+      ],
+      "show": [
+        "query",
+        "out",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "ca"
+      ],
+      "dim": [
+        "d",
+        "do",
+        "dog"
+      ],
+      "nodeLabel": {
+        "query": "\"ca\"",
+        "out": "car, cat"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "c",
+          "kind": "request",
+          "label": "c"
+        },
+        {
+          "from": "c",
+          "to": "ca",
+          "kind": "request",
+          "label": "a"
+        },
+        {
+          "from": "ca",
+          "to": "out",
+          "kind": "response",
+          "label": "subtree"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "ca",
+          "text": "2 steps",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "prefix": "ca",
+        "steps": "2 + results",
+        "cost": "O(L + k)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Insert: walk and create",
+      "body": [
+        "Insert **“cart”**: walk c → a → r (all exist), create a child `t` under r, and mark it ●. Each insert touches at most L nodes.",
+        "Children can be stored as a fixed array (26 slots: fastest, wasteful), a **hash map** (flexible, Unicode-friendly), or a sorted list (compact)."
+      ],
+      "show": [
+        "query",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "car"
+      ],
+      "nodeSub": {
+        "car": "car ● → new child t"
+      },
+      "nodeLabel": {
+        "query": "insert \"cart\""
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "c",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "ca",
+          "kind": "request"
+        },
+        {
+          "from": "ca",
+          "to": "car",
+          "kind": "request",
+          "label": "+ t"
+        }
+      ],
+      "metrics": {
+        "prefix": "cart",
+        "steps": "4",
+        "cost": "O(L)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Insert, exact match, and prefix completions with a limit. The collection step is a DFS of the subtree — in alphabetical order if children are visited in order."
+      ],
+      "show": [
+        "query",
+        "out",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "ca"
+      ],
+      "nodeLabel": {
+        "query": "\"ca\"",
+        "out": "car, cart, cat"
+      },
+      "metrics": {
+        "prefix": "ca",
+        "steps": "2",
+        "cost": "O(L + k)"
+      },
+      "code": {
+        "title": "A trie with prefix completion",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "class TrieNode {",
+              "  children = new Map();   // char → TrieNode",
+              "  isWord = false;",
+              "}",
+              "",
+              "class Trie {",
+              "  root = new TrieNode();",
+              "",
+              "  insert(word) {",
+              "    let node = this.root;",
+              "    for (const ch of word) {",
+              "      if (!node.children.has(ch)) node.children.set(ch, new TrieNode());",
+              "      node = node.children.get(ch);",
+              "    }",
+              "    node.isWord = true;",
+              "  }",
+              "",
+              "  #find(prefix) {",
+              "    let node = this.root;",
+              "    for (const ch of prefix) {",
+              "      node = node.children.get(ch);",
+              "      if (!node) return null;               // no word has this prefix",
+              "    }",
+              "    return node;",
+              "  }",
+              "",
+              "  has(word) { return this.#find(word)?.isWord === true; }",
+              "",
+              "  complete(prefix, limit = 5) {",
+              "    const start = this.#find(prefix);",
+              "    const out = [];",
+              "    const dfs = (node, path) => {",
+              "      if (out.length >= limit) return;",
+              "      if (node.isWord) out.push(path);",
+              "      for (const [ch, child] of [...node.children].sort()) dfs(child, path + ch);",
+              "    };",
+              "    if (start) dfs(start, prefix);",
+              "    return out;",
+              "  }",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "final class Trie {",
+              "    private static final class Node {",
+              "        final TreeMap<Character, Node> children = new TreeMap<>();   // ordered → alphabetical",
+              "        boolean isWord;",
+              "    }",
+              "    private final Node root = new Node();",
+              "",
+              "    void insert(String word) {",
+              "        Node node = root;",
+              "        for (char ch : word.toCharArray()) node = node.children.computeIfAbsent(ch, c -> new Node());",
+              "        node.isWord = true;",
+              "    }",
+              "",
+              "    List<String> complete(String prefix, int limit) {",
+              "        Node node = root;",
+              "        for (char ch : prefix.toCharArray()) {",
+              "            node = node.children.get(ch);",
+              "            if (node == null) return List.of();",
+              "        }",
+              "        List<String> out = new ArrayList<>();",
+              "        collect(node, new StringBuilder(prefix), out, limit);",
+              "        return out;",
+              "    }",
+              "",
+              "    private void collect(Node node, StringBuilder path, List<String> out, int limit) {",
+              "        if (out.size() >= limit) return;",
+              "        if (node.isWord) out.add(path.toString());",
+              "        for (var e : node.children.entrySet()) {",
+              "            path.append(e.getKey());",
+              "            collect(e.getValue(), path, out, limit);",
+              "            path.setLength(path.length() - 1);",
+              "        }",
+              "    }",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "class Trie:",
+              "    def __init__(self):",
+              "        self.root = {}                   # nested dicts; \"$\" marks end of word",
+              "",
+              "    def insert(self, word: str) -> None:",
+              "        node = self.root",
+              "        for ch in word:",
+              "            node = node.setdefault(ch, {})",
+              "        node[\"$\"] = True",
+              "",
+              "    def complete(self, prefix: str, limit: int = 5) -> list[str]:",
+              "        node = self.root",
+              "        for ch in prefix:",
+              "            if ch not in node:",
+              "                return []",
+              "            node = node[ch]",
+              "        out, stack = [], [(node, prefix)]",
+              "        while stack and len(out) < limit:",
+              "            node, path = stack.pop()",
+              "            if \"$\" in node:",
+              "                out.append(path)",
+              "            for ch in sorted((k for k in node if k != \"$\"), reverse=True):",
+              "                stack.append((node[ch], path + ch))",
+              "        return out"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Ranking: store the best few at each node",
+      "body": [
+        "Users want the **most popular** completions, not alphabetical ones. Walking the whole “a” subtree (millions of words) per keystroke is too slow.",
+        "Precompute: each node keeps the **top-k completions** (by sales or search count) for its prefix. A keystroke becomes **walk L nodes, return a stored list**: O(L). Rebuild offline (hourly) or update top-k lists on the path when counts change."
+      ],
+      "show": [
+        "query",
+        "out",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "ca"
+      ],
+      "nodeSub": {
+        "ca": "top-5 cached",
+        "c": "top-5 cached",
+        "root": "top-5 cached"
+      },
+      "nodeLabel": {
+        "query": "\"ca\"",
+        "out": "cat food, car seat, …"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "c",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "ca",
+          "kind": "request"
+        },
+        {
+          "from": "ca",
+          "to": "out",
+          "kind": "hit",
+          "label": "stored list"
+        }
+      ],
+      "metrics": {
+        "prefix": "ca",
+        "steps": "2",
+        "cost": "O(L)"
+      },
+      "goodToKnow": "Memory grows with nodes × k. Production typeahead often caps it by caching top-k only for prefixes up to a few characters and falling back to a search index for longer ones."
+    },
+    {
+      "kind": "concept",
+      "title": "Compressed tries: radix trees",
+      "body": [
+        "Plain tries waste nodes on long chains with one child (“i-n-t-e-r-n-a-t-i-o-n-a-l”). A **radix tree** (Patricia trie) collapses each chain into a single edge labelled with the whole substring.",
+        "Radix trees route HTTP requests in **Go's httprouter**, **Fastify's find-my-way** and many API gateways: `/users/:id/orders` is matched by walking a handful of edges, regardless of how many routes exist. Redis uses one (`rax`) for streams and cluster keys."
+      ],
+      "show": [
+        "query",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "nodeSub": {
+        "car": "handler ●",
+        "cat": "handler ●",
+        "dog": "handler ●",
+        "ca": "param",
+        "do": ""
+      },
+      "nodeLabel": {
+        "c": "/users",
+        "ca": "/:id",
+        "car": "/orders",
+        "cat": "/profile",
+        "d": "/health",
+        "do": "/live",
+        "dog": "/ready",
+        "query": "GET /users/42/orders"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "c",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "ca",
+          "kind": "request",
+          "label": "id = 42"
+        },
+        {
+          "from": "ca",
+          "to": "car",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "prefix": "path",
+        "steps": "3",
+        "cost": "O(path length)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Longest-prefix match: IP routing",
+      "body": [
+        "A router holds routes like `10.0.0.0/8 → A`, `10.1.0.0/16 → B`, `10.1.2.0/24 → C`. For a packet to `10.1.2.7` it must pick the **most specific** (longest) matching prefix: C.",
+        "A **binary trie over address bits** answers it by walking the bits and remembering the last route seen. Real routers use compressed multibit tries (and TCAM hardware); Linux uses an LC-trie for its FIB."
+      ],
+      "show": [
+        "query",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "car"
+      ],
+      "nodeLabel": {
+        "c": "10/8 → A",
+        "ca": "10.1/16 → B",
+        "car": "10.1.2/24 → C",
+        "cat": "10.1.9/24 → D",
+        "d": "192.168/16",
+        "do": "…",
+        "dog": "…",
+        "query": "10.1.2.7"
+      },
+      "flows": [
+        {
+          "from": "query",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "c",
+          "kind": "request",
+          "label": "match A"
+        },
+        {
+          "from": "c",
+          "to": "ca",
+          "kind": "request",
+          "label": "match B"
+        },
+        {
+          "from": "ca",
+          "to": "car",
+          "kind": "hit",
+          "label": "match C — longest"
+        }
+      ],
+      "metrics": {
+        "prefix": "10.1.2.7",
+        "steps": "≤ 32 bits",
+        "cost": "O(address bits)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "A **trie** stores strings character by character; shared prefixes share paths.",
+        "Lookup, insert and prefix search are **O(L)** — independent of the number of words.",
+        "Cache **top-k per node** for instant ranked autocomplete.",
+        "**Radix trees** compress chains: HTTP routers, Redis. **Bitwise tries**: IP longest-prefix match."
+      ],
+      "show": [
+        "query",
+        "out",
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "ca"
+      ],
+      "nodeLabel": {
+        "query": "\"ca\"",
+        "out": "car, cat"
+      },
+      "metrics": {
+        "prefix": "ca",
+        "steps": "2",
+        "cost": "O(L)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Find all dictionary words on a Boggle board”",
+      "body": [
+        "Given a grid of letters and a dictionary of 100k words, find every word you can trace through adjacent cells."
+      ],
+      "show": [
+        "root",
+        "c",
+        "d",
+        "ca",
+        "car",
+        "cat",
+        "do",
+        "dog"
+      ],
+      "focus": [
+        "root"
+      ],
+      "metrics": {
+        "prefix": "grid paths",
+        "steps": "pruned DFS",
+        "cost": "one pass"
+      },
+      "answer": [
+        "**Naive:** search the grid for each word — 100k DFS runs.",
+        "**Trie:** put the dictionary in a trie. DFS from every cell, moving down the trie **as you move through the grid**; stop as soon as the current path isn't a prefix (the trie node has no such child).",
+        "When you reach a ● node, record the word and unmark it (avoid duplicates). Prune leaf trie nodes after use to speed up later searches.",
+        "Complexity is bounded by cells × 8^(max word length) but pruning makes it fast in practice; the trie is what turns 100k searches into one."
+      ]
+    }
+  ]
+}
