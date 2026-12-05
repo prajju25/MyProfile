@@ -1,0 +1,1047 @@
+{
+  "id": "string-matching",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Strings & Text",
+  "title": "String Matching: KMP & Rabin-Karp",
+  "subtitle": "A log-search feature slowed to a crawl on machine-generated logs full of repeated characters. The naive search re-checked the same text again and again — KMP never moves backwards, and Rabin-Karp's rolling hash checks a whole window in O(1).",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why naive search is O(n·m)",
+      "step": 1
+    },
+    {
+      "text": "KMP: the failure (prefix) table",
+      "step": 3
+    },
+    {
+      "text": "KMP search never backs up in the text",
+      "step": 4
+    },
+    {
+      "text": "Rabin-Karp: rolling hash over a window",
+      "step": 6
+    },
+    {
+      "text": "What real tools use: Boyer-Moore, Aho-Corasick, suffix arrays",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "shift",
+      "label": "Shift"
+    },
+    {
+      "id": "compares",
+      "label": "Comparisons"
+    },
+    {
+      "id": "cost",
+      "label": "Complexity"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "t0",
+      "label": "·",
+      "sub": "text[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "sub": "text[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "sub": "text[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "sub": "text[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "sub": "text[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "sub": "text[5]",
+      "icon": "grid",
+      "x": 770,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "sub": "text[6]",
+      "icon": "grid",
+      "x": 910,
+      "y": 140,
+      "tone": "cyan"
+    },
+    {
+      "id": "p0",
+      "label": "·",
+      "sub": "pat[0]",
+      "icon": "grid",
+      "x": 70,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "p1",
+      "label": "·",
+      "sub": "pat[1]",
+      "icon": "grid",
+      "x": 210,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "p2",
+      "label": "·",
+      "sub": "pat[2]",
+      "icon": "grid",
+      "x": 350,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "p3",
+      "label": "·",
+      "sub": "pat[3]",
+      "icon": "grid",
+      "x": 490,
+      "y": 380,
+      "tone": "violet"
+    },
+    {
+      "id": "p4",
+      "label": "·",
+      "sub": "pat[4]",
+      "icon": "grid",
+      "x": 630,
+      "y": 380,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "t0",
+      "to": "p0",
+      "optional": true
+    },
+    {
+      "from": "t1",
+      "to": "p1",
+      "optional": true
+    },
+    {
+      "from": "t2",
+      "to": "p2",
+      "optional": true
+    },
+    {
+      "from": "t3",
+      "to": "p3",
+      "optional": true
+    },
+    {
+      "from": "t4",
+      "to": "p4",
+      "optional": true
+    },
+    {
+      "from": "t1",
+      "to": "p0",
+      "optional": true
+    },
+    {
+      "from": "t2",
+      "to": "p1",
+      "optional": true
+    },
+    {
+      "from": "t3",
+      "to": "p2",
+      "optional": true
+    },
+    {
+      "from": "t4",
+      "to": "p3",
+      "optional": true
+    },
+    {
+      "from": "t5",
+      "to": "p4",
+      "optional": true
+    },
+    {
+      "from": "t2",
+      "to": "p0",
+      "optional": true
+    },
+    {
+      "from": "t3",
+      "to": "p1",
+      "optional": true
+    },
+    {
+      "from": "t4",
+      "to": "p2",
+      "optional": true
+    },
+    {
+      "from": "t5",
+      "to": "p3",
+      "optional": true
+    },
+    {
+      "from": "t6",
+      "to": "p4",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Searching logs full of repeats",
+      "body": [
+        "Support asks for every log line containing a trace pattern. The search tries each start position and compares characters until a mismatch. On normal text that's fine; on machine output like `AAAA…AAAB` searching for `AAAAB`, almost every start position matches for a long time before failing.",
+        "Worst case: **n · m** comparisons — 1 GB of logs × a 1 KB pattern is 10¹² steps."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "t4",
+        "p4"
+      ],
+      "warn": [
+        "t4",
+        "p4"
+      ],
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t0",
+          "to": "p0",
+          "kind": "hit"
+        },
+        {
+          "from": "t1",
+          "to": "p1",
+          "kind": "hit"
+        },
+        {
+          "from": "t2",
+          "to": "p2",
+          "kind": "hit"
+        },
+        {
+          "from": "t3",
+          "to": "p3",
+          "kind": "hit"
+        },
+        {
+          "from": "t4",
+          "to": "p4",
+          "kind": "miss",
+          "label": "A ≠ C"
+        }
+      ],
+      "metrics": {
+        "shift": "0",
+        "compares": "5",
+        "cost": "O(n·m) worst"
+      },
+      "quiz": {
+        "question": "After matching ABAB and failing on the 5th character, what does naive search do next?",
+        "options": [
+          {
+            "text": "Shifts the pattern by one and re-compares from its start — re-reading text it already saw",
+            "correct": true,
+            "why": "Yes — and that wasted re-reading is exactly what KMP eliminates."
+          },
+          {
+            "text": "Jumps past all the characters it already matched",
+            "why": "That would miss the real match, which starts inside the part already matched."
+          },
+          {
+            "text": "Stops: the pattern isn't in the text",
+            "why": "The match is at position 2."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The insight: we already know what we read",
+      "body": [
+        "We matched `ABAB` before failing. Its last two characters `AB` are also the pattern's first two. So the pattern can slide so that its prefix `AB` sits on those characters — **without re-reading them**.",
+        "For each prefix of the pattern, precompute: *the length of the longest proper prefix that is also a suffix*. That's the **failure table** (a.k.a. prefix function, LPS array)."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "t2",
+        "t3",
+        "p0",
+        "p1"
+      ],
+      "nodeSub": {
+        "t2": "already read",
+        "t3": "already read",
+        "p0": "prefix AB",
+        "p1": "prefix AB"
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "p0",
+          "kind": "hit",
+          "label": "reuse"
+        },
+        {
+          "from": "t3",
+          "to": "p1",
+          "kind": "hit",
+          "label": "reuse"
+        }
+      ],
+      "metrics": {
+        "shift": "→ 2",
+        "compares": "0 extra",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Building the failure table",
+      "body": [
+        "For `ABABC`: `A` → 0, `AB` → 0, `ABA` → 1 (`A`), `ABAB` → 2 (`AB`), `ABABC` → 0.",
+        "It's built in **O(m)** by running the same matching logic against the pattern itself: keep a length `k`; on a match extend it, on a mismatch fall back to `fail[k−1]`."
+      ],
+      "show": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "p2",
+        "p3"
+      ],
+      "nodeSub": {
+        "p0": "fail 0",
+        "p1": "fail 0",
+        "p2": "fail 1",
+        "p3": "fail 2",
+        "p4": "fail 0"
+      },
+      "nodeLabel": {
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "metrics": {
+        "shift": "—",
+        "compares": "O(m)",
+        "cost": "O(m) build"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "KMP search: the text pointer only moves forward",
+      "body": [
+        "Mismatch at `pat[4]` after 4 matches → `j = fail[3] = 2`. Compare `text[4]` with `pat[2]`: `A = A`. Then `B = B`, `C = C` → **match at index 2**.",
+        "Each text character is consumed once; fallbacks are paid for by earlier advances. Total **O(n + m)**, no matter how repetitive the input — and it works on a **stream**, since it never looks back."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeSub": {
+        "p0": "fail 0",
+        "p1": "fail 0",
+        "p2": "fail 1",
+        "p3": "fail 2",
+        "p4": "fail 0",
+        "t2": "match starts",
+        "t4": "i stays"
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t4",
+          "to": "p2",
+          "kind": "hit",
+          "label": "j = fail[3] = 2"
+        },
+        {
+          "from": "t5",
+          "to": "p3",
+          "kind": "hit"
+        },
+        {
+          "from": "t6",
+          "to": "p4",
+          "kind": "hit",
+          "label": "found @2"
+        }
+      ],
+      "metrics": {
+        "shift": "2",
+        "compares": "8 total",
+        "cost": "O(n + m)"
+      },
+      "code": {
+        "title": "Knuth-Morris-Pratt",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function failureTable(pat) {",
+              "  const fail = new Array(pat.length).fill(0);",
+              "  for (let i = 1, k = 0; i < pat.length; i++) {",
+              "    while (k > 0 && pat[i] !== pat[k]) k = fail[k - 1];",
+              "    if (pat[i] === pat[k]) k++;",
+              "    fail[i] = k;",
+              "  }",
+              "  return fail;",
+              "}",
+              "",
+              "function kmpSearch(text, pat) {",
+              "  if (pat.length === 0) return [];",
+              "  const fail = failureTable(pat);",
+              "  const hits = [];",
+              "  for (let i = 0, j = 0; i < text.length; i++) {",
+              "    while (j > 0 && text[i] !== pat[j]) j = fail[j - 1];",
+              "    if (text[i] === pat[j]) j++;",
+              "    if (j === pat.length) {",
+              "      hits.push(i - j + 1);",
+              "      j = fail[j - 1];",
+              "    }",
+              "  }",
+              "  return hits;",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int[] failureTable(String pat) {",
+              "    int[] fail = new int[pat.length()];",
+              "    for (int i = 1, k = 0; i < pat.length(); i++) {",
+              "        while (k > 0 && pat.charAt(i) != pat.charAt(k)) k = fail[k - 1];",
+              "        if (pat.charAt(i) == pat.charAt(k)) k++;",
+              "        fail[i] = k;",
+              "    }",
+              "    return fail;",
+              "}",
+              "",
+              "static List<Integer> kmpSearch(String text, String pat) {",
+              "    List<Integer> hits = new ArrayList<>();",
+              "    if (pat.isEmpty()) return hits;",
+              "    int[] fail = failureTable(pat);",
+              "    for (int i = 0, j = 0; i < text.length(); i++) {",
+              "        while (j > 0 && text.charAt(i) != pat.charAt(j)) j = fail[j - 1];",
+              "        if (text.charAt(i) == pat.charAt(j)) j++;",
+              "        if (j == pat.length()) {",
+              "            hits.add(i - j + 1);",
+              "            j = fail[j - 1];",
+              "        }",
+              "    }",
+              "    return hits;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def failure_table(pat: str) -> list[int]:",
+              "    fail = [0] * len(pat)",
+              "    k = 0                                   # length of current matched prefix",
+              "    for i in range(1, len(pat)):",
+              "        while k > 0 and pat[i] != pat[k]:",
+              "            k = fail[k - 1]                 # fall back to a shorter border",
+              "        if pat[i] == pat[k]:",
+              "            k += 1",
+              "        fail[i] = k",
+              "    return fail",
+              "",
+              "def kmp_search(text: str, pat: str) -> list[int]:",
+              "    \"\"\"All start indexes of pat in text, in O(n + m).\"\"\"",
+              "    if not pat:",
+              "        return []",
+              "    fail, hits, j = failure_table(pat), [], 0",
+              "    for i, ch in enumerate(text):           # i never moves backwards",
+              "        while j > 0 and ch != pat[j]:",
+              "            j = fail[j - 1]",
+              "        if ch == pat[j]:",
+              "            j += 1",
+              "        if j == len(pat):",
+              "            hits.append(i - j + 1)",
+              "            j = fail[j - 1]                 # keep going for overlapping matches",
+              "    return hits"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func failureTable(pat string) []int {",
+              "    fail := make([]int, len(pat))",
+              "    for i, k := 1, 0; i < len(pat); i++ {",
+              "        for k > 0 && pat[i] != pat[k] {",
+              "            k = fail[k-1]",
+              "        }",
+              "        if pat[i] == pat[k] {",
+              "            k++",
+              "        }",
+              "        fail[i] = k",
+              "    }",
+              "    return fail",
+              "}",
+              "",
+              "// KMPSearch works on bytes; fine for ASCII/UTF-8 byte patterns.",
+              "func KMPSearch(text, pat string) []int {",
+              "    if pat == \"\" {",
+              "        return nil",
+              "    }",
+              "    fail, hits, j := failureTable(pat), []int{}, 0",
+              "    for i := 0; i < len(text); i++ {",
+              "        for j > 0 && text[i] != pat[j] {",
+              "            j = fail[j-1]",
+              "        }",
+              "        if text[i] == pat[j] {",
+              "            j++",
+              "        }",
+              "        if j == len(pat) {",
+              "            hits = append(hits, i-j+1)",
+              "            j = fail[j-1]",
+              "        }",
+              "    }",
+              "    return hits",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "Many patterns, or similar documents?",
+      "body": [
+        "KMP is great for one pattern. But plagiarism checks, duplicate-chunk detection in backups, and *“find any of these 10,000 substrings”* need something else: a way to compare a **whole window** of text at once."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "dim": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "metrics": {
+        "shift": "—",
+        "compares": "?",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "How can a length-m window be compared to a pattern in O(1) as the window slides?",
+        "options": [
+          {
+            "text": "Keep a hash of the window and update it by removing the outgoing char and adding the incoming one",
+            "correct": true,
+            "why": "Exactly — a rolling hash. Compare hashes; only verify characters when the hashes are equal."
+          },
+          {
+            "text": "Recompute a hash of the full window at each position",
+            "why": "That's O(m) per position — back to O(n·m)."
+          },
+          {
+            "text": "Sort the window's characters",
+            "why": "Loses order, and costs O(m log m) per window."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Rabin-Karp: the rolling hash",
+      "body": [
+        "Treat a window as a number in base `B` modulo a prime `M`: `h = (c₀·B^(m−1) + … + c_(m−1)) mod M`. Sliding by one: `h = ((h − out·B^(m−1))·B + in) mod M` — **O(1)**.",
+        "Equal hashes → **verify** the characters (collisions are possible). Expected **O(n + m)**; worst case O(n·m) with an adversarial input, which is why production code uses large or randomised moduli."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "dim": [
+        "t0",
+        "t1"
+      ],
+      "nodeSub": {
+        "t1": "− out",
+        "t6": "+ in",
+        "p4": "hash(pat)"
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t6",
+          "to": "p4",
+          "kind": "hit",
+          "label": "hash equal → verify"
+        }
+      ],
+      "metrics": {
+        "shift": "2",
+        "compares": "1 hash + verify",
+        "cost": "O(n + m) expected"
+      },
+      "code": {
+        "title": "Rabin-Karp",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "static List<Integer> rabinKarp(String text, String pat) {",
+              "    final long base = 256, mod = 1_000_000_007L;",
+              "    int n = text.length(), m = pat.length();",
+              "    List<Integer> hits = new ArrayList<>();",
+              "    if (m == 0 || m > n) return hits;",
+              "    long high = 1, hp = 0, hw = 0;",
+              "    for (int i = 0; i < m - 1; i++) high = high * base % mod;",
+              "    for (int i = 0; i < m; i++) {",
+              "        hp = (hp * base + pat.charAt(i)) % mod;",
+              "        hw = (hw * base + text.charAt(i)) % mod;",
+              "    }",
+              "    for (int i = 0; i + m <= n; i++) {",
+              "        if (hp == hw && text.regionMatches(i, pat, 0, m)) hits.add(i);",
+              "        if (i + m < n) {",
+              "            hw = (hw - text.charAt(i) * high % mod + mod) % mod;   // keep it non-negative",
+              "            hw = (hw * base + text.charAt(i + m)) % mod;",
+              "        }",
+              "    }",
+              "    return hits;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def rabin_karp(text: str, pat: str, base: int = 256, mod: int = 1_000_000_007) -> list[int]:",
+              "    n, m = len(text), len(pat)",
+              "    if m == 0 or m > n:",
+              "        return []",
+              "    high = pow(base, m - 1, mod)             # weight of the outgoing character",
+              "    hp = hw = 0",
+              "    for i in range(m):",
+              "        hp = (hp * base + ord(pat[i])) % mod",
+              "        hw = (hw * base + ord(text[i])) % mod",
+              "    hits = []",
+              "    for i in range(n - m + 1):",
+              "        if hp == hw and text[i:i + m] == pat:  # verify: hashes can collide",
+              "            hits.append(i)",
+              "        if i + m < n:                          # roll: drop text[i], add text[i+m]",
+              "            hw = ((hw - ord(text[i]) * high) * base + ord(text[i + m])) % mod",
+              "    return hits"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Rolling hashes in real systems",
+      "body": [
+        "**rsync** sends only changed blocks: a cheap rolling checksum finds blocks the receiver already has at *any* offset. **Backup and dedup tools** (restic, borg) use **content-defined chunking**: cut a chunk wherever the rolling hash's low bits are zero, so an insertion only changes nearby chunks.",
+        "**Plagiarism detection** (winnowing, as in MOSS) hashes every k-gram and compares fingerprints across documents."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "focus": [
+        "t2",
+        "t5"
+      ],
+      "nodeSub": {
+        "t0": "",
+        "t1": "",
+        "t2": "cut ✂",
+        "t3": "",
+        "t4": "",
+        "t5": "cut ✂",
+        "t6": ""
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C"
+      },
+      "metrics": {
+        "shift": "—",
+        "compares": "per byte",
+        "cost": "O(1) per slide"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What grep, editors and search engines use",
+      "body": [
+        "**Boyer-Moore** (and its simplified Horspool form) compares from the pattern's **end** and can skip up to m characters on a mismatch — sublinear on typical text; GNU grep is built around it. **Aho-Corasick** builds a trie of many patterns plus failure links (KMP generalised) to find all of them in one pass — antivirus signatures, content filters, `grep -F -f words.txt`.",
+        "For repeated queries over a fixed corpus, **index** the text instead: suffix arrays, FM-index (genome aligners), or inverted indexes (search engines)."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "p4",
+        "t4"
+      ],
+      "nodeSub": {
+        "p4": "compare last first",
+        "t4": "skip on mismatch"
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t4",
+          "to": "p4",
+          "kind": "miss",
+          "label": "skip ahead"
+        }
+      ],
+      "metrics": {
+        "shift": "up to m",
+        "compares": "≈ n/m best",
+        "cost": "sublinear typical"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Naive search: **O(n·m)** worst case on repetitive input.",
+        "**KMP**: failure table in O(m); the text pointer never moves back → **O(n + m)**, stream-friendly.",
+        "**Rabin-Karp**: rolling hash → O(1) per slide; verify on equal hashes. Powers rsync, dedup chunking and plagiarism checks.",
+        "Real tools: **Boyer-Moore** (grep), **Aho-Corasick** (many patterns), **indexes** for repeated queries."
+      ],
+      "show": [
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6",
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "focus": [
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeSub": {
+        "p0": "fail 0",
+        "p1": "fail 0",
+        "p2": "fail 1",
+        "p3": "fail 2",
+        "p4": "fail 0"
+      },
+      "nodeLabel": {
+        "t0": "A",
+        "t1": "B",
+        "t2": "A",
+        "t3": "B",
+        "t4": "A",
+        "t5": "B",
+        "t6": "C",
+        "p0": "A",
+        "p1": "B",
+        "p2": "A",
+        "p3": "B",
+        "p4": "C"
+      },
+      "flows": [
+        {
+          "from": "t2",
+          "to": "p0",
+          "kind": "hit"
+        },
+        {
+          "from": "t3",
+          "to": "p1",
+          "kind": "hit"
+        },
+        {
+          "from": "t4",
+          "to": "p2",
+          "kind": "hit"
+        },
+        {
+          "from": "t5",
+          "to": "p3",
+          "kind": "hit"
+        },
+        {
+          "from": "t6",
+          "to": "p4",
+          "kind": "hit",
+          "label": "found @2"
+        }
+      ],
+      "metrics": {
+        "shift": "2",
+        "compares": "8",
+        "cost": "O(n + m)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Shortest palindrome by adding characters in front”",
+      "body": [
+        "Given `s`, add the fewest characters to its front to make it a palindrome. E.g. `aacecaaa` → `aaacecaaa`."
+      ],
+      "show": [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4"
+      ],
+      "nodeSub": {
+        "p0": "",
+        "p1": "",
+        "p2": "",
+        "p3": "",
+        "p4": ""
+      },
+      "nodeLabel": {
+        "p0": "a",
+        "p1": "a",
+        "p2": "c",
+        "p3": "e",
+        "p4": "c"
+      },
+      "metrics": {
+        "shift": "—",
+        "compares": "O(n)",
+        "cost": "O(n)"
+      },
+      "answer": [
+        "We need the **longest palindromic prefix** of `s`; the rest, reversed, goes in front.",
+        "Build `t = s + \"#\" + reverse(s)` and compute its **KMP failure table**. The last value is the length of the longest prefix of `s` that equals a suffix of `reverse(s)` — i.e. the longest palindromic prefix. `#` stops it running past `s`.",
+        "Answer: `reverse(s[k:]) + s`, in **O(n)**. (Brute force checking each prefix is O(n²).)",
+        "Shows you can reuse the prefix function beyond plain search — the same trick finds a string's period: `n − fail[n−1]`."
+      ]
+    }
+  ]
+}

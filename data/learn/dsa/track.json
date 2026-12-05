@@ -315,8 +315,10 @@
         {
           "id": "string-matching",
           "title": "String Matching: KMP & Rabin-Karp",
-          "summary": "Find a pattern without re-scanning the text.",
-          "status": "soon"
+          "summary": "Find a pattern in text without backing up: failure tables and rolling hashes.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "compression",
