@@ -7,6 +7,7 @@
   "subtitle": "Autocomplete ran `LIKE 'ca%'` against 5 million product names on every keystroke. A trie turns “what starts with ca?” into walking two nodes.",
   "minutes": 12,
   "level": "Intermediate",
+  "caseId": "typeahead",
   "learn": [
     {
       "text": "A tree where each edge is a character",
@@ -573,7 +574,8 @@
         "steps": "2",
         "cost": "O(L)"
       },
-      "goodToKnow": "Memory grows with nodes × k. Production typeahead often caps it by caching top-k only for prefixes up to a few characters and falling back to a search index for longer ones."
+      "goodToKnow": "Memory grows with nodes × k. Production typeahead often caps it by caching top-k only for prefixes up to a few characters and falling back to a search index for longer ones.",
+      "caseLink": true
     },
     {
       "kind": "concept",

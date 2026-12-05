@@ -161,7 +161,8 @@
           "summary": "Prefix trees for autocomplete, routers and IP lookups.",
           "status": "ready",
           "minutes": 12,
-          "level": "Intermediate"
+          "level": "Intermediate",
+          "caseId": "typeahead"
         },
         {
           "id": "b-trees",
@@ -199,7 +200,8 @@
           "summary": "Ordering tasks with dependencies — builds, migrations, package installs.",
           "status": "ready",
           "minutes": 13,
-          "level": "Intermediate"
+          "level": "Intermediate",
+          "caseId": "dependency-resolution"
         },
         {
           "id": "union-find",
@@ -456,11 +458,13 @@
         "id": "typeahead",
         "title": "Search-As-You-Type",
         "summary": "Top suggestions for every prefix in a few milliseconds.",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "tries",
           "heaps"
-        ]
+        ],
+        "minutes": 13,
+        "level": "Advanced"
       }
     ]
   }

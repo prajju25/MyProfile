@@ -7,6 +7,7 @@
   "subtitle": "The CI script ran build steps in a hand-written order. Adding a code-generation step broke it in ways nobody could see. Declare the dependencies, and a topological sort finds a valid order — and what can run in parallel.",
   "minutes": 13,
   "level": "Intermediate",
+  "caseId": "dependency-resolution",
   "learn": [
     {
       "text": "Dependencies form a directed acyclic graph",
@@ -670,7 +671,8 @@
         "ready": "—",
         "done": "—",
         "cost": "terraform apply order"
-      }
+      },
+      "caseLink": true
     },
     {
       "kind": "recap",
