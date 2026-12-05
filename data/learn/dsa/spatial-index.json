@@ -1,0 +1,819 @@
+{
+  "id": "spatial-index",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithms Inside Real Systems",
+  "title": "Spatial Indexing: Geohash & Quadtrees",
+  "subtitle": "“Find drivers within 2 km” scanned all 50,000 online drivers on every request. Spatial indexes — geohashes, quadtrees, S2/H3 cells and R-trees — turn 2-D proximity into lookups that touch only the nearby cells.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why 1-D indexes struggle with 2-D queries",
+      "step": 1
+    },
+    {
+      "text": "Geohash: interleave bits → prefix = area",
+      "step": 2
+    },
+    {
+      "text": "Boundary problem: search neighbouring cells",
+      "step": 4
+    },
+    {
+      "text": "Quadtrees adapt to density",
+      "step": 5
+    },
+    {
+      "text": "S2/H3, R-trees and PostGIS in production",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "cells",
+      "label": "Cells checked"
+    },
+    {
+      "id": "points",
+      "label": "Points checked"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "root",
+      "label": "Whole city",
+      "icon": "globe",
+      "x": 500,
+      "y": 90,
+      "tone": "cyan"
+    },
+    {
+      "id": "q0",
+      "label": "NW",
+      "icon": "grid",
+      "x": 170,
+      "y": 250,
+      "tone": "violet"
+    },
+    {
+      "id": "q1",
+      "label": "NE",
+      "icon": "grid",
+      "x": 390,
+      "y": 250,
+      "tone": "violet"
+    },
+    {
+      "id": "q2",
+      "label": "SW",
+      "icon": "grid",
+      "x": 610,
+      "y": 250,
+      "tone": "violet"
+    },
+    {
+      "id": "q3",
+      "label": "SE",
+      "icon": "grid",
+      "x": 830,
+      "y": 250,
+      "tone": "violet"
+    },
+    {
+      "id": "s0",
+      "label": "NE·NW",
+      "icon": "pin",
+      "x": 290,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "s1",
+      "label": "NE·NE",
+      "icon": "pin",
+      "x": 430,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "s2",
+      "label": "NE·SW",
+      "icon": "pin",
+      "x": 570,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "s3",
+      "label": "NE·SE",
+      "icon": "pin",
+      "x": 710,
+      "y": 420,
+      "tone": "amber"
+    },
+    {
+      "id": "rider",
+      "label": "Rider",
+      "icon": "user",
+      "x": 110,
+      "y": 420,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q0"
+    },
+    {
+      "from": "root",
+      "to": "q1"
+    },
+    {
+      "from": "root",
+      "to": "q2"
+    },
+    {
+      "from": "root",
+      "to": "q3"
+    },
+    {
+      "from": "q1",
+      "to": "s0"
+    },
+    {
+      "from": "q1",
+      "to": "s1"
+    },
+    {
+      "from": "q1",
+      "to": "s2"
+    },
+    {
+      "from": "q1",
+      "to": "s3"
+    },
+    {
+      "from": "rider",
+      "to": "root",
+      "optional": true
+    },
+    {
+      "from": "rider",
+      "to": "s0",
+      "optional": true
+    },
+    {
+      "from": "rider",
+      "to": "s1",
+      "optional": true
+    },
+    {
+      "from": "rider",
+      "to": "q1",
+      "optional": true
+    },
+    {
+      "from": "rider",
+      "to": "q0",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Nearest drivers, by brute force",
+      "body": [
+        "Each ride request computes the distance to **all 50,000** online drivers and sorts. At 2,000 requests/s that's 100 M distance calculations a second. A SQL `WHERE lat BETWEEN … AND lng BETWEEN …` helps little: a B-tree on `lat` finds a whole **horizontal stripe** of the city, then filters `lng` row by row."
+      ],
+      "show": [
+        "root",
+        "rider"
+      ],
+      "warn": [
+        "root"
+      ],
+      "nodeSub": {
+        "root": "50,000 drivers",
+        "rider": "within 2 km?"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "root",
+          "kind": "request",
+          "label": "scan all"
+        }
+      ],
+      "metrics": {
+        "cells": "1 (everything)",
+        "points": "50,000",
+        "cost": "O(n) per query"
+      },
+      "quiz": {
+        "question": "What would make “points near (lat, lng)” an index lookup?",
+        "options": [
+          {
+            "text": "Divide space into cells with ids so nearby points share a cell id or prefix",
+            "correct": true,
+            "why": "Yes — geohash, quadtrees, S2 and H3 all do this."
+          },
+          {
+            "text": "Two separate B-tree indexes on lat and lng",
+            "why": "Each gives a stripe; intersecting two stripes is still a lot of rows."
+          },
+          {
+            "text": "Cache the last answer",
+            "why": "Drivers move every few seconds."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Geohash: one string for two numbers",
+      "body": [
+        "Repeatedly halve the world: one bit for longitude (east/west half?), one for latitude (north/south?), alternating. **Interleaving** the bits draws a Z-shaped curve through space; encode in base-32 and you get strings like `tdr1y`.",
+        "Each extra character narrows the cell ~32×: 5 chars ≈ 4.9 km, 6 ≈ 1.2 km, 7 ≈ 150 m. **Shared prefix ⇒ same area**, so an ordinary sorted index (B-tree, Redis sorted set) can find all points in a cell with a **prefix range scan**."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3"
+      ],
+      "focus": [
+        "q1"
+      ],
+      "nodeSub": {
+        "root": "≈ 5,000 km",
+        "q1": "≈ 156 km",
+        "q0": "≈ 1,250 km"
+      },
+      "nodeLabel": {
+        "root": "t",
+        "q0": "td",
+        "q1": "tdr",
+        "q2": "tds",
+        "q3": "tdt"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "q1",
+          "kind": "request",
+          "label": "+1 char ≈ ÷32 area"
+        }
+      ],
+      "metrics": {
+        "cells": "prefix scan",
+        "points": "only in cell",
+        "cost": "O(log n + k)"
+      },
+      "code": {
+        "title": "Geohash encoding",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "const BASE32 = \"0123456789bcdefghjkmnpqrstuvwxyz\";",
+              "",
+              "function geohash(lat, lng, precision = 7) {",
+              "  let [latLo, latHi, lngLo, lngHi] = [-90, 90, -180, 180];",
+              "  let out = \"\", ch = 0, bits = 0, even = true;   // even bit → longitude",
+              "  while (out.length < precision) {",
+              "    if (even) {",
+              "      const mid = (lngLo + lngHi) / 2;",
+              "      ch = (ch << 1) | (lng >= mid ? 1 : 0);",
+              "      if (lng >= mid) lngLo = mid; else lngHi = mid;",
+              "    } else {",
+              "      const mid = (latLo + latHi) / 2;",
+              "      ch = (ch << 1) | (lat >= mid ? 1 : 0);",
+              "      if (lat >= mid) latLo = mid; else latHi = mid;",
+              "    }",
+              "    even = !even;",
+              "    if (++bits === 5) { out += BASE32[ch]; bits = 0; ch = 0; }",
+              "  }",
+              "  return out;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "BASE32 = \"0123456789bcdefghjkmnpqrstuvwxyz\"",
+              "",
+              "def geohash(lat: float, lng: float, precision: int = 7) -> str:",
+              "    lat_lo, lat_hi, lng_lo, lng_hi = -90.0, 90.0, -180.0, 180.0",
+              "    out, bits, ch, even = [], 0, 0, True       # even bit → longitude",
+              "    while len(out) < precision:",
+              "        if even:",
+              "            mid = (lng_lo + lng_hi) / 2",
+              "            bit = lng >= mid",
+              "            lng_lo, lng_hi = (mid, lng_hi) if bit else (lng_lo, mid)",
+              "        else:",
+              "            mid = (lat_lo + lat_hi) / 2",
+              "            bit = lat >= mid",
+              "            lat_lo, lat_hi = (mid, lat_hi) if bit else (lat_lo, mid)",
+              "        ch = (ch << 1) | bit",
+              "        even, bits = not even, bits + 1",
+              "        if bits == 5:                           # 5 bits → one base-32 character",
+              "            out.append(BASE32[ch])",
+              "            bits = ch = 0",
+              "    return \"\".join(out)",
+              "",
+              "geohash(12.9716, 77.5946)   # 'tdr1v9q' — nearby points share the prefix 'tdr1v'"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Query: the rider's cell, then filter by distance",
+      "body": [
+        "Store each driver as `(geohash, driverId)` in a sorted index. For a rider, compute their geohash at a precision whose cell is about the search radius, **range-scan that prefix**, then compute exact distances only for those few candidates and sort.",
+        "Driver moves? Update one entry — O(log n). Redis does exactly this: `GEOADD` stores a 52-bit geohash as the score in a **sorted set**."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "rider"
+      ],
+      "focus": [
+        "s1"
+      ],
+      "dim": [
+        "q0",
+        "q2",
+        "q3"
+      ],
+      "nodeSub": {
+        "s1": "37 drivers",
+        "rider": "tdr1v…"
+      },
+      "nodeLabel": {
+        "root": "t",
+        "q1": "tdr",
+        "s1": "tdr1v"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "s1",
+          "kind": "hit",
+          "label": "prefix scan tdr1v"
+        },
+        {
+          "from": "q1",
+          "to": "s1",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "cells": "1",
+        "points": "37",
+        "cost": "O(log n + k)"
+      },
+      "code": {
+        "title": "Nearby search in production",
+        "snippets": [
+          {
+            "lang": "sql",
+            "lines": [
+              "-- PostGIS: a GiST (R-tree) index on a geography column",
+              "CREATE INDEX drivers_location_gix ON drivers USING GIST (location);",
+              "",
+              "SELECT id, ST_Distance(location, :rider) AS meters",
+              "FROM drivers",
+              "WHERE ST_DWithin(location, :rider, 2000)        -- index-assisted radius filter",
+              "ORDER BY location <-> :rider                    -- index-assisted nearest-first",
+              "LIMIT 10;"
+            ]
+          },
+          {
+            "lang": "shell",
+            "lines": [
+              "# Redis GEO: a sorted set keyed by geohash",
+              "GEOADD drivers:online 77.5946 12.9716 driver:17 77.6101 12.9352 driver:42",
+              "GEOSEARCH drivers:online FROMLONLAT 77.60 12.97 BYRADIUS 2 km ASC COUNT 10 WITHDIST"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "problem",
+      "title": "The edge of a cell",
+      "body": [
+        "A rider standing near the **edge** of cell `tdr1v` may have the nearest driver 50 m away in cell `tdr1y` — a different cell. Worse, the Z-curve jumps: the cell just **north** of `tdr1v` is `tdr4j` — sharing only `tdr`."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "rider"
+      ],
+      "focus": [
+        "s0",
+        "s1"
+      ],
+      "warn": [
+        "s0"
+      ],
+      "nodeSub": {
+        "s0": "driver 50 m away!",
+        "s1": "rider's cell · 0 nearby"
+      },
+      "nodeLabel": {
+        "root": "t",
+        "q1": "tdr",
+        "s0": "tdr1y",
+        "s1": "tdr1v"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "s1",
+          "kind": "hit",
+          "label": "own cell only"
+        }
+      ],
+      "metrics": {
+        "cells": "1",
+        "points": "misses neighbour",
+        "cost": "wrong answer"
+      },
+      "quiz": {
+        "question": "Simplest fix for the boundary problem?",
+        "options": [
+          {
+            "text": "Search the rider's cell and its 8 neighbours, then filter by exact distance",
+            "correct": true,
+            "why": "Yes — every geohash library has a neighbours() function; 9 prefix scans are still cheap."
+          },
+          {
+            "text": "Use a longer geohash",
+            "why": "Smaller cells make boundaries more common, not less."
+          },
+          {
+            "text": "Round the rider's coordinates",
+            "why": "Moves the boundary; doesn't remove it."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Cell + 8 neighbours",
+      "body": [
+        "Compute the 8 neighbouring geohashes, scan all 9 prefixes, compute exact distances, keep those within the radius. Choose the precision so a cell is **≥ the radius**; then the 3×3 block always covers the circle.",
+        "Still tiny work: a few hundred candidates instead of 50,000."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "rider"
+      ],
+      "focus": [
+        "s0",
+        "s1"
+      ],
+      "nodeSub": {
+        "s0": "neighbour ✓ 50 m",
+        "s1": "own cell"
+      },
+      "nodeLabel": {
+        "root": "t",
+        "q1": "tdr",
+        "s0": "tdr1y",
+        "s1": "tdr1v"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "s1",
+          "kind": "hit",
+          "label": "own"
+        },
+        {
+          "from": "rider",
+          "to": "s0",
+          "kind": "hit",
+          "label": "neighbour"
+        }
+      ],
+      "metrics": {
+        "cells": "9",
+        "points": "≈ 300",
+        "cost": "O(9 · (log n + k))"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Quadtrees: split where it's crowded",
+      "body": [
+        "A fixed grid wastes cells on empty farmland and overloads downtown. A **quadtree** splits a cell into 4 only when it holds more than **k** points (say 100). Dense areas get deep, small cells; sparse areas stay coarse.",
+        "Query: descend only into cells that **intersect** the search circle. Insert/remove: descend to the leaf, split or merge as needed. Kept in memory and rebuilt or updated as drivers move."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "focus": [
+        "q1"
+      ],
+      "nodeSub": {
+        "q0": "12 pts (leaf)",
+        "q1": "940 pts → split",
+        "q2": "3 pts (leaf)",
+        "q3": "40 pts (leaf)",
+        "root": "split: > 100 pts",
+        "s0": "180",
+        "s1": "420 → split",
+        "s2": "250",
+        "s3": "90"
+      },
+      "flows": [
+        {
+          "from": "root",
+          "to": "q1",
+          "kind": "request",
+          "label": "intersects"
+        },
+        {
+          "from": "q1",
+          "to": "s1",
+          "kind": "request",
+          "label": "intersects"
+        },
+        {
+          "from": "q1",
+          "to": "s0",
+          "kind": "request",
+          "label": "intersects"
+        }
+      ],
+      "metrics": {
+        "cells": "visited ∝ log n",
+        "points": "≈ few hundred",
+        "cost": "O(log n + k)"
+      },
+      "code": {
+        "title": "Point quadtree",
+        "snippets": [
+          {
+            "lang": "ts",
+            "lines": [
+              "type Point = { x: number; y: number; id: string };",
+              "type Box = { x: number; y: number; w: number; h: number };",
+              "",
+              "const contains = (b: Box, p: Point) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;",
+              "const intersects = (a: Box, b: Box) =>",
+              "  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;",
+              "",
+              "export class QuadTree {",
+              "  private points: Point[] = [];",
+              "  private kids: QuadTree[] | null = null;",
+              "",
+              "  constructor(private readonly box: Box, private readonly capacity = 100, private readonly depth = 0) {}",
+              "",
+              "  insert(p: Point): boolean {",
+              "    if (!contains(this.box, p)) return false;",
+              "    if (!this.kids && (this.points.length < this.capacity || this.depth >= 20)) {",
+              "      this.points.push(p);",
+              "      return true;",
+              "    }",
+              "    this.kids ??= this.split();",
+              "    return this.kids.some((k) => k.insert(p));",
+              "  }",
+              "",
+              "  /** All points inside the query box: only visits cells that overlap it. */",
+              "  query(range: Box, out: Point[] = []): Point[] {",
+              "    if (!intersects(this.box, range)) return out;",
+              "    for (const p of this.points) if (contains(range, p)) out.push(p);",
+              "    this.kids?.forEach((k) => k.query(range, out));",
+              "    return out;",
+              "  }",
+              "",
+              "  private split(): QuadTree[] {",
+              "    const { x, y, w, h } = this.box;",
+              "    const hw = w / 2, hh = h / 2, d = this.depth + 1;",
+              "    const kids = [",
+              "      new QuadTree({ x, y, w: hw, h: hh }, this.capacity, d),",
+              "      new QuadTree({ x: x + hw, y, w: hw, h: hh }, this.capacity, d),",
+              "      new QuadTree({ x, y: y + hh, w: hw, h: hh }, this.capacity, d),",
+              "      new QuadTree({ x: x + hw, y: y + hh, w: hw, h: hh }, this.capacity, d),",
+              "    ];",
+              "    for (const p of this.points) kids.some((k) => k.insert(p));   // push existing points down",
+              "    this.points = [];",
+              "    return kids;",
+              "  }",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "What production systems use",
+      "body": [
+        "**Google S2**: projects the sphere onto a cube and orders cells along a **Hilbert curve** (better locality than the Z-curve); 64-bit cell ids; covers any region with a few cell ranges. **Uber H3**: **hexagons** — every neighbour is equally far away, great for surge pricing and demand heat maps.",
+        "**R-trees** (PostGIS GiST, SQLite R*Tree, MySQL spatial) index **rectangles** around shapes — roads, delivery zones, polygons. **k-d trees** handle nearest-neighbour in a few dimensions; for hundreds of dimensions (embeddings), ANN indexes like **HNSW** take over."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "dim": [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "nodeSub": {
+        "q0": "Redis · Elasticsearch",
+        "q1": "maps · ride-hailing",
+        "q2": "in-memory, adaptive",
+        "q3": "PostGIS · shapes",
+        "s0": "",
+        "s1": "",
+        "s2": "",
+        "s3": ""
+      },
+      "nodeLabel": {
+        "root": "Spatial index",
+        "q0": "Geohash",
+        "q1": "S2 · H3",
+        "q2": "Quadtree",
+        "q3": "R-tree"
+      },
+      "metrics": {
+        "cells": "—",
+        "points": "—",
+        "cost": "pick by data + queries"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "2-D proximity needs **cells**: nearby points share a cell id, so lookups touch only a small area.",
+        "**Geohash** interleaves lat/lng bits → prefix = area → range scan a sorted index (Redis GEO). Check **9 cells** for the boundary problem.",
+        "**Quadtrees** split dense cells; queries visit only intersecting cells.",
+        "Production: **S2** (Hilbert), **H3** (hexagons), **R-trees** for shapes (PostGIS). Always finish with an exact distance filter."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "rider"
+      ],
+      "focus": [
+        "s0",
+        "s1"
+      ],
+      "nodeLabel": {
+        "root": "t",
+        "q1": "tdr",
+        "s0": "tdr1y",
+        "s1": "tdr1v"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "s1",
+          "kind": "hit"
+        },
+        {
+          "from": "rider",
+          "to": "s0",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "cells": "9",
+        "points": "≈ 300",
+        "cost": "O(log n + k)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Design a nearby-restaurants service”",
+      "body": [
+        "200 M places, 50k searches/s: “restaurants within 3 km, open now, sorted by distance or rating”."
+      ],
+      "show": [
+        "root",
+        "q0",
+        "q1",
+        "q2",
+        "q3",
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "rider"
+      ],
+      "dim": [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ],
+      "nodeSub": {
+        "q0": "geohash/S2 → ids",
+        "q1": "details",
+        "q2": "hot cells",
+        "q3": "distance · rating",
+        "s0": "",
+        "s1": "",
+        "s2": "",
+        "s3": ""
+      },
+      "nodeLabel": {
+        "root": "Search API",
+        "q0": "Geo index",
+        "q1": "Place DB",
+        "q2": "Cache",
+        "q3": "Ranking"
+      },
+      "flows": [
+        {
+          "from": "rider",
+          "to": "root",
+          "kind": "request"
+        },
+        {
+          "from": "root",
+          "to": "q0",
+          "kind": "request",
+          "label": "cells for 3 km"
+        },
+        {
+          "from": "root",
+          "to": "q3",
+          "kind": "response"
+        }
+      ],
+      "metrics": {
+        "cells": "9 per query",
+        "points": "hundreds",
+        "cost": "O(log n + k)"
+      },
+      "answer": [
+        "Places change rarely → precompute a **geo index**: geohash (or S2 cell) → list of place ids, sharded by cell prefix; replicas for the read load.",
+        "Query: pick a precision ≈ radius, fetch the rider's cell + 8 neighbours, filter by exact distance and “open now”, rank, paginate. **Cache** hot cells (city centres).",
+        "Adaptive density: downtown cells hold thousands of places — use a finer precision or a quadtree/S2 covering per region, so each cell has a bounded size.",
+        "For moving objects (drivers) instead: an in-memory index updated every few seconds, partitioned by city — contrast the two."
+      ]
+    }
+  ]
+}

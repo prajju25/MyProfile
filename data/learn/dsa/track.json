@@ -386,8 +386,10 @@
         {
           "id": "spatial-index",
           "title": "Geohash & Quadtrees",
-          "summary": "Indexing space for “what's near me?” queries.",
-          "status": "soon"
+          "summary": "Nearby search for maps, ride-hailing and delivery: geohash, quadtrees, R-trees.",
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "randomized",
