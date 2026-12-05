@@ -175,7 +175,9 @@
           "id": "segment-trees",
           "title": "Segment & Fenwick Trees",
           "summary": "Range sums and range updates in O(log n).",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         }
       ]
     },
