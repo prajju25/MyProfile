@@ -378,8 +378,10 @@
         {
           "id": "merkle-trees",
           "title": "Merkle Trees",
-          "summary": "Hash trees that find differences fast — git, sync and anti-entropy.",
-          "status": "soon"
+          "summary": "Hash trees for replica repair, tamper-evidence, Git, and proofs of inclusion.",
+          "status": "ready",
+          "minutes": 12,
+          "level": "Advanced"
         },
         {
           "id": "spatial-index",
