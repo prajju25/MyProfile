@@ -1,0 +1,825 @@
+{
+  "id": "graph-basics",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Graphs, BFS & DFS",
+  "subtitle": "“People you may know” was a chain of SQL self-joins that got exponentially slower with each degree of separation. Seen as a graph, it's a breadth-first search with a visited set.",
+  "minutes": 14,
+  "level": "Intermediate",
+  "learn": [
+    {
+      "text": "Graphs as adjacency lists",
+      "step": 2
+    },
+    {
+      "text": "BFS: explore by distance, shortest paths in unweighted graphs",
+      "step": 3
+    },
+    {
+      "text": "Why the visited set matters",
+      "step": 4
+    },
+    {
+      "text": "DFS: go deep, then backtrack",
+      "step": 6
+    },
+    {
+      "text": "Cycles and connected components",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "frontier",
+      "label": "Frontier"
+    },
+    {
+      "id": "visited",
+      "label": "Visited"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "me",
+      "label": "You",
+      "sub": "start",
+      "icon": "user",
+      "x": 130,
+      "y": 270,
+      "tone": "amber"
+    },
+    {
+      "id": "a",
+      "label": "Asha",
+      "icon": "user",
+      "x": 340,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "b",
+      "label": "Ben",
+      "icon": "user",
+      "x": 340,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "c",
+      "label": "Chen",
+      "icon": "user",
+      "x": 580,
+      "y": 120,
+      "tone": "cyan"
+    },
+    {
+      "id": "d",
+      "label": "Dana",
+      "icon": "user",
+      "x": 580,
+      "y": 420,
+      "tone": "cyan"
+    },
+    {
+      "id": "e",
+      "label": "Eli",
+      "icon": "user",
+      "x": 820,
+      "y": 270,
+      "tone": "cyan"
+    },
+    {
+      "id": "f",
+      "label": "Fatima",
+      "icon": "user",
+      "x": 820,
+      "y": 90,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "me",
+      "to": "a"
+    },
+    {
+      "from": "me",
+      "to": "b"
+    },
+    {
+      "from": "a",
+      "to": "c"
+    },
+    {
+      "from": "b",
+      "to": "d"
+    },
+    {
+      "from": "c",
+      "to": "e"
+    },
+    {
+      "from": "d",
+      "to": "e"
+    },
+    {
+      "from": "c",
+      "to": "f"
+    },
+    {
+      "from": "a",
+      "to": "b",
+      "optional": true
+    },
+    {
+      "from": "d",
+      "to": "c",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Friends of friends of friends",
+      "body": [
+        "“People you may know” finds users **2–3 hops** away. The first version joins the `friendships` table to itself once per hop. At 3 hops, an average of 300 friends means **300³ = 27 million** rows per user — with duplicates, and it misses that some people are reachable by shorter paths."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "me"
+      ],
+      "warn": [
+        "e"
+      ],
+      "nodeSub": {
+        "e": "reachable 2 ways",
+        "me": "start"
+      },
+      "metrics": {
+        "frontier": "—",
+        "visited": "—",
+        "cost": "≈ d³ rows"
+      },
+      "quiz": {
+        "question": "What's the natural algorithm for “everyone within k hops, each at their shortest distance”?",
+        "options": [
+          {
+            "text": "Breadth-first search with a visited set",
+            "correct": true,
+            "why": "Yes — BFS explores in order of distance and visits each person once."
+          },
+          {
+            "text": "Depth-first search",
+            "why": "DFS can reach someone by a long path first; it doesn't give shortest hops."
+          },
+          {
+            "text": "Sort users by number of friends",
+            "why": "Popularity doesn't tell you how far someone is from you."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Vertices, edges, adjacency lists",
+      "body": [
+        "A **graph** is vertices (people, pages, services, cities) and edges (friendships, links, calls, roads). Edges can be **directed** (follows) or **undirected** (friends), and **weighted** (distance, latency) or not.",
+        "Store it as an **adjacency list** — each vertex maps to its neighbours: memory **O(V + E)**, ideal for sparse real-world graphs. An **adjacency matrix** (V × V booleans) gives O(1) edge checks but O(V²) memory: 1 M users → 10¹² cells."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "c"
+      ],
+      "nodeSub": {
+        "c": "→ Asha, Eli, Fatima",
+        "me": "→ Asha, Ben"
+      },
+      "flows": [
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "f",
+          "kind": "request"
+        }
+      ],
+      "metrics": {
+        "frontier": "—",
+        "visited": "—",
+        "cost": "O(V + E) memory"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "BFS: one ring at a time",
+      "body": [
+        "Put **You** in a **queue** and mark it visited. Repeatedly take the front vertex and enqueue every **unvisited** neighbour. The queue always holds the current ring before the next one.",
+        "Ring 1: Asha, Ben — your friends (distance 1)."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "a",
+        "b"
+      ],
+      "dim": [
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "nodeSub": {
+        "me": "dist 0",
+        "a": "dist 1",
+        "b": "dist 1"
+      },
+      "flows": [
+        {
+          "from": "me",
+          "to": "a",
+          "kind": "request",
+          "label": "enqueue"
+        },
+        {
+          "from": "me",
+          "to": "b",
+          "kind": "request",
+          "label": "enqueue"
+        }
+      ],
+      "metrics": {
+        "frontier": "Asha, Ben",
+        "visited": "3",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Ring 2 — and the visited set",
+      "body": [
+        "From Asha: Chen (new), Ben (already visited — skip). From Ben: Dana. Ring 2 = Chen, Dana: **friends of friends**.",
+        "Without the **visited set**, Ben would be enqueued again via Asha, and in a graph with cycles BFS would loop forever. With it, every vertex and edge is processed once: **O(V + E)**. Eli is found from Chen first, at distance 3, and the later path via Dana is ignored."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "c",
+        "d"
+      ],
+      "dim": [
+        "e",
+        "f"
+      ],
+      "nodeSub": {
+        "me": "dist 0",
+        "a": "dist 1",
+        "b": "dist 1",
+        "c": "dist 2",
+        "d": "dist 2"
+      },
+      "flows": [
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "new"
+        },
+        {
+          "from": "b",
+          "to": "d",
+          "kind": "request",
+          "label": "new"
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "miss",
+          "label": "visited — skip"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "c",
+          "text": "suggest",
+          "tone": "green"
+        },
+        {
+          "node": "d",
+          "text": "suggest",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "frontier": "Chen, Dana",
+        "visited": "5",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "BFS with distances and paths",
+      "body": [
+        "Recording each vertex's **parent** when it's discovered lets you rebuild the **shortest path** (fewest hops) back to the start — how LinkedIn shows “You → Asha → Chen”."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "e"
+      ],
+      "nodeSub": {
+        "e": "dist 3 via Chen",
+        "c": "parent: Asha",
+        "a": "parent: You"
+      },
+      "flows": [
+        {
+          "from": "me",
+          "to": "a",
+          "kind": "request"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "hit",
+          "label": "shortest path"
+        }
+      ],
+      "metrics": {
+        "frontier": "—",
+        "visited": "7",
+        "cost": "O(V + E)"
+      },
+      "code": {
+        "title": "Breadth-first search",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "// graph: Map<user, user[]>",
+              "function bfs(graph, start, maxHops = Infinity) {",
+              "  const dist = new Map([[start, 0]]);",
+              "  const parent = new Map();",
+              "  const queue = [start];",
+              "  for (let head = 0; head < queue.length; head++) {      // index, not shift(): O(1)",
+              "    const u = queue[head];",
+              "    if (dist.get(u) === maxHops) continue;               // don't expand past k hops",
+              "    for (const v of graph.get(u) ?? []) {",
+              "      if (dist.has(v)) continue;                         // visited",
+              "      dist.set(v, dist.get(u) + 1);",
+              "      parent.set(v, u);",
+              "      queue.push(v);",
+              "    }",
+              "  }",
+              "  return { dist, parent };",
+              "}",
+              "",
+              "function pathTo(parent, target) {",
+              "  const path = [target];",
+              "  while (parent.has(path[0])) path.unshift(parent.get(path[0]));",
+              "  return path;                                           // [start, …, target]",
+              "}",
+              "",
+              "// People you may know: exactly 2 hops away",
+              "const { dist } = bfs(friends, me, 2);",
+              "const suggestions = [...dist].filter(([, d]) => d === 2).map(([u]) => u);"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static Map<String, Integer> bfs(Map<String, List<String>> graph, String start, int maxHops) {",
+              "    Map<String, Integer> dist = new HashMap<>(Map.of(start, 0));",
+              "    Deque<String> queue = new ArrayDeque<>(List.of(start));",
+              "    while (!queue.isEmpty()) {",
+              "        String u = queue.poll();",
+              "        int d = dist.get(u);",
+              "        if (d == maxHops) continue;",
+              "        for (String v : graph.getOrDefault(u, List.of())) {",
+              "            if (dist.putIfAbsent(v, d + 1) == null) queue.add(v);   // first visit only",
+              "        }",
+              "    }",
+              "    return dist;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "from collections import deque",
+              "",
+              "def bfs(graph, start, max_hops=float(\"inf\")):",
+              "    dist, parent = {start: 0}, {}",
+              "    q = deque([start])",
+              "    while q:",
+              "        u = q.popleft()",
+              "        if dist[u] == max_hops:",
+              "            continue",
+              "        for v in graph.get(u, ()):",
+              "            if v not in dist:                 # visited check",
+              "                dist[v] = dist[u] + 1",
+              "                parent[v] = u",
+              "                q.append(v)",
+              "    return dist, parent"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func BFS(graph map[string][]string, start string, maxHops int) map[string]int {",
+              "    dist := map[string]int{start: 0}",
+              "    queue := []string{start}",
+              "    for len(queue) > 0 {",
+              "        u := queue[0]",
+              "        queue = queue[1:]",
+              "        if dist[u] == maxHops {",
+              "            continue",
+              "        }",
+              "        for _, v := range graph[u] {",
+              "            if _, seen := dist[v]; !seen {",
+              "                dist[v] = dist[u] + 1",
+              "                queue = append(queue, v)",
+              "            }",
+              "        }",
+              "    }",
+              "    return dist",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "DFS: go deep, then backtrack",
+      "body": [
+        "**Depth-first search** follows one path as far as it goes, then backs up to the last fork. Use a **stack** (or recursion): You → Asha → Chen → Eli → Dana → Ben, then backtrack to try Fatima.",
+        "DFS doesn't find shortest paths, but it's the tool for **structure**: reachability, connected components, cycle detection, topological order, maze solving, and flood fill in image editors."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "a",
+        "c",
+        "e"
+      ],
+      "nodeSub": {
+        "me": "1st",
+        "a": "2nd",
+        "c": "3rd",
+        "e": "4th",
+        "d": "5th",
+        "b": "6th",
+        "f": "backtrack → 7th"
+      },
+      "flows": [
+        {
+          "from": "me",
+          "to": "a",
+          "kind": "request",
+          "label": "deep"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "deeper"
+        },
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "request",
+          "label": "deeper"
+        },
+        {
+          "from": "d",
+          "to": "e",
+          "kind": "request",
+          "label": "then back"
+        }
+      ],
+      "metrics": {
+        "frontier": "stack",
+        "visited": "7",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Cycles and connected components",
+      "body": [
+        "**Components**: run DFS/BFS from every unvisited vertex; each run discovers one component. “Is the network partitioned?”, “which accounts are linked to this fraud ring?”",
+        "**Cycles in a directed graph**: colour vertices *white* (unseen), *grey* (on the current DFS path), *black* (done). An edge to a **grey** vertex is a back edge → a cycle. That's how build tools report circular imports and databases detect **deadlocks** in a wait-for graph."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "warn": [
+        "c",
+        "e",
+        "d"
+      ],
+      "nodeSub": {
+        "c": "grey",
+        "e": "grey",
+        "d": "grey → billing: cycle!"
+      },
+      "nodeLabel": {
+        "me": "orders-svc",
+        "a": "auth-svc",
+        "b": "users-svc",
+        "c": "billing",
+        "d": "ledger",
+        "e": "payments",
+        "f": "email"
+      },
+      "flows": [
+        {
+          "from": "c",
+          "to": "e",
+          "kind": "request"
+        },
+        {
+          "from": "e",
+          "to": "d",
+          "kind": "request"
+        },
+        {
+          "from": "d",
+          "to": "c",
+          "kind": "miss",
+          "label": "back edge"
+        }
+      ],
+      "metrics": {
+        "frontier": "DFS path",
+        "visited": "—",
+        "cost": "O(V + E)"
+      },
+      "code": {
+        "title": "Detect a cycle in a directed graph",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function findCycle(graph) {                  // graph: Map<node, node[]>",
+              "  const WHITE = 0, GREY = 1, BLACK = 2;",
+              "  const color = new Map();",
+              "  const stack = [];",
+              "  const visit = (u) => {",
+              "    color.set(u, GREY);",
+              "    stack.push(u);",
+              "    for (const v of graph.get(u) ?? []) {",
+              "      const c = color.get(v) ?? WHITE;",
+              "      if (c === GREY) return [...stack.slice(stack.indexOf(v)), v];   // back edge",
+              "      if (c === WHITE) { const cycle = visit(v); if (cycle) return cycle; }",
+              "    }",
+              "    stack.pop();",
+              "    color.set(u, BLACK);",
+              "    return null;",
+              "  };",
+              "  for (const u of graph.keys()) {",
+              "    if ((color.get(u) ?? WHITE) === WHITE) {",
+              "      const cycle = visit(u);",
+              "      if (cycle) return cycle;               // e.g. [\"billing\", \"payments\", \"ledger\", \"billing\"]",
+              "    }",
+              "  }",
+              "  return null;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def find_cycle(graph):",
+              "    WHITE, GREY, BLACK = 0, 1, 2",
+              "    color = {u: WHITE for u in graph}",
+              "    path = []",
+              "",
+              "    def visit(u):",
+              "        color[u] = GREY",
+              "        path.append(u)",
+              "        for v in graph.get(u, ()):",
+              "            if color.get(v, WHITE) == GREY:",
+              "                return path[path.index(v):] + [v]       # back edge -> cycle",
+              "            if color.get(v, WHITE) == WHITE:",
+              "                cycle = visit(v)",
+              "                if cycle:",
+              "                    return cycle",
+              "        path.pop()",
+              "        color[u] = BLACK",
+              "        return None",
+              "",
+              "    for u in list(graph):",
+              "        if color[u] == WHITE:",
+              "            cycle = visit(u)",
+              "            if cycle:",
+              "                return cycle",
+              "    return None"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Graph traversals in real systems",
+      "body": [
+        "**Web crawlers**: BFS over links (with politeness and dedup by URL). **Garbage collectors**: the mark phase traverses everything reachable from roots; unreached objects are garbage. **Microservice maps**: which services break if billing is down? (reverse reachability).",
+        "**Package managers** (topological order), **social graphs** (BFS with caps per hop), **network tools** (reachability, blast radius), **image editors** (flood fill = BFS on pixels), **game AI** (BFS on grids).",
+        "At billion-edge scale, graphs move to specialised stores (Neo4j, TAO-style caches) or batch engines (Pregel/GraphX) that run BFS superstep by superstep."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "me"
+      ],
+      "dim": [
+        "f"
+      ],
+      "nodeSub": {
+        "f": "→ collected"
+      },
+      "nodeLabel": {
+        "me": "GC roots",
+        "a": "obj A",
+        "b": "obj B",
+        "c": "obj C",
+        "d": "obj D",
+        "e": "obj E",
+        "f": "unreachable"
+      },
+      "flows": [
+        {
+          "from": "me",
+          "to": "a",
+          "kind": "request",
+          "label": "mark"
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "kind": "request",
+          "label": "mark"
+        },
+        {
+          "from": "me",
+          "to": "b",
+          "kind": "request",
+          "label": "mark"
+        }
+      ],
+      "metrics": {
+        "frontier": "—",
+        "visited": "reachable",
+        "cost": "O(live objects)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Store graphs as **adjacency lists**: O(V + E).",
+        "**BFS** (queue): rings by distance → **shortest paths in unweighted graphs**.",
+        "**DFS** (stack/recursion): reachability, components, **cycle detection** with grey/black colours.",
+        "Always keep a **visited set** — both run in **O(V + E)**."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "focus": [
+        "c",
+        "d"
+      ],
+      "nodeSub": {
+        "c": "dist 2",
+        "d": "dist 2",
+        "a": "dist 1",
+        "b": "dist 1",
+        "e": "dist 3",
+        "f": "dist 3"
+      },
+      "metrics": {
+        "frontier": "—",
+        "visited": "7",
+        "cost": "O(V + E)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Count the islands”",
+      "body": [
+        "A grid of land (1) and water (0) — or a map of server racks that can reach each other. Count the connected groups."
+      ],
+      "show": [
+        "me",
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "nodeLabel": {
+        "me": "1",
+        "a": "1",
+        "b": "0",
+        "c": "1",
+        "d": "1",
+        "e": "1",
+        "f": "0"
+      },
+      "metrics": {
+        "frontier": "—",
+        "visited": "all cells",
+        "cost": "O(R × C)"
+      },
+      "answer": [
+        "Treat each land cell as a vertex connected to its 4 neighbours (implicit graph — no adjacency list needed).",
+        "Scan the grid; on each unvisited land cell, increment the count and **flood fill** (BFS or DFS) to mark its whole island visited.",
+        "O(rows × cols) time; O(rows × cols) worst-case queue/stack — prefer iterative BFS to avoid recursion depth limits on big grids.",
+        "Variants: largest island (count cells per fill), islands that change over time (Union-Find), diagonal adjacency (8 neighbours)."
+      ]
+    }
+  ]
+}

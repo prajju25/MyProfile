@@ -189,7 +189,9 @@
           "id": "graph-basics",
           "title": "Graphs, BFS & DFS",
           "summary": "Adjacency lists, breadth- and depth-first search, cycles and components.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Intermediate"
         },
         {
           "id": "topo-sort",
