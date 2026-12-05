@@ -302,7 +302,9 @@
           "id": "bit-manipulation",
           "title": "Bit Manipulation",
           "summary": "Flags, masks, bitsets and the tricks hiding in hash functions.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         }
       ]
     },
