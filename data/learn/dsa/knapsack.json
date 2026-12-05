@@ -1,0 +1,823 @@
+{
+  "id": "knapsack",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "DP: Knapsack & Resource Allocation",
+  "subtitle": "A nightly window of 10 hours, and batch jobs that each need hours and deliver business value. Picking the best value-per-hour first left value on the table. The 0/1 knapsack DP picks the best subset exactly.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Why greedy by ratio fails for 0/1 choices",
+      "step": 1
+    },
+    {
+      "text": "State: best value with the first i items and capacity w",
+      "step": 2
+    },
+    {
+      "text": "Skip-or-take recurrence and table filling",
+      "step": 3
+    },
+    {
+      "text": "The 1-D array trick and rebuilding the chosen set",
+      "step": 5
+    },
+    {
+      "text": "Pseudo-polynomial time and the knapsack family",
+      "step": 6
+    }
+  ],
+  "metrics": [
+    {
+      "id": "items",
+      "label": "Items considered"
+    },
+    {
+      "id": "best",
+      "label": "Best value"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "i0",
+      "label": "·",
+      "icon": "flask",
+      "x": 290,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "i1",
+      "label": "·",
+      "icon": "flask",
+      "x": 500,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "i2",
+      "label": "·",
+      "icon": "flask",
+      "x": 710,
+      "y": 130,
+      "tone": "amber"
+    },
+    {
+      "id": "c0",
+      "label": "·",
+      "sub": "4 h",
+      "icon": "grid",
+      "x": 70,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c1",
+      "label": "·",
+      "sub": "5 h",
+      "icon": "grid",
+      "x": 210,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c2",
+      "label": "·",
+      "sub": "6 h",
+      "icon": "grid",
+      "x": 350,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c3",
+      "label": "·",
+      "sub": "7 h",
+      "icon": "grid",
+      "x": 490,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c4",
+      "label": "·",
+      "sub": "8 h",
+      "icon": "grid",
+      "x": 630,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c5",
+      "label": "·",
+      "sub": "9 h",
+      "icon": "grid",
+      "x": 770,
+      "y": 400,
+      "tone": "violet"
+    },
+    {
+      "id": "c6",
+      "label": "·",
+      "sub": "10 h",
+      "icon": "grid",
+      "x": 910,
+      "y": 400,
+      "tone": "violet"
+    }
+  ],
+  "edges": [
+    {
+      "from": "i0",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c5",
+      "optional": true
+    },
+    {
+      "from": "i0",
+      "to": "c6",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c5",
+      "optional": true
+    },
+    {
+      "from": "i1",
+      "to": "c6",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c0",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c5",
+      "optional": true
+    },
+    {
+      "from": "i2",
+      "to": "c6",
+      "optional": true
+    },
+    {
+      "from": "c0",
+      "to": "c1",
+      "optional": true
+    },
+    {
+      "from": "c1",
+      "to": "c2",
+      "optional": true
+    },
+    {
+      "from": "c2",
+      "to": "c3",
+      "optional": true
+    },
+    {
+      "from": "c3",
+      "to": "c4",
+      "optional": true
+    },
+    {
+      "from": "c4",
+      "to": "c5",
+      "optional": true
+    },
+    {
+      "from": "c5",
+      "to": "c6",
+      "optional": true
+    },
+    {
+      "from": "c1",
+      "to": "c6",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Best value per hour isn't best value",
+      "body": [
+        "Three nightly jobs compete for a **10-hour** window: **A** — 6 h, value 60 · **B** — 5 h, value 45 · **C** — 5 h, value 45. The scheduler picks the best value-per-hour first: A (10/h). Then neither B nor C fits. Total **60**.",
+        "Running **B + C** uses exactly 10 hours for **90**."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2"
+      ],
+      "warn": [
+        "i0"
+      ],
+      "nodeSub": {
+        "i0": "10/h → picked",
+        "i1": "9/h → no room",
+        "i2": "9/h → no room"
+      },
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45"
+      },
+      "metrics": {
+        "items": "3",
+        "best": "60 (greedy)",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "Each job runs fully or not at all. Why does the ratio rule fail?",
+        "options": [
+          {
+            "text": "Items are indivisible, so leftover capacity can't be filled with “part of” a job",
+            "correct": true,
+            "why": "Right — the ratio rule is optimal only for the fractional version."
+          },
+          {
+            "text": "The ratios were computed wrong",
+            "why": "They're right; the rule is the problem."
+          },
+          {
+            "text": "Greedy needs the jobs sorted by name",
+            "why": "Order by name is irrelevant."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The state",
+      "body": [
+        "Brute force tries all 2ⁿ subsets — fine for 3 jobs, hopeless for 60. DP needs a state that captures everything the future depends on: **which items we've decided about**, and **how much capacity remains**.",
+        "`dp[i][w]` = the best value achievable using only the **first i items** with capacity **w**. The answer is `dp[n][W]`."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "focus": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45",
+        "c0": "?",
+        "c1": "?",
+        "c2": "?",
+        "c3": "?",
+        "c4": "?",
+        "c5": "?",
+        "c6": "?"
+      },
+      "metrics": {
+        "items": "i",
+        "best": "dp[i][w]",
+        "cost": "n × W states"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Skip it or take it",
+      "body": [
+        "For item i with weight wᵢ and value vᵢ: either **skip** it → `dp[i−1][w]`, or **take** it (if it fits) → `dp[i−1][w − wᵢ] + vᵢ`. Keep the better one.",
+        "After item A alone: capacities ≥ 6 h can hold value 60; below that, 0."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "focus": [
+        "i0"
+      ],
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45",
+        "c0": "0",
+        "c1": "0",
+        "c2": "60",
+        "c3": "60",
+        "c4": "60",
+        "c5": "60",
+        "c6": "60"
+      },
+      "flows": [
+        {
+          "from": "i0",
+          "to": "c2",
+          "kind": "request",
+          "label": "take A"
+        },
+        {
+          "from": "i0",
+          "to": "c6",
+          "kind": "request",
+          "label": "take A"
+        }
+      ],
+      "metrics": {
+        "items": "1 (A)",
+        "best": "60",
+        "cost": "row 1"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Fill the rows",
+      "body": [
+        "Add **B** (5 h, 45): at 10 h, take B + best with 5 h left (0) = 45, or skip → 60. Keep 60. At 5 h: 45.",
+        "Add **C** (5 h, 45): at 10 h, take C + best with 5 h left using A, B = **45** → 90 > 60. **dp[3][10] = 90**: run B and C."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "focus": [
+        "c6"
+      ],
+      "nodeSub": {
+        "c0": "4 h",
+        "c1": "5 h: B",
+        "c2": "6 h: A",
+        "c3": "7 h",
+        "c4": "8 h",
+        "c5": "9 h",
+        "c6": "10 h: B + C"
+      },
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45",
+        "c0": "0",
+        "c1": "45",
+        "c2": "60",
+        "c3": "60",
+        "c4": "60",
+        "c5": "60",
+        "c6": "90"
+      },
+      "flows": [
+        {
+          "from": "i2",
+          "to": "c6",
+          "kind": "hit",
+          "label": "take C: 45 + dp[2][5]"
+        },
+        {
+          "from": "c1",
+          "to": "c6",
+          "kind": "request",
+          "label": "dp[2][5] = 45"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "c6",
+          "text": "90",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "items": "3",
+        "best": "90",
+        "cost": "O(n · W)"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code — one row is enough",
+      "body": [
+        "Row i only reads row i − 1, so a **single 1-D array** works if you loop capacities **downwards** (so each item is used at most once). Keep a `take` table if you need to know *which* items were chosen."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45",
+        "c0": "0",
+        "c1": "45",
+        "c2": "60",
+        "c3": "60",
+        "c4": "60",
+        "c5": "60",
+        "c6": "90"
+      },
+      "metrics": {
+        "items": "n",
+        "best": "90",
+        "cost": "O(n · W) time, O(W) memory"
+      },
+      "code": {
+        "title": "0/1 knapsack",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function knapsack(items, capacity) {          // items: [{ weight, value }]",
+              "  const dp = new Array(capacity + 1).fill(0);",
+              "  for (const { weight, value } of items) {",
+              "    for (let w = capacity; w >= weight; w--) {",
+              "      dp[w] = Math.max(dp[w], dp[w - weight] + value);",
+              "    }",
+              "  }",
+              "  return dp[capacity];",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int knapsack(int[] weight, int[] value, int capacity) {",
+              "    int[] dp = new int[capacity + 1];",
+              "    for (int i = 0; i < weight.length; i++)",
+              "        for (int w = capacity; w >= weight[i]; w--)          // downwards!",
+              "            dp[w] = Math.max(dp[w], dp[w - weight[i]] + value[i]);",
+              "    return dp[capacity];",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def knapsack(items, capacity):",
+              "    \"\"\"items: [(name, weight, value)]. Returns (best value, chosen names).\"\"\"",
+              "    dp = [0] * (capacity + 1)                    # dp[w]: best value within w",
+              "    took = [[False] * (capacity + 1) for _ in items]",
+              "    for i, (_, wt, val) in enumerate(items):",
+              "        for w in range(capacity, wt - 1, -1):    # downwards: each item used once",
+              "            if dp[w - wt] + val > dp[w]:",
+              "                dp[w] = dp[w - wt] + val",
+              "                took[i][w] = True",
+              "    chosen, w = [], capacity                     # walk back to rebuild the set",
+              "    for i in range(len(items) - 1, -1, -1):",
+              "        if took[i][w]:",
+              "            chosen.append(items[i][0])",
+              "            w -= items[i][1]",
+              "    return dp[capacity], chosen[::-1]",
+              "",
+              "knapsack([(\"A\", 6, 60), (\"B\", 5, 45), (\"C\", 5, 45)], 10)   # (90, ['B', 'C'])"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "int knapsack(const std::vector<int>& weight, const std::vector<int>& value, int capacity) {",
+              "    std::vector<int> dp(capacity + 1, 0);",
+              "    for (size_t i = 0; i < weight.size(); ++i)",
+              "        for (int w = capacity; w >= weight[i]; --w)",
+              "            dp[w] = std::max(dp[w], dp[w - weight[i]] + value[i]);",
+              "    return dp[capacity];",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Pseudo-polynomial: mind the units",
+      "body": [
+        "O(n · W) looks polynomial, but W is a **number**, not a count of items. Measure the window in **seconds** instead of hours and W grows 3,600× — the table with it. Knapsack is **NP-hard**; this DP is fast only when W is modest.",
+        "Practical fixes: use **coarser units** (minutes, MB), DP over **values** instead of weights when values are small, **branch and bound**, or an approximation scheme (FPTAS) that rounds values for a guaranteed (1 − ε) of optimal."
+      ],
+      "show": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "warn": [
+        "c6"
+      ],
+      "nodeLabel": {
+        "c0": "14,400 s",
+        "c1": "18,000 s",
+        "c2": "21,600 s",
+        "c3": "25,200 s",
+        "c4": "28,800 s",
+        "c5": "32,400 s",
+        "c6": "36,000 s"
+      },
+      "metrics": {
+        "items": "n",
+        "best": "—",
+        "cost": "O(n · 36,000)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "The knapsack family",
+      "body": [
+        "**Unbounded** (reuse items, loop capacities upwards) — coin change, cutting stock. **Fractional** (items divisible) — greedy by ratio is optimal. **Multi-dimensional** (CPU *and* memory) — state grows per dimension; usually solved with ILP solvers. **Bin packing** (fewest bins) — *first-fit decreasing* is a fast, near-optimal heuristic used by schedulers.",
+        "**Subset sum / partition**: can we hit exactly a target? Same DP with booleans."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2"
+      ],
+      "nodeLabel": {
+        "i0": "0/1: DP",
+        "i1": "fractional: greedy",
+        "i2": "multi-dim: ILP"
+      },
+      "metrics": {
+        "items": "—",
+        "best": "—",
+        "cost": "pick the variant"
+      },
+      "quiz": {
+        "question": "You can run *part* of a backfill job (it processes as many partitions as time allows) with value proportional to time. Which method?",
+        "options": [
+          {
+            "text": "Greedy by value per hour",
+            "correct": true,
+            "why": "Yes — for divisible items the fractional knapsack is solved optimally by ratio."
+          },
+          {
+            "text": "0/1 knapsack DP",
+            "why": "Works only for indivisible items; here items are divisible."
+          },
+          {
+            "text": "Try all subsets",
+            "why": "Unnecessary — greedy is provably optimal here."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Knapsacks in engineering",
+      "body": [
+        "**CI test selection**: which tests give the most coverage within a 10-minute budget. **Cloud capacity**: which workloads to place on reserved instances. **Ad and marketing budgets**: campaigns with costs and expected returns. **Cache admission**: which objects to keep in limited memory by benefit per byte.",
+        "**Kubernetes and VM schedulers** solve bin-packing variants every time they place a pod; they use fast heuristics because exact answers are too slow at scale."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "nodeSub": {
+        "c0": "4 CPU free",
+        "c1": "1 free",
+        "c2": "2 free",
+        "c3": "8 free",
+        "c4": "0 free",
+        "c5": "3 free",
+        "c6": "6 free"
+      },
+      "nodeLabel": {
+        "i0": "pod 2 CPU",
+        "i1": "pod 1 CPU",
+        "i2": "pod 3 CPU",
+        "c0": "node 1",
+        "c1": "node 2",
+        "c2": "node 3",
+        "c3": "node 4",
+        "c4": "node 5",
+        "c5": "node 6",
+        "c6": "node 7"
+      },
+      "flows": [
+        {
+          "from": "i2",
+          "to": "c5",
+          "kind": "request",
+          "label": "best fit"
+        },
+        {
+          "from": "i0",
+          "to": "c2",
+          "kind": "request",
+          "label": "best fit"
+        }
+      ],
+      "metrics": {
+        "items": "pods",
+        "best": "packing",
+        "cost": "heuristic"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "0/1 choices under a budget → **knapsack**; greedy by ratio only works for **fractional** items.",
+        "State **dp[i][w]**; recurrence **max(skip, take)**; answer dp[n][W].",
+        "One array, capacities **downwards**; keep choice flags to rebuild the set.",
+        "**O(n · W)** is pseudo-polynomial — watch units; for big variants use heuristics or solvers."
+      ],
+      "show": [
+        "i0",
+        "i1",
+        "i2",
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "focus": [
+        "i1",
+        "i2",
+        "c6"
+      ],
+      "nodeLabel": {
+        "i0": "A: 6 h · 60",
+        "i1": "B: 5 h · 45",
+        "i2": "C: 5 h · 45",
+        "c0": "0",
+        "c1": "45",
+        "c2": "60",
+        "c3": "60",
+        "c4": "60",
+        "c5": "60",
+        "c6": "90"
+      },
+      "metrics": {
+        "items": "3",
+        "best": "90",
+        "cost": "O(n · W)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Split shards into two equal halves”",
+      "body": [
+        "Shard sizes are [3, 1, 5, 9, 12]. Can you split them across two servers with exactly equal total size?"
+      ],
+      "show": [
+        "c0",
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6"
+      ],
+      "nodeSub": {
+        "c0": "sum 0",
+        "c1": "1",
+        "c2": "2",
+        "c3": "3",
+        "c4": "4",
+        "c5": "…",
+        "c6": "sum 15 ✓"
+      },
+      "nodeLabel": {
+        "c0": "T",
+        "c1": "T",
+        "c2": "F",
+        "c3": "T",
+        "c4": "T",
+        "c5": "T",
+        "c6": "T"
+      },
+      "metrics": {
+        "items": "5 shards",
+        "best": "15 + 15",
+        "cost": "O(n · S)"
+      },
+      "answer": [
+        "Total = 30 → target 15 for one server (odd total ⇒ impossible).",
+        "**Subset-sum DP**: boolean `can[s]` = some subset sums to s. Start `can[0] = true`; for each size x, for s from target down to x: `can[s] |= can[s − x]`.",
+        "can[15] is true (3 + 12, or 1 + 5 + 9). O(n · target) time, O(target) memory; a bitset makes it ~64× faster (`bits |= bits << x`).",
+        "Real systems rarely need exact equality — balancing heuristics (largest first onto the lighter server) are usually enough."
+      ]
+    }
+  ]
+}

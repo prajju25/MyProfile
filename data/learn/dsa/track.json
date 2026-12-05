@@ -285,7 +285,9 @@
           "id": "knapsack",
           "title": "DP: Knapsack & Resource Allocation",
           "summary": "Choosing the best subset under a budget.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "edit-distance",
