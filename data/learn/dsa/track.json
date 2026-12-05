@@ -205,7 +205,9 @@
           "id": "union-find",
           "title": "Union-Find",
           "summary": "Near-constant-time “are these connected?” with path compression.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 12,
+          "level": "Intermediate"
         },
         {
           "id": "dijkstra",
