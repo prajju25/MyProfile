@@ -1,0 +1,1054 @@
+{
+  "id": "edit-distance",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Algorithm Design Paradigms",
+  "title": "DP on Strings: LCS & Edit Distance",
+  "subtitle": "A search for “recieve” returned nothing, and a code review tool showed a one-line change as the whole file rewritten. Both are the same question: what's the smallest set of edits that turns one sequence into another?",
+  "minutes": 14,
+  "level": "Advanced",
+  "caseId": "git-diff",
+  "learn": [
+    {
+      "text": "Edit distance: inserts, deletes, substitutions",
+      "step": 2
+    },
+    {
+      "text": "The dp[i][j] recurrence over prefixes",
+      "step": 3
+    },
+    {
+      "text": "Longest common subsequence and diffs",
+      "step": 6
+    },
+    {
+      "text": "Making it fast: bounded distance, Myers, automata",
+      "step": 7
+    }
+  ],
+  "metrics": [
+    {
+      "id": "ops",
+      "label": "Edits"
+    },
+    {
+      "id": "state",
+      "label": "DP state"
+    },
+    {
+      "id": "cost",
+      "label": "Cost"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "s0",
+      "label": "·",
+      "icon": "grid",
+      "x": 70,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s1",
+      "label": "·",
+      "icon": "grid",
+      "x": 210,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s2",
+      "label": "·",
+      "icon": "grid",
+      "x": 350,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s3",
+      "label": "·",
+      "icon": "grid",
+      "x": 490,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s4",
+      "label": "·",
+      "icon": "grid",
+      "x": 630,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s5",
+      "label": "·",
+      "icon": "grid",
+      "x": 770,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "s6",
+      "label": "·",
+      "icon": "grid",
+      "x": 910,
+      "y": 150,
+      "tone": "amber"
+    },
+    {
+      "id": "t0",
+      "label": "·",
+      "icon": "grid",
+      "x": 70,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t1",
+      "label": "·",
+      "icon": "grid",
+      "x": 210,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t2",
+      "label": "·",
+      "icon": "grid",
+      "x": 350,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t3",
+      "label": "·",
+      "icon": "grid",
+      "x": 490,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t4",
+      "label": "·",
+      "icon": "grid",
+      "x": 630,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t5",
+      "label": "·",
+      "icon": "grid",
+      "x": 770,
+      "y": 400,
+      "tone": "green"
+    },
+    {
+      "id": "t6",
+      "label": "·",
+      "icon": "grid",
+      "x": 910,
+      "y": 400,
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "s0",
+      "to": "t0",
+      "optional": true
+    },
+    {
+      "from": "s0",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "s1",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "s1",
+      "to": "t0",
+      "optional": true
+    },
+    {
+      "from": "s1",
+      "to": "t2",
+      "optional": true
+    },
+    {
+      "from": "s2",
+      "to": "t2",
+      "optional": true
+    },
+    {
+      "from": "s2",
+      "to": "t1",
+      "optional": true
+    },
+    {
+      "from": "s2",
+      "to": "t3",
+      "optional": true
+    },
+    {
+      "from": "s3",
+      "to": "t3",
+      "optional": true
+    },
+    {
+      "from": "s3",
+      "to": "t2",
+      "optional": true
+    },
+    {
+      "from": "s3",
+      "to": "t4",
+      "optional": true
+    },
+    {
+      "from": "s4",
+      "to": "t4",
+      "optional": true
+    },
+    {
+      "from": "s4",
+      "to": "t3",
+      "optional": true
+    },
+    {
+      "from": "s4",
+      "to": "t5",
+      "optional": true
+    },
+    {
+      "from": "s5",
+      "to": "t5",
+      "optional": true
+    },
+    {
+      "from": "s5",
+      "to": "t4",
+      "optional": true
+    },
+    {
+      "from": "s5",
+      "to": "t6",
+      "optional": true
+    },
+    {
+      "from": "s6",
+      "to": "t6",
+      "optional": true
+    },
+    {
+      "from": "s6",
+      "to": "t5",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "“recieve” finds nothing",
+      "body": [
+        "The product search does exact matching, so a typo returns zero results. The team wants “did you mean **receive**?” — which means measuring **how close** two strings are.",
+        "The same need appears in code review: showing *what changed* between two versions of a file, line by line."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "warn": [
+        "s3",
+        "s4"
+      ],
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "t0",
+          "kind": "hit"
+        },
+        {
+          "from": "s1",
+          "to": "t1",
+          "kind": "hit"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit"
+        },
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "miss",
+          "label": "?"
+        },
+        {
+          "from": "s4",
+          "to": "t4",
+          "kind": "miss",
+          "label": "?"
+        }
+      ],
+      "metrics": {
+        "ops": "?",
+        "state": "—",
+        "cost": "—"
+      },
+      "quiz": {
+        "question": "What's a good measure of how “close” two words are?",
+        "options": [
+          {
+            "text": "The minimum number of single-character inserts, deletes and substitutions to turn one into the other",
+            "correct": true,
+            "why": "Yes — the Levenshtein edit distance. recieve → receive is 2 substitutions."
+          },
+          {
+            "text": "The difference in their lengths",
+            "why": "Same length, still different words."
+          },
+          {
+            "text": "How many letters they share",
+            "why": "“listen” and “silent” share all letters but are far apart as typed strings."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Edit distance",
+      "body": [
+        "**Levenshtein distance**: the fewest single-character **insertions**, **deletions** and **substitutions** turning A into B. recieve → receive: substitute i→e and e→i = **2** (Damerau's variant counts a **transposition** of neighbours as 1).",
+        "Spell checkers suggest dictionary words within distance 1–2; fuzzy search ranks results by it."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "focus": [
+        "s3",
+        "s4"
+      ],
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "t0",
+          "kind": "hit"
+        },
+        {
+          "from": "s1",
+          "to": "t1",
+          "kind": "hit"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit"
+        },
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "request",
+          "label": "sub i→e"
+        },
+        {
+          "from": "s4",
+          "to": "t4",
+          "kind": "request",
+          "label": "sub e→i"
+        },
+        {
+          "from": "s5",
+          "to": "t5",
+          "kind": "hit"
+        },
+        {
+          "from": "s6",
+          "to": "t6",
+          "kind": "hit"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "s4",
+          "text": "distance 2",
+          "tone": "amber"
+        }
+      ],
+      "metrics": {
+        "ops": "2",
+        "state": "—",
+        "cost": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "dp[i][j]: distance between prefixes",
+      "body": [
+        "Let `dp[i][j]` = edit distance between the first i chars of A and the first j chars of B. Base: `dp[i][0] = i` (delete everything), `dp[0][j] = j` (insert everything).",
+        "If `A[i−1] == B[j−1]`: `dp[i][j] = dp[i−1][j−1]` (free match). Otherwise `1 + min(dp[i−1][j] (delete), dp[i][j−1] (insert), dp[i−1][j−1] (substitute))`.",
+        "Fill row by row: **O(n · m)** time. Each row needs only the previous one: **O(m)** memory."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "focus": [
+        "s3",
+        "t3"
+      ],
+      "nodeSub": {
+        "s3": "i = 4",
+        "t3": "j = 4"
+      },
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "flows": [
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "request",
+          "label": "i vs e: 1 + min(…)"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit",
+          "label": "match: free"
+        }
+      ],
+      "metrics": {
+        "ops": "—",
+        "state": "dp[i][j]",
+        "cost": "O(n · m)"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Small worked example: cat → cut",
+      "body": [
+        "Rows for “”, c, ca, cat; columns for “”, c, cu, cut. Row c: [1, **0**, 1, 2] (c = c is free). Row ca: [2, 1, **1**, 2] (a vs u → substitute). Row cat: [3, 2, 2, **1**] (t = t matches, carrying the 1 from ca/cu).",
+        "Answer `dp[3][3] = 1`: one substitution. Walking back through the choices recovers the edit script."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "t0",
+        "t1",
+        "t2"
+      ],
+      "focus": [
+        "s1",
+        "t1"
+      ],
+      "nodeSub": {
+        "s0": "",
+        "s1": "",
+        "s2": "",
+        "t0": "",
+        "t1": "",
+        "t2": ""
+      },
+      "nodeLabel": {
+        "s0": "c",
+        "s1": "a",
+        "s2": "t",
+        "t0": "c",
+        "t1": "u",
+        "t2": "t"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "t0",
+          "kind": "hit",
+          "label": "match"
+        },
+        {
+          "from": "s1",
+          "to": "t1",
+          "kind": "request",
+          "label": "sub a→u"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit",
+          "label": "match"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "state": "4 × 4 table",
+        "cost": "16 cells"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Two rolling rows; plus a quick “did you mean” over a small dictionary."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "metrics": {
+        "ops": "2",
+        "state": "two rows",
+        "cost": "O(n · m) / O(m)"
+      },
+      "code": {
+        "title": "Levenshtein distance",
+        "snippets": [
+          {
+            "lang": "js",
+            "lines": [
+              "function editDistance(a, b) {",
+              "  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);",
+              "  for (let i = 1; i <= a.length; i++) {",
+              "    const cur = [i];",
+              "    for (let j = 1; j <= b.length; j++) {",
+              "      cur[j] = a[i - 1] === b[j - 1]",
+              "        ? prev[j - 1]",
+              "        : 1 + Math.min(prev[j], cur[j - 1], prev[j - 1]);",
+              "    }",
+              "    prev = cur;",
+              "  }",
+              "  return prev[b.length];",
+              "}"
+            ]
+          },
+          {
+            "lang": "java",
+            "lines": [
+              "static int editDistance(String a, String b) {",
+              "    int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];",
+              "    for (int j = 0; j <= b.length(); j++) prev[j] = j;",
+              "    for (int i = 1; i <= a.length(); i++) {",
+              "        cur[0] = i;",
+              "        for (int j = 1; j <= b.length(); j++) {",
+              "            cur[j] = a.charAt(i - 1) == b.charAt(j - 1)",
+              "                ? prev[j - 1]",
+              "                : 1 + Math.min(prev[j - 1], Math.min(prev[j], cur[j - 1]));",
+              "        }",
+              "        int[] t = prev; prev = cur; cur = t;",
+              "    }",
+              "    return prev[b.length()];",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "def edit_distance(a: str, b: str) -> int:",
+              "    prev = list(range(len(b) + 1))                 # dp[0][j] = j",
+              "    for i, ca in enumerate(a, 1):",
+              "        cur = [i] + [0] * len(b)                   # dp[i][0] = i",
+              "        for j, cb in enumerate(b, 1):",
+              "            if ca == cb:",
+              "                cur[j] = prev[j - 1]               # match: free",
+              "            else:",
+              "                cur[j] = 1 + min(prev[j],          # delete from a",
+              "                                 cur[j - 1],       # insert into a",
+              "                                 prev[j - 1])      # substitute",
+              "        prev = cur",
+              "    return prev[-1]",
+              "",
+              "def did_you_mean(word, dictionary, max_dist=2):",
+              "    scored = ((edit_distance(word, w), w) for w in dictionary)",
+              "    return [w for d, w in sorted(scored) if d <= max_dist][:3]"
+            ]
+          },
+          {
+            "lang": "go",
+            "lines": [
+              "func EditDistance(a, b string) int {",
+              "    ra, rb := []rune(a), []rune(b)            // runes: compare characters, not bytes",
+              "    prev := make([]int, len(rb)+1)",
+              "    for j := range prev {",
+              "        prev[j] = j",
+              "    }",
+              "    for i := 1; i <= len(ra); i++ {",
+              "        cur := make([]int, len(rb)+1)",
+              "        cur[0] = i",
+              "        for j := 1; j <= len(rb); j++ {",
+              "            if ra[i-1] == rb[j-1] {",
+              "                cur[j] = prev[j-1]",
+              "            } else {",
+              "                cur[j] = 1 + min(prev[j], cur[j-1], prev[j-1])",
+              "            }",
+              "        }",
+              "        prev = cur",
+              "    }",
+              "    return prev[len(rb)]",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "LCS: the heart of diff",
+      "body": [
+        "**Longest common subsequence**: the longest sequence of items appearing in both, in order (not necessarily adjacent). Same DP shape: match → `dp[i−1][j−1] + 1`, else `max(dp[i−1][j], dp[i][j−1])`.",
+        "A **diff** keeps the LCS of the two files' **lines** and reports everything else as deletions (−) and insertions (+). The edit distance with only inserts/deletes equals `n + m − 2·LCS`."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "focus": [
+        "s0",
+        "s1",
+        "s2",
+        "s5",
+        "s6"
+      ],
+      "nodeLabel": {
+        "s0": "import",
+        "s1": "def a()",
+        "s2": "x = 1",
+        "s3": "y = 2",
+        "s4": "return",
+        "s5": "# end",
+        "s6": "main()",
+        "t0": "import",
+        "t1": "def a()",
+        "t2": "x = 1",
+        "t3": "z = 3",
+        "t4": "return",
+        "t5": "# end",
+        "t6": "main()"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "t0",
+          "kind": "hit",
+          "label": "keep"
+        },
+        {
+          "from": "s1",
+          "to": "t1",
+          "kind": "hit",
+          "label": "keep"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit",
+          "label": "keep"
+        },
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "miss",
+          "label": "− y = 2 / + z = 3"
+        },
+        {
+          "from": "s4",
+          "to": "t4",
+          "kind": "hit",
+          "label": "keep"
+        }
+      ],
+      "metrics": {
+        "ops": "1 del + 1 ins",
+        "state": "LCS = 6 lines",
+        "cost": "O(n · m)"
+      },
+      "caseLink": true
+    },
+    {
+      "kind": "concept",
+      "title": "Making it fast",
+      "body": [
+        "O(n · m) is 10¹⁰ cells for two 100k-line files — too slow. **Myers' algorithm** (used by git and GNU diff) runs in **O((n + m) · D)** where D is the number of differences: near-linear for similar files. **Hirschberg** gets linear memory.",
+        "For fuzzy search over millions of terms you don't compare against every word: **bounded** distance (only cells within k of the diagonal: O(k · n)), **BK-trees**, or **Levenshtein automata** intersected with a term dictionary — how Lucene/Elasticsearch implement `fuzzy` queries."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "focus": [
+        "s3",
+        "t3"
+      ],
+      "nodeSub": {
+        "s0": "",
+        "s1": "",
+        "s2": "",
+        "s3": "band ±k",
+        "s4": "band ±k",
+        "s5": "",
+        "s6": ""
+      },
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "metrics": {
+        "ops": "D small",
+        "state": "diagonal band",
+        "cost": "O((n+m)·D)"
+      },
+      "quiz": {
+        "question": "Elasticsearch caps fuzzy matching at edit distance 2. Why such a small limit?",
+        "options": [
+          {
+            "text": "The candidate set and automaton size explode with larger distances; 2 catches most typos",
+            "correct": true,
+            "why": "Yes — most real typos are 1–2 edits, and larger k matches too much and costs much more."
+          },
+          {
+            "text": "Edit distance can't exceed 2",
+            "why": "It can be as large as the longer string."
+          },
+          {
+            "text": "Levenshtein is undefined for longer words",
+            "why": "It's defined for any strings."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Sequence alignment beyond text",
+      "body": [
+        "**Bioinformatics**: Needleman–Wunsch (global) and Smith–Waterman (local) alignment are this DP with scoring matrices for DNA and proteins. **Record linkage**: matching “Jon Smith, 12 MG Rd” to “John Smith, 12 M.G. Road”. **OCR and speech** post-correction, **plagiarism** detection, **spreadsheets** comparing rows.",
+        "Weights generalise it: make substitutions between neighbouring keyboard keys cheaper for typo correction, or make a transposition cost 1 (Damerau)."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeLabel": {
+        "s0": "A",
+        "s1": "C",
+        "s2": "G",
+        "s3": "T",
+        "s4": "T",
+        "s5": "A",
+        "s6": "C",
+        "t0": "A",
+        "t1": "C",
+        "t2": "G",
+        "t3": "A",
+        "t4": "T",
+        "t5": "A",
+        "t6": "C"
+      },
+      "flows": [
+        {
+          "from": "s0",
+          "to": "t0",
+          "kind": "hit"
+        },
+        {
+          "from": "s1",
+          "to": "t1",
+          "kind": "hit"
+        },
+        {
+          "from": "s2",
+          "to": "t2",
+          "kind": "hit"
+        },
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "miss",
+          "label": "mutation"
+        },
+        {
+          "from": "s4",
+          "to": "t4",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "ops": "1",
+        "state": "scoring matrix",
+        "cost": "O(n · m)"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "**Edit distance**: dp over prefixes; match free, otherwise 1 + min(delete, insert, substitute).",
+        "**LCS**: match +1, otherwise max of skipping one side — the basis of **diff**.",
+        "O(n · m) time, **O(m) memory** with two rows.",
+        "Scale with **Myers** (diff), **bounded bands**, **BK-trees / Levenshtein automata** (fuzzy search)."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeLabel": {
+        "s0": "r",
+        "s1": "e",
+        "s2": "c",
+        "s3": "i",
+        "s4": "e",
+        "s5": "v",
+        "s6": "e",
+        "t0": "r",
+        "t1": "e",
+        "t2": "c",
+        "t3": "e",
+        "t4": "i",
+        "t5": "v",
+        "t6": "e"
+      },
+      "flows": [
+        {
+          "from": "s3",
+          "to": "t3",
+          "kind": "request",
+          "label": "sub"
+        },
+        {
+          "from": "s4",
+          "to": "t4",
+          "kind": "request",
+          "label": "sub"
+        }
+      ],
+      "metrics": {
+        "ops": "2",
+        "state": "dp[i][j]",
+        "cost": "O(n · m)"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Longest common subsequence — and print it”",
+      "body": [
+        "Given “ABCBDAB” and “BDCABA”, return the length of the LCS and one LCS string."
+      ],
+      "show": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "t0",
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+        "t5",
+        "t6"
+      ],
+      "nodeLabel": {
+        "s0": "A",
+        "s1": "B",
+        "s2": "C",
+        "s3": "B",
+        "s4": "D",
+        "s5": "A",
+        "s6": "B",
+        "t0": "B",
+        "t1": "D",
+        "t2": "C",
+        "t3": "A",
+        "t4": "B",
+        "t5": "A",
+        "t6": "·"
+      },
+      "metrics": {
+        "ops": "—",
+        "state": "L[i][j]",
+        "cost": "O(n · m)"
+      },
+      "answer": [
+        "Table `L[i][j]`: if chars match `L[i−1][j−1] + 1`, else `max(L[i−1][j], L[i][j−1])`. Answer L[7][6] = **4**.",
+        "Reconstruct by walking back from (7, 6): on a match, take the char and go diagonally; otherwise move towards the larger neighbour. One LCS: **“BCBA”** (others exist, e.g. “BDAB”).",
+        "Reconstruction needs the full table (O(n·m) memory) — or Hirschberg's divide-and-conquer to rebuild it in linear space.",
+        "Related: shortest common supersequence = n + m − LCS; minimum deletions to make strings equal = n + m − 2·LCS."
+      ]
+    }
+  ]
+}

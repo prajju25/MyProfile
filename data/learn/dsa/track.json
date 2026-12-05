@@ -293,7 +293,10 @@
           "id": "edit-distance",
           "title": "DP on Strings: LCS & Edit Distance",
           "summary": "How diff tools, spell checkers and fuzzy search compare text.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 14,
+          "level": "Advanced",
+          "caseId": "git-diff"
         },
         {
           "id": "bit-manipulation",
