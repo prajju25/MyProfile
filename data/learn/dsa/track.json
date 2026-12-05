@@ -410,10 +410,12 @@
         "id": "git-diff",
         "title": "How git diff Finds Changes",
         "summary": "Myers' algorithm: the shortest edit script between two files.",
-        "status": "soon",
+        "status": "ready",
         "lessonIds": [
           "edit-distance"
-        ]
+        ],
+        "minutes": 13,
+        "level": "Advanced"
       },
       {
         "id": "map-routing",
