@@ -231,7 +231,9 @@
           "id": "bellman-ford",
           "title": "Bellman-Ford & Negative Cycles",
           "summary": "Negative weights, arbitrage detection and distance-vector routing.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Advanced"
         },
         {
           "id": "mst",

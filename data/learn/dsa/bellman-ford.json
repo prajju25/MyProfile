@@ -1,0 +1,664 @@
+{
+  "id": "bellman-ford",
+  "kind": "lesson",
+  "track": "dsa",
+  "module": "Graphs",
+  "title": "Bellman-Ford & Negative Cycles",
+  "subtitle": "A trading desk wanted to know if converting USD → EUR → GBP → USD ever returns more than it started with. With the right transform, that's a negative cycle — and Bellman-Ford is the algorithm that finds them.",
+  "minutes": 13,
+  "level": "Advanced",
+  "learn": [
+    {
+      "text": "Turning rate products into path sums with −log",
+      "step": 2
+    },
+    {
+      "text": "Relax every edge, V − 1 times",
+      "step": 3
+    },
+    {
+      "text": "One more round reveals negative cycles",
+      "step": 5
+    },
+    {
+      "text": "All-pairs options: Floyd–Warshall and Johnson",
+      "step": 7
+    },
+    {
+      "text": "Distance-vector routing is distributed Bellman-Ford",
+      "step": 8
+    }
+  ],
+  "metrics": [
+    {
+      "id": "round",
+      "label": "Round"
+    },
+    {
+      "id": "updates",
+      "label": "Updates this round"
+    },
+    {
+      "id": "finding",
+      "label": "Finding"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "usd",
+      "label": "USD",
+      "icon": "globe",
+      "x": 500,
+      "y": 100,
+      "tone": "amber"
+    },
+    {
+      "id": "eur",
+      "label": "EUR",
+      "icon": "globe",
+      "x": 830,
+      "y": 210,
+      "tone": "cyan"
+    },
+    {
+      "id": "gbp",
+      "label": "GBP",
+      "icon": "globe",
+      "x": 720,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "inr",
+      "label": "INR",
+      "icon": "globe",
+      "x": 280,
+      "y": 440,
+      "tone": "cyan"
+    },
+    {
+      "id": "jpy",
+      "label": "JPY",
+      "icon": "globe",
+      "x": 170,
+      "y": 210,
+      "tone": "cyan"
+    }
+  ],
+  "edges": [
+    {
+      "from": "usd",
+      "to": "eur"
+    },
+    {
+      "from": "eur",
+      "to": "gbp"
+    },
+    {
+      "from": "gbp",
+      "to": "usd"
+    },
+    {
+      "from": "usd",
+      "to": "inr"
+    },
+    {
+      "from": "inr",
+      "to": "jpy"
+    },
+    {
+      "from": "jpy",
+      "to": "usd"
+    },
+    {
+      "from": "eur",
+      "to": "inr",
+      "optional": true
+    },
+    {
+      "from": "gbp",
+      "to": "inr",
+      "optional": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "problem",
+      "title": "Free money in the rate table?",
+      "body": [
+        "An FX desk streams thousands of quotes. USD → EUR at 0.92, EUR → GBP at 0.86, GBP → USD at 1.27: start with $1,000,000 and you end with **$1,004,824**. Spotting such loops quickly — before the quotes move — is worth real money (and risk teams want to know when *their* prices create one).",
+        "With 150 currencies, checking every possible loop explicitly is hopeless."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "usd",
+        "eur",
+        "gbp"
+      ],
+      "flows": [
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "request",
+          "label": "× 0.92"
+        },
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "request",
+          "label": "× 0.86"
+        },
+        {
+          "from": "gbp",
+          "to": "usd",
+          "kind": "hit",
+          "label": "× 1.27"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "usd",
+          "text": "× 1.0048 per loop",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "round": "—",
+        "updates": "—",
+        "finding": "profitable loop?"
+      },
+      "quiz": {
+        "question": "Shortest-path algorithms add weights. How do you turn “product of rates > 1” into something they can find?",
+        "options": [
+          {
+            "text": "Use weight −log(rate): a product > 1 becomes a sum < 0, i.e. a negative cycle",
+            "correct": true,
+            "why": "Yes — log turns products into sums; the minus sign turns “big product” into “negative total”."
+          },
+          {
+            "text": "Use weight 1/rate",
+            "why": "Products of 1/rate are still products; shortest-path algorithms need sums."
+          },
+          {
+            "text": "Run Dijkstra on the raw rates",
+            "why": "Dijkstra sums weights and can't handle the negative weights this problem needs."
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Products become sums",
+      "body": [
+        "Set each edge weight to **w = −log(rate)**. Then a path's total weight is **−log(product of rates)**. A loop with product > 1 has **negative** total weight.",
+        "USD→EUR: −log 0.92 = 0.083 · EUR→GBP: 0.151 · GBP→USD: −0.239. Sum: **−0.005** → a **negative cycle** = an arbitrage.",
+        "Dijkstra can't help: it assumes settled distances never improve, which negative edges violate."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "usd",
+        "eur",
+        "gbp"
+      ],
+      "flows": [
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "request",
+          "label": "+0.083"
+        },
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "request",
+          "label": "+0.151"
+        },
+        {
+          "from": "gbp",
+          "to": "usd",
+          "kind": "hit",
+          "label": "−0.239"
+        }
+      ],
+      "metrics": {
+        "round": "—",
+        "updates": "—",
+        "finding": "cycle sum −0.005"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Relax every edge, V − 1 times",
+      "body": [
+        "**Bellman-Ford**: set `dist[source] = 0`, everything else ∞. Then, **V − 1 times**, loop over **every edge** (u, v, w) and relax: if `dist[u] + w < dist[v]`, update.",
+        "Why V − 1? A shortest path without cycles has at most V − 1 edges, and after round i every shortest path using ≤ i edges is correct. No assumptions about weights — negatives are fine."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "eur",
+        "inr"
+      ],
+      "nodeSub": {
+        "usd": "0",
+        "eur": "0.083",
+        "inr": "−0.02",
+        "gbp": "∞",
+        "jpy": "∞"
+      },
+      "flows": [
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "request",
+          "label": "relax"
+        },
+        {
+          "from": "usd",
+          "to": "inr",
+          "kind": "request",
+          "label": "relax"
+        }
+      ],
+      "metrics": {
+        "round": "1 of 4",
+        "updates": "2",
+        "finding": "—"
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Distances keep improving",
+      "body": [
+        "Round 2 reaches GBP and JPY. Round 3: the GBP → USD edge **lowers USD itself** below 0 — something that can only happen when a negative cycle is reachable.",
+        "Without negative cycles, distances would stop changing by round V − 1 (often much earlier — real implementations stop when a round makes no updates)."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "warn": [
+        "usd"
+      ],
+      "nodeSub": {
+        "usd": "0 → −0.005",
+        "eur": "0.083",
+        "gbp": "0.234",
+        "inr": "−0.02",
+        "jpy": "0.31"
+      },
+      "flows": [
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "request",
+          "label": "relax"
+        },
+        {
+          "from": "gbp",
+          "to": "usd",
+          "kind": "miss",
+          "label": "USD improves?!"
+        }
+      ],
+      "metrics": {
+        "round": "3 of 4",
+        "updates": "3",
+        "finding": "suspicious"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "Round V: any update means a negative cycle",
+      "body": [
+        "After V − 1 rounds, run **one more**. If any edge can still be relaxed, there's a **negative cycle** reachable from the source.",
+        "To print it: take the vertex that just improved, follow `prev` pointers **V times** (to be sure you're inside the cycle), then walk `prev` until you return to that vertex: **USD → EUR → GBP → USD**."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "usd",
+        "eur",
+        "gbp"
+      ],
+      "dim": [
+        "inr",
+        "jpy"
+      ],
+      "flows": [
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "hit"
+        },
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "hit"
+        },
+        {
+          "from": "gbp",
+          "to": "usd",
+          "kind": "hit",
+          "label": "cycle"
+        }
+      ],
+      "callouts": [
+        {
+          "node": "gbp",
+          "text": "arbitrage: +0.48%",
+          "tone": "green"
+        }
+      ],
+      "metrics": {
+        "round": "5 (check)",
+        "updates": "> 0",
+        "finding": "USD→EUR→GBP→USD"
+      }
+    },
+    {
+      "kind": "solution",
+      "title": "The code",
+      "body": [
+        "Bellman-Ford with early exit and cycle extraction."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "usd"
+      ],
+      "metrics": {
+        "round": "≤ V",
+        "updates": "—",
+        "finding": "O(V · E)"
+      },
+      "code": {
+        "title": "Find an arbitrage cycle",
+        "snippets": [
+          {
+            "lang": "java",
+            "lines": [
+              "record Edge(int from, int to, double w) {}",
+              "",
+              "/** Returns true if a negative cycle is reachable from source. dist must be sized V. */",
+              "static boolean bellmanFord(int vertices, List<Edge> edges, int source, double[] dist) {",
+              "    Arrays.fill(dist, Double.POSITIVE_INFINITY);",
+              "    dist[source] = 0;",
+              "    for (int round = 1; round < vertices; round++) {",
+              "        boolean changed = false;",
+              "        for (Edge e : edges) {",
+              "            if (dist[e.from()] + e.w() < dist[e.to()]) {",
+              "                dist[e.to()] = dist[e.from()] + e.w();",
+              "                changed = true;",
+              "            }",
+              "        }",
+              "        if (!changed) return false;                  // early exit",
+              "    }",
+              "    for (Edge e : edges) if (dist[e.from()] + e.w() < dist[e.to()]) return true;",
+              "    return false;",
+              "}"
+            ]
+          },
+          {
+            "lang": "python",
+            "lines": [
+              "import math",
+              "",
+              "def find_arbitrage(currencies, rates):",
+              "    \"\"\"rates: {(a, b): rate}. Returns a profitable cycle like ['USD', 'EUR', 'GBP', 'USD'] or None.\"\"\"",
+              "    edges = [(a, b, -math.log(r)) for (a, b), r in rates.items()]",
+              "    # A virtual source at distance 0 to everyone finds cycles anywhere in the graph:",
+              "    dist = {c: 0.0 for c in currencies}",
+              "    prev = {c: None for c in currencies}",
+              "",
+              "    for _ in range(len(currencies) - 1):",
+              "        changed = False",
+              "        for a, b, w in edges:",
+              "            if dist[a] + w < dist[b] - 1e-12:      # tolerance for floating point",
+              "                dist[b], prev[b] = dist[a] + w, a",
+              "                changed = True",
+              "        if not changed:",
+              "            return None                             # converged: no negative cycle",
+              "",
+              "    for a, b, w in edges:                           # round V",
+              "        if dist[a] + w < dist[b] - 1e-12:",
+              "            v = b",
+              "            for _ in range(len(currencies)):        # step back into the cycle",
+              "                v = prev[v]",
+              "            cycle, x = [v], prev[v]",
+              "            while x != v:",
+              "                cycle.append(x)",
+              "                x = prev[x]",
+              "            cycle.append(v)",
+              "            return cycle[::-1]",
+              "    return None"
+            ]
+          },
+          {
+            "lang": "cpp",
+            "lines": [
+              "struct Edge { int from, to; double w; };",
+              "",
+              "bool hasNegativeCycle(int n, const std::vector<Edge>& edges) {",
+              "    std::vector<double> dist(n, 0.0);     // virtual source: every vertex starts at 0",
+              "    for (int round = 0; round < n; ++round) {",
+              "        bool changed = false;",
+              "        for (const auto& e : edges) {",
+              "            if (dist[e.from] + e.w < dist[e.to] - 1e-12) {",
+              "                dist[e.to] = dist[e.from] + e.w;",
+              "                changed = true;",
+              "            }",
+              "        }",
+              "        if (!changed) return false;",
+              "        if (round == n - 1) return true;  // still changing on round n",
+              "    }",
+              "    return false;",
+              "}"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Cost, and the all-pairs relatives",
+      "body": [
+        "Bellman-Ford is **O(V · E)** — slower than Dijkstra's O((V + E) log V), the price of handling negative edges. **SPFA** (queue-based) only re-relaxes vertices that changed: often much faster in practice, same worst case.",
+        "**All pairs**: **Floyd–Warshall** is three nested loops, O(V³) — perfect for a few hundred nodes (offices, currencies, data centres) and also detects negative cycles (a negative `dist[i][i]`). **Johnson's algorithm** reweights with one Bellman-Ford, then runs Dijkstra from every vertex: O(V·E log V) for sparse graphs."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "nodeSub": {
+        "usd": "row",
+        "eur": "row",
+        "gbp": "row",
+        "inr": "row",
+        "jpy": "row"
+      },
+      "metrics": {
+        "round": "—",
+        "updates": "—",
+        "finding": "O(VE) · O(V³)"
+      },
+      "code": {
+        "title": "Floyd–Warshall (all pairs)",
+        "snippets": [
+          {
+            "lang": "python",
+            "lines": [
+              "def floyd_warshall(n, w):",
+              "    \"\"\"w[i][j] = edge weight or inf. Returns all-pairs distances.\"\"\"",
+              "    d = [row[:] for row in w]",
+              "    for i in range(n):",
+              "        d[i][i] = min(d[i][i], 0)",
+              "    for k in range(n):                  # allow k as an intermediate stop",
+              "        for i in range(n):",
+              "            for j in range(n):",
+              "                if d[i][k] + d[k][j] < d[i][j]:",
+              "                    d[i][j] = d[i][k] + d[k][j]",
+              "    return d                            # d[i][i] < 0 => i is on a negative cycle"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "kind": "concept",
+      "title": "Distributed Bellman-Ford: distance-vector routing",
+      "body": [
+        "In **RIP** and the original ARPANET routing, each router keeps a distance to every destination and periodically sends that **vector** to its neighbours. Each router relaxes: `dist[dest] = min over neighbours (cost to neighbour + neighbour's dist)`. That's Bellman-Ford, run in parallel across the network.",
+        "Its known weakness: **count to infinity** — when a link fails, routers can keep bouncing stale routes and increasing them slowly. Fixes: split horizon, poison reverse, a max hop count (16 = infinity in RIP). **BGP** sends whole paths (path-vector) to avoid loops."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "nodeLabel": {
+        "usd": "Router A",
+        "eur": "Router B",
+        "gbp": "Router C",
+        "inr": "Router D",
+        "jpy": "Router E"
+      },
+      "flows": [
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "request",
+          "label": "my vector"
+        },
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "request",
+          "label": "my vector"
+        },
+        {
+          "from": "inr",
+          "to": "jpy",
+          "kind": "request",
+          "label": "my vector"
+        }
+      ],
+      "metrics": {
+        "round": "periodic",
+        "updates": "vectors",
+        "finding": "next hops"
+      }
+    },
+    {
+      "kind": "recap",
+      "title": "Recap",
+      "body": [
+        "Bellman-Ford handles **negative edges**: relax **all edges V − 1 times**, stop early when nothing changes.",
+        "A **V-th round** improvement ⇒ **negative cycle**; walk `prev` to extract it.",
+        "**−log(rate)** turns arbitrage into negative-cycle detection.",
+        "O(V·E). All pairs: **Floyd–Warshall** O(V³) or **Johnson**. Distance-vector routing = distributed Bellman-Ford."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "focus": [
+        "usd",
+        "eur",
+        "gbp"
+      ],
+      "flows": [
+        {
+          "from": "usd",
+          "to": "eur",
+          "kind": "hit"
+        },
+        {
+          "from": "eur",
+          "to": "gbp",
+          "kind": "hit"
+        },
+        {
+          "from": "gbp",
+          "to": "usd",
+          "kind": "hit"
+        }
+      ],
+      "metrics": {
+        "round": "≤ V",
+        "updates": "0 = done",
+        "finding": "cycle found"
+      }
+    },
+    {
+      "kind": "interview",
+      "title": "Interview: “Shortest paths between all 300 offices”",
+      "body": [
+        "Network latency between 300 offices is known for directly connected pairs. Precompute the lowest-latency route between every pair."
+      ],
+      "show": [
+        "usd",
+        "eur",
+        "gbp",
+        "inr",
+        "jpy"
+      ],
+      "nodeLabel": {
+        "usd": "Mumbai",
+        "eur": "London",
+        "gbp": "Berlin",
+        "inr": "Singapore",
+        "jpy": "Tokyo"
+      },
+      "metrics": {
+        "round": "—",
+        "updates": "—",
+        "finding": "O(V³) = 27 M"
+      },
+      "answer": [
+        "Latencies are non-negative, so options are: **Dijkstra from every office** — 300 × O(E log V), great for sparse links; or **Floyd–Warshall** — 300³ = 27 M simple steps, trivially fast and only ~15 lines.",
+        "For dense or small graphs, Floyd–Warshall's simplicity wins; for 100k nodes with sparse edges, repeated Dijkstra (or Johnson if weights could be negative).",
+        "Store a `next[i][j]` matrix to reconstruct routes.",
+        "Incremental updates (one link changes): rerun Dijkstra only from affected sources, or use dynamic shortest-path techniques."
+      ]
+    }
+  ]
+}
