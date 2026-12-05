@@ -261,7 +261,9 @@
           "id": "backtracking",
           "title": "Backtracking",
           "summary": "Try, recurse, undo — permutations, N-Queens and constraint solvers.",
-          "status": "soon"
+          "status": "ready",
+          "minutes": 13,
+          "level": "Intermediate"
         },
         {
           "id": "greedy",
